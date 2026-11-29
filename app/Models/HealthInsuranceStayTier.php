@@ -13,6 +13,7 @@ class HealthInsuranceStayTier extends Model
         'day_from',
         'day_to',
         'copay_percentage',
+        'inpatient_copay_percentage',
         'standard_room_daily_price',
         'notes',
         'sort_order',
@@ -30,6 +31,7 @@ class HealthInsuranceStayTier extends Model
             'day_from' => 'integer',
             'day_to' => 'integer',
             'copay_percentage' => 'decimal:2',
+            'inpatient_copay_percentage' => 'decimal:2',
             'standard_room_daily_price' => 'decimal:2',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
@@ -61,13 +63,21 @@ class HealthInsuranceStayTier extends Model
     }
 
     /**
-     * استرجاع نسبة التحمل لليوم المحدد
+     * استرجاع نسبة التحمل لليوم المحدد (مع التمييز بين العملية والرقود)
      */
-    public static function getCopayPercentageForDay(int $dayNumber): float
+    public static function getCopayPercentageForDay(int $dayNumber, bool $isInpatient = false): float
     {
         $tier = self::getTierForDay($dayNumber);
 
-        return $tier ? (float) $tier->copay_percentage : 75.00;
+        if (! $tier) {
+            return 75.00;
+        }
+
+        if ($isInpatient && $tier->inpatient_copay_percentage !== null) {
+            return (float) $tier->inpatient_copay_percentage;
+        }
+
+        return (float) $tier->copay_percentage;
     }
 
     /**
@@ -75,16 +85,18 @@ class HealthInsuranceStayTier extends Model
      *
      * @param  int  $dayNumber  رقم اليوم (1, 2, 3...)
      * @param  Room|null  $room  الغرفة الفعلية
+     * @param  bool  $isInpatient  هل الحالة رقود سريري أم عملية جراحية
      * @return array [copay_pct, base_standard_price, regular_patient_share, regular_insurance_share, upgrade_diff, total_patient_share, total_insurance_share]
      */
-    public static function calculateNightFigures(int $dayNumber, ?Room $room = null): array
+    public static function calculateNightFigures(int $dayNumber, ?Room $room = null, bool $isInpatient = false): array
     {
         $standardRoomPrice = self::getStandardRoomPrice();
-        $copayPct = self::getCopayPercentageForDay($dayNumber);
+        $copayPct = self::getCopayPercentageForDay($dayNumber, $isInpatient);
 
         // 1. حصة الغرفة العادية
-        // الليلة الأولى مشمولة بالكامل ضمن باقة وتكلفة العملية (0 د.ع على المريض و 0 د.ع على الضمان للغرفة العادية)
-        if ($dayNumber === 1) {
+        // في العمليات الجراحية: الليلة الأولى مشمولة بالكامل ضمن باقة وتكلفة العملية (0 د.ع على المريض و 0 د.ع على الضمان للغرفة العادية)
+        // في الرقود السريري: الليلة الأولى تخضع للنسبة المقررة (افتراضياً 10%)
+        if ($dayNumber === 1 && ! $isInpatient) {
             $regularPatientShare = 0.0;
             $regularInsuranceShare = 0.0;
         } else {
@@ -106,6 +118,7 @@ class HealthInsuranceStayTier extends Model
         return [
             'day_number' => $dayNumber,
             'copay_percentage' => $copayPct,
+            'is_inpatient' => $isInpatient,
             'standard_room_price' => $standardRoomPrice,
             'actual_room_daily_fee' => $actualRoomDailyFee,
             'regular_patient_share' => $regularPatientShare,

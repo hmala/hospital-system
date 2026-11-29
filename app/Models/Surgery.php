@@ -21,6 +21,7 @@ class Surgery extends Model
         'room_fee',
         'visit_id',
         'surgery_type',
+        'is_inpatient',
         'previous_surgery_type',
         'description',
         'scheduled_date',
@@ -39,11 +40,13 @@ class Surgery extends Model
         'surgery_fee',
         'surgery_fee_paid_amount',
         'room_fee_paid_amount',
+        'deposit_amount',
         'is_room_package_included',
         'room_deduction_bearer',
         'referring_doctor_type',
         'referring_doctor_name',
         'notes',
+        'admission_reason',
         'post_op_notes',
         'diagnosis',
         'pre_op_medications',
@@ -92,11 +95,13 @@ class Surgery extends Model
         'follow_up_date' => 'date',
         'medical_discharged_at' => 'datetime',
         'discharged_at' => 'datetime',
+        'is_inpatient' => 'boolean',
         'is_room_package_included' => 'boolean',
         'radiology_not_required' => 'boolean',
         'status' => 'string',
         'copay_percentage' => 'decimal:2',
         'original_surgery_fee' => 'decimal:2',
+        'deposit_amount' => 'decimal:2',
     ];
 
     protected static function booted(): void
@@ -458,8 +463,8 @@ class Surgery extends Model
         $firstNightCutoff = (clone $checkin)->addDay()->setTime(12, 0, 0);
 
         // احتساب الليالي الإضافية: كم 12:00 ظهراً إضافية مرت بعد نهاية الليلة الأولى
-        // لا يتم احتساب ليالي إضافية إلا إذا تم تسجيل الدخول الفعلي للغرفة أو بدأت العملية
-        $hasActuallyStarted = ! empty($this->room_checkin_at) || ! empty($this->started_at) || in_array($this->status, ['in_progress', 'completed']);
+        // لا يتم احتساب ليالي إضافية إلا إذا تم تسجيل الدخول الفعلي للغرفة أو بدأت العملية أو كان رقوداً سريرياً
+        $hasActuallyStarted = $this->is_inpatient || ! empty($this->room_checkin_at) || ! empty($this->started_at) || in_array($this->status, ['in_progress', 'completed']);
         $extraNights = 0;
         if ($hasActuallyStarted && $checkout->greaterThan($firstNightCutoff)) {
             $cursor = clone $firstNightCutoff;
@@ -485,25 +490,25 @@ class Surgery extends Model
 
         if ($isInsurance) {
             for ($night = 1; $night <= $totalNights; $night++) {
-                $nightFig = HealthInsuranceStayTier::calculateNightFigures($night, $room);
+                $nightFig = HealthInsuranceStayTier::calculateNightFigures($night, $room, (bool) $this->is_inpatient);
                 $tier = HealthInsuranceStayTier::getTierForDay($night);
 
-                // الليلة الأولى مشمولة بالعملية للغرفة العادية، وفرق الترقية يُدفع عن كل الليالي
-                $isFirstNight = ($night === 1);
-                $nightCopayPct = $isFirstNight ? 0.0 : (float) $nightFig['copay_percentage'];
-                $regPat = $isFirstNight ? 0.0 : (float) $nightFig['regular_patient_share'];
-                $regIns = $isFirstNight ? 0.0 : (float) $nightFig['regular_insurance_share'];
+                // الليلة الأولى مشمولة بالعملية للغرفة العادية، أما في الرقود السريري فتحسب وفق شريحة الرقود (10%)
+                $isFreeFirstNight = (! $this->is_inpatient) && ($night === 1);
+                $nightCopayPct = (float) $nightFig['copay_percentage'];
+                $regPat = (float) $nightFig['regular_patient_share'];
+                $regIns = (float) $nightFig['regular_insurance_share'];
                 $upDiff = (float) $nightFig['upgrade_diff'];
 
-                $pShare = $regPat + $upDiff;
-                $iShare = $regIns;
+                $pShare = (float) $nightFig['total_patient_share'];
+                $iShare = (float) $nightFig['total_insurance_share'];
 
                 $patientStayShare += $pShare;
                 $insuranceStayShare += $iShare;
 
                 $nightsBreakdown[] = [
                     'night_number' => $night,
-                    'tier_name' => $isFirstNight ? 'الليلة الأولى (مشمولة بالعملية)' : ($tier?->name ?? 'إقامة'),
+                    'tier_name' => $isFreeFirstNight ? 'الليلة الأولى (مشمولة بالعملية)' : ($this->is_inpatient && $night === 1 ? 'الليلة الأولى (رقود سريري)' : ($tier?->name ?? 'إقامة')),
                     'copay_percentage' => $nightCopayPct,
                     'standard_price' => $standardRoomPrice,
                     'regular_patient_share' => $regPat,
@@ -519,7 +524,7 @@ class Surgery extends Model
             $extraNightsFee = max(0.0, ($patientStayShare + $insuranceStayShare) - ($nightsBreakdown[0]['total_night_fee'] ?? 0));
             $totalFee = $patientStayShare + $insuranceStayShare;
         } else {
-            $initialFee = self::getInitialRoomFeeForType($room->room_type);
+            $initialFee = $this->is_inpatient ? $dailyFee : self::getInitialRoomFeeForType($room->room_type);
             $extraNightsFee = $extraNights * $dailyFee;
             $totalFee = $initialFee + $extraNightsFee;
             $patientStayShare = $totalFee;

@@ -45,6 +45,7 @@ class HealthInsuranceCategoryController extends Controller
             'day_from' => 'required|integer|min:1',
             'day_to' => 'required|integer|min:'.$request->input('day_from', 1),
             'copay_percentage' => 'required|numeric|min:0|max:100',
+            'inpatient_copay_percentage' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:1000',
             'is_active' => 'nullable|boolean',
         ]);
@@ -54,6 +55,7 @@ class HealthInsuranceCategoryController extends Controller
             'day_from' => (int) $request->input('day_from'),
             'day_to' => (int) $request->input('day_to'),
             'copay_percentage' => (float) $request->input('copay_percentage'),
+            'inpatient_copay_percentage' => $request->filled('inpatient_copay_percentage') ? (float) $request->input('inpatient_copay_percentage') : null,
             'notes' => $request->input('notes'),
             'is_active' => $request->has('is_active'),
         ]);

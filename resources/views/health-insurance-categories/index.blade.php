@@ -317,9 +317,11 @@
                                     <th width="40" class="text-center">#</th>
                                     <th class="text-start ps-3">الشريحة</th>
                                     <th>نطاق الأيام</th>
-                                    <th>نسبة تحمل المريض</th>
-                                    <th>حصة المريض اليومية (للعادية)</th>
-                                    <th>حصة الضمان اليومية (للعادية)</th>
+                                    <th>تحمل العمليات</th>
+                                    <th>تحمل الرقود</th>
+                                    <th>حصة المريض (عمليات)</th>
+                                    <th>حصة المريض (رقود)</th>
+                                    <th>حصة الضمان (للعادية)</th>
                                     <th class="text-start">الملاحظات والتوصيف</th>
                                     <th>الحالة</th>
                                     <th>الإجراء</th>
@@ -328,7 +330,9 @@
                             <tbody>
                                 @foreach($stayTiers as $idx => $tier)
                                     @php
+                                        $inpatientCopay = $tier->inpatient_copay_percentage !== null ? (float)$tier->inpatient_copay_percentage : (float)$tier->copay_percentage;
                                         $pShareStandard = round($standardRoomPrice * ($tier->copay_percentage / 100), 2);
+                                        $pShareInpatient = round($standardRoomPrice * ($inpatientCopay / 100), 2);
                                         $iShareStandard = max(0, $standardRoomPrice - $pShareStandard);
                                     @endphp
                                     <tr>
@@ -352,12 +356,23 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <span class="badge {{ $tier->copay_percentage == 0 ? 'bg-success' : ($tier->copay_percentage <= 25 ? 'bg-primary' : 'bg-danger') }} fs-6 px-3 py-1">
+                                            <span class="badge {{ $tier->copay_percentage == 0 ? 'bg-success' : ($tier->copay_percentage <= 25 ? 'bg-primary' : 'bg-danger') }} fs-6 px-2 py-1">
                                                 {{ (float)$tier->copay_percentage }}%
+                                                @if($tier->day_from === 1 && $tier->copay_percentage == 0)
+                                                    <small class="d-block fw-normal text-white-50" style="font-size: 0.7rem;">مشمول بالعملية</small>
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge {{ $inpatientCopay == 0 ? 'bg-success' : ($inpatientCopay <= 25 ? 'bg-warning text-dark' : 'bg-danger') }} fs-6 px-2 py-1">
+                                                {{ $inpatientCopay }}%
                                             </span>
                                         </td>
                                         <td class="text-success fw-bold fs-6">
                                             {{ number_format($pShareStandard, 0) }} د.ع
+                                        </td>
+                                        <td class="text-warning-emphasis fw-bold fs-6">
+                                            {{ number_format($pShareInpatient, 0) }} د.ع
                                         </td>
                                         <td class="text-primary fw-bold fs-6">
                                             {{ number_format($iShareStandard, 0) }} د.ع
@@ -410,13 +425,23 @@
                                                             </div>
                                                         </div>
 
-                                                        <div class="mb-3">
-                                                            <label class="form-label fw-bold">نسبة تحمل المريض (%)</label>
-                                                            <div class="input-group">
-                                                                <input type="number" step="0.5" min="0" max="100" name="copay_percentage" class="form-control text-center fw-bold fs-5 text-primary" value="{{ (float)$tier->copay_percentage }}" required>
-                                                                <span class="input-group-text fw-bold">%</span>
+                                                        <div class="row g-3 mb-3">
+                                                            <div class="col-6">
+                                                                <label class="form-label fw-bold small">تحمل العمليات الجراحية (%)</label>
+                                                                <div class="input-group">
+                                                                    <input type="number" step="0.5" min="0" max="100" name="copay_percentage" class="form-control text-center fw-bold fs-6 text-primary" value="{{ (float)$tier->copay_percentage }}" required>
+                                                                    <span class="input-group-text fw-bold">%</span>
+                                                                </div>
+                                                                <small class="text-muted" style="font-size: 0.75rem;">(الليلة 1 عادة 0% للعمليات)</small>
                                                             </div>
-                                                            <small class="text-muted">النسبة المتبقية ({{ 100 - (float)$tier->copay_percentage }}%) تطالب بها هيئة الضمان تلقائياً</small>
+                                                            <div class="col-6">
+                                                                <label class="form-label fw-bold small">تحمل الرقود السريري (%)</label>
+                                                                <div class="input-group">
+                                                                    <input type="number" step="0.5" min="0" max="100" name="inpatient_copay_percentage" class="form-control text-center fw-bold fs-6 text-warning-emphasis" value="{{ $tier->inpatient_copay_percentage !== null ? (float)$tier->inpatient_copay_percentage : '' }}" placeholder="مطابق للعمليات">
+                                                                    <span class="input-group-text fw-bold">%</span>
+                                                                </div>
+                                                                <small class="text-muted" style="font-size: 0.75rem;">(الليلة 1 للرقود 10%)</small>
+                                                            </div>
                                                         </div>
 
                                                         <div class="mb-3">

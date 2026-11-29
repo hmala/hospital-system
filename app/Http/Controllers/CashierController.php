@@ -3536,6 +3536,11 @@ class CashierController extends Controller
             return ! $surgery->calculatePendingItemsBreakdown()['has_any_pending_reason'] && $surgery->status !== 'cancelled';
         })->values();
 
+        // حالات الرقود السريري المميزة (بدون عملية جراحية)
+        $bedAdmissions = $allActiveSurgeries->filter(function (Surgery $surgery) {
+            return (bool) $surgery->is_inpatient && $surgery->status !== 'cancelled';
+        })->values();
+
         // تجميع العمليات المعلقة حسب المريض
         $surgeriesByPatient = $pendingSurgeries->groupBy('patient_id');
         $cashierSurgeries = $pendingSurgeries;
@@ -3546,6 +3551,7 @@ class CashierController extends Controller
             'pending_count' => $pendingSurgeries->count(),
             'patients_count' => $surgeriesByPatient->count(),
             'inpatient_count' => $inpatientSurgeries->count(),
+            'bed_admissions_count' => $bedAdmissions->count(),
             'medically_cleared_count' => $inpatientSurgeries->whereNotNull('medical_discharged_at')->count(),
             'today_paid' => Payment::whereDate('paid_at', $today)
                 ->where('payment_type', 'surgery')
@@ -3555,7 +3561,7 @@ class CashierController extends Controller
                 ->sum('amount'),
         ];
 
-        return view('cashier.surgeries.index', compact('pendingSurgeries', 'cashierSurgeries', 'surgeriesByPatient', 'inpatientSurgeries', 'surgeryStats'));
+        return view('cashier.surgeries.index', compact('pendingSurgeries', 'cashierSurgeries', 'surgeriesByPatient', 'inpatientSurgeries', 'bedAdmissions', 'surgeryStats'));
     }
 
     /**

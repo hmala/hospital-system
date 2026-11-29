@@ -292,7 +292,11 @@
                                     <!-- 4. العملية والتحاليل المطلوبة -->
                                     <td>
                                         <div class="fw-bold text-dark small mb-1">
-                                            <i class="fas fa-scalpel text-secondary me-1"></i> {{ $surgery->surgery_type }}
+                                            @if($surgery->is_inpatient)
+                                                <span class="badge text-white me-1" style="background-color: #6f42c1;"><i class="fas fa-bed me-1"></i> {{ __('رقود سريري') }}</span>
+                                            @else
+                                                <i class="fas fa-scalpel text-secondary me-1"></i> {{ $surgery->surgery_type }}
+                                            @endif
                                         </div>
                                         @if($hasTests)
                                             <div class="d-flex flex-wrap gap-1">

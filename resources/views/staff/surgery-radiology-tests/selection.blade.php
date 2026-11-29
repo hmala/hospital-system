@@ -107,7 +107,13 @@
                                 <div class="fw-bold">{{ optional($surgery->patient->user)->name ?? __('غير معروف') }}</div>
                                 <div class="text-muted">ID: {{ $surgery->patient_id }}</div>
                             </td>
-                            <td>{{ $surgery->surgery_type }}</td>
+                            <td>
+                                @if($surgery->is_inpatient)
+                                    <span class="badge text-white" style="background-color: #6f42c1;"><i class="fas fa-bed me-1"></i> {{ __('رقود سريري') }}</span>
+                                @else
+                                    {{ $surgery->surgery_type }}
+                                @endif
+                            </td>
                             <td>
                                 {{ optional($surgery->scheduled_date)->format('Y-m-d') ?? __('غير محدد') }}
                                 <br>

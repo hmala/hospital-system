@@ -267,6 +267,13 @@
                         @endif
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link {{ $activeTabKey === 'bed_admissions' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-bed-admissions-btn" data-bs-toggle="pill" data-bs-target="#tab-bed-admissions-pane" type="button" role="tab">
+                        <i class="fas fa-hospital-user text-info"></i>
+                        <span>{{ __('حالات الرقود السريري') }}</span>
+                        <span class="badge bg-info text-white rounded-pill px-2 py-0.5">{{ isset($bedAdmissions) ? $bedAdmissions->count() : 0 }}</span>
+                    </button>
+                </li>
             </ul>
 
             <div class="text-muted small">
@@ -459,6 +466,11 @@
                                     <td>
                                         <div class="fw-bold text-slate-800 d-flex align-items-center gap-1.5 mb-0.5">
                                             <i class="fas fa-procedures text-danger small"></i>
+                                            @if($surgery->is_inpatient)
+                                                <span class="badge text-white rounded-pill px-2 py-0.5 me-1" style="background-color: #6f42c1; font-size: 0.72rem;">
+                                                    <i class="fas fa-bed me-1"></i>{{ __('رقود سريري') }}
+                                                </span>
+                                            @endif
                                             <span>{{ $surgery->surgery_type }}</span>
                                         </div>
 
@@ -766,6 +778,88 @@
             @endif
         </div>
         {{-- نهاية التبويب الثاني --}}
+
+        {{-- التبويب الثالث: حالات الرقود السريري (بدون عملية جراحية) --}}
+        <div class="tab-pane fade {{ $activeTabKey === 'bed_admissions' ? 'show active' : '' }}" id="tab-bed-admissions-pane" role="tabpanel">
+            @if(isset($bedAdmissions) && $bedAdmissions->count() > 0)
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
+                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
+                            <tr class="text-uppercase">
+                                <th style="width: 75px;" class="text-center">{{ __('رقم الملف') }}</th>
+                                <th style="min-width: 220px;">{{ __('المريض والتغطية') }}</th>
+                                <th style="min-width: 200px;">{{ __('القسم والغرفة وأيام الإقامة') }}</th>
+                                <th style="min-width: 160px;">{{ __('الطبيب المعالج') }}</th>
+                                <th class="text-end" style="width: 130px;">{{ __('أجور الإقامة') }}</th>
+                                <th class="text-end" style="width: 130px;">{{ __('المسدد / الأمانات') }}</th>
+                                <th class="text-center" style="width: 220px;">{{ __('إجراء الكاشير') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($bedAdmissions as $adm)
+                                @php
+                                    $admPatient = $adm->patient;
+                                    $admStay = $adm->calculateStayDetails();
+                                    $admNights = 1 + ($admStay['extra_nights'] ?? 0);
+                                    $admIns = $adm->insurance_type ?: ($admPatient?->insurance_type ?: 'none');
+                                    $admTotal = $admStay['patient_stay_share'] ?? ($admStay['total_fee'] ?? 0);
+                                    $admPaid = ($adm->room_fee_paid_amount ?? 0) + ($adm->deposit_amount ?? 0);
+                                @endphp
+                                <tr>
+                                    <td class="text-center fw-bold text-primary">#{{ $adm->id }}</td>
+                                    <td>
+                                        <div class="fw-bold text-dark">{{ $admPatient?->user?->name ?? __('غير معروف') }}</div>
+                                        <span class="badge {{ $admIns === 'none' ? 'bg-secondary' : ($admIns === 'moi' ? 'bg-primary' : 'bg-success') }} text-xs mt-1">
+                                            {{ $admIns === 'none' ? __('نقد خاص') : ($admIns === 'moi' ? __('قوى الأمن') : __('ضمان صحي')) }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge text-white rounded-pill px-2 py-0.5 mb-1" style="background-color: #6f42c1;">
+                                            <i class="fas fa-bed me-1"></i>{{ __('رقود سريري') }} ({{ $admNights }} {{ __('يوم') }})
+                                        </span>
+                                        <div class="small text-muted">
+                                            {{ $adm->department?->name ?? '-' }} |
+                                            @if($adm->room)
+                                                <strong class="text-success">{{ __('غرفة') }} {{ $adm->room->room_number }}</strong>
+                                            @else
+                                                <span class="text-warning">{{ __('وضع الانتظار') }}</span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td>د. {{ $adm->doctor?->user?->name ?? '-' }}</td>
+                                    <td class="text-end fw-bold text-dark">{{ number_format($admTotal) }} د.ع</td>
+                                    <td class="text-end fw-bold text-success">{{ number_format($admPaid) }} د.ع</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <a href="{{ route('cashier.surgeries.payment.form', $adm->id) }}" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold">
+                                                <i class="fas fa-cash-register me-1"></i> {{ __('محاسبة وتصفية') }}
+                                            </a>
+                                            @if($adm->medical_discharged_at)
+                                                <form action="{{ route('cashier.surgeries.final-discharge', $adm->id) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold">
+                                                        <i class="fas fa-sign-out-alt"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-center py-5 px-3">
+                    <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 70px; height: 70px;">
+                        <i class="fas fa-hospital-user fa-2x"></i>
+                    </div>
+                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد حالات رقود سريري نشطة حالياً') }}</h5>
+                    <p class="text-muted small mb-0">{{ __('حالات الرقود المحجوزة من شاشة حجز الرقود السريري ستظهر هنا لمتابعة إقامتها وتصفيتها.') }}</p>
+                </div>
+            @endif
+        </div>
+        {{-- نهاية التبويب الثالث --}}
     </div>
         </div>
     </div>

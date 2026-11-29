@@ -1293,6 +1293,14 @@
                             </a>
                         </li>
                         @endcan
+
+                        @canany(['view bed reservations', 'create bed reservations'])
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('bed-reservations.*') ? 'active' : '' }}" href="{{ route('bed-reservations.index') }}">
+                                <i class="fas fa-procedures text-info"></i><span> {{ __('حجز وسجل الرقود السريري') }}</span>
+                            </a>
+                        </li>
+                        @endcanany
                         </div> <!-- end patientMgmtSection -->
                         @endcanany
 

@@ -56,6 +56,29 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-29 — المرحلة 339: توحيد الرقود السريري وحجز الأسرّة مع العمليات واحتساب شرائح إقامة الضمان الصحي Inpatient Bed Reservation Unification & Health Insurance Stay Tier 10% First Night Copay)
+
+### Done
+- **توحيد بنية حجز الأسرة والرقود السريري مع العمليات الجراحية ([Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php), [BedReservation.php](file:///c:/wamp64/www/hospital-system/app/Models/BedReservation.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
+  * ربط الرقود بنموذج `Surgery` مع حقل `is_inpatient = true` ونوع `رقود سريري` للاستفادة الكاملة من منظومة الأدوية، الفحوصات، المحاسبة، وتخريج المريض.
+  * تخزين `admission_reason` و `deposit_amount` في `surgeries` وربط `surgery_id` في `bed_reservations`.
+  * إدراج تبويب مخصص ومستقل `[ 🛏️ حالات الرقود السريري ]` في كاشير العمليات لمتابعة الأمانات، إضافة الخدمات، والتحاسب الفوري.
+  * تمييز طلبات المختبر والأشعة الصادرة لمرضى الرقود بشارة واضحة `[ 🛏️ رقود سريري ]`.
+- **إعادة هيكلة وتطوير واجهة حجز السرير ([bed_reservations/create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/create.blade.php))**:
+  * تصميم من عمودين يمنع التكرار ويزيل الحقول غير الضرورية (القسم، الردهة، المريض المكرر، ملخص الحسابات).
+  * بحث ذكي لحظي شبيه بـ ICD-10 يبحث في كافة أطباء المستشفى.
+  * خريطة الغرف حسب الطوابق مع شارات الحالة، ووضع زر الحفظ التفاعلي أسفل الغرف مباشرة.
+- **حوكمة شرائح إقامة الضمان الصحي للرقود ([HealthInsuranceStayTier.php](file:///c:/wamp64/www/hospital-system/app/Models/HealthInsuranceStayTier.php), [health-insurance-categories/index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/health-insurance-categories/index.blade.php))**:
+  * إضافة عمود `inpatient_copay_percentage` لجدول `health_insurance_stay_tiers`.
+  * احتساب الليلة الأولى للرقود السريري بنسبة 10% تلقائياً، والعمليات الجراحية 0% (مشمولة بالباقة).
+  * إظهار عمودي تحمل العمليات والرقود وإتاحة تعديلهما من مودال الشريحة في لوحة التحكم.
+- **إدراج الواجهة في القائمة الجانبية وإحكام الصلاحيات ([app.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/layouts/app.blade.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
+  * إضافة عنصر قائمة مباشر في السايدبار بقسم المرضى والاستعلامات: `[ 🛏️ حجز وسجل الرقود السريري ]` ينقل فورياً إلى `/bed-reservations`.
+  * حماية المسارات برمجياً بصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations`) مع إمكانية منحها للأدوار المطلوبة.
+- **ضمان الجودة**:
+  * اجتياز اختبارات الميزة (`BedReservationOverhaulTest.php` -> 3 passed, 22 assertions).
+  * تنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-29 — المرحلة 338: تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن Cashier Report True Refund Strict Isolation & Rebill Exclusion)
 
 ### Done

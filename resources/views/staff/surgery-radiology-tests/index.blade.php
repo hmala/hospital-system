@@ -191,7 +191,11 @@
                             </td>
                             <td>
                                 @if($test->surgery)
-                                <span class="badge bg-info">{{ $test->surgery->surgery_type }}</span>
+                                @if($test->surgery->is_inpatient)
+                                    <span class="badge text-white" style="background-color: #6f42c1;"><i class="fas fa-bed me-1"></i> {{ __('رقود سريري') }}</span>
+                                @else
+                                    <span class="badge bg-info">{{ $test->surgery->surgery_type }}</span>
+                                @endif
                                 @if($test->payment_status !== 'paid')
                                 <br>
                                 <span class="badge bg-warning text-dark mt-1" title="{{ __("يمر للفحص ويُحاسب في الكاشير قبل تخريج المريض") }}">
