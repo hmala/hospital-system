@@ -644,8 +644,11 @@ Route::middleware(['auth'])->group(function () {
         // طلبات الأشعة للعمليات
         Route::get('/surgery-radiology-tests', [StaffRequestController::class, 'surgeryRadiologyTests'])->name('surgery-radiology-tests.index');
         Route::get('/surgery-radiology-tests/selection', [StaffRequestController::class, 'surgeryRadiologyTestsSelection'])->name('surgery-radiology-tests.selection');
+        Route::get('/surgery-radiology-tests/trash', [StaffRequestController::class, 'surgeryRadiologyTestsTrash'])->name('surgery-radiology-tests.trash');
         Route::post('/surgery-radiology-tests/{surgery}/create-selection', [StaffRequestController::class, 'createSurgeryRadiologyTestSelection'])->name('surgery-radiology-tests.create-selection');
         Route::delete('/surgery-radiology-tests/{surgery}/cancel-selection', [StaffRequestController::class, 'cancelSurgeryRadiologySelection'])->name('surgery-radiology-tests.cancel-selection');
+        Route::post('/surgery-radiology-tests/{id}/restore', [StaffRequestController::class, 'restoreSurgeryRadiologyTest'])->name('surgery-radiology-tests.restore');
+        Route::delete('/surgery-radiology-tests/{id}/force-delete', [StaffRequestController::class, 'forceDeleteSurgeryRadiologyTest'])->name('surgery-radiology-tests.force-delete');
         Route::get('/surgery-radiology-tests/{test}', [StaffRequestController::class, 'showSurgeryRadiologyTest'])->name('surgery-radiology-tests.show');
         Route::get('/surgery-radiology-tests/{test}/print', [StaffRequestController::class, 'printSurgeryRadiologyTest'])->name('surgery-radiology-tests.print');
         Route::put('/surgery-radiology-tests/{test}', [StaffRequestController::class, 'updateSurgeryRadiologyTest'])->name('surgery-radiology-tests.update');

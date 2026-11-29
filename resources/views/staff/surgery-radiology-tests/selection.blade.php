@@ -20,7 +20,19 @@
                     </div>
                 </div>
 
-                <div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ route('staff.surgery-radiology-tests.trash') }}" class="btn btn-outline-danger rounded-pill px-3.5 py-2 fw-semibold shadow-2xs d-inline-flex align-items-center gap-1.5" title="{{ __('سلة محذوفات طلبات الأشعة') }}">
+                        <i class="fas fa-trash-alt"></i>
+                        <span>{{ __("سلة المحذوفات") }}</span>
+                        @php
+                            $trashedCount = \App\Models\SurgeryRadiologyTest::onlyTrashed()->count();
+                        @endphp
+                        @if($trashedCount > 0)
+                            <span class="badge bg-danger text-white rounded-pill px-2 py-0.5 font-monospace" style="font-size: 0.78rem;">
+                                {{ $trashedCount }}
+                            </span>
+                        @endif
+                    </a>
                     <a href="{{ route('staff.surgery-radiology-tests.index') }}" class="btn btn-outline-secondary rounded-pill px-3.5 py-2 fw-semibold shadow-2xs d-inline-flex align-items-center gap-1.5">
                         <i class="fas {{ app()->getLocale() === 'en' ? 'fa-arrow-right' : 'fa-arrow-left' }}"></i>
                         <span>{{ __("العودة لطلبات الأشعة") }}</span>

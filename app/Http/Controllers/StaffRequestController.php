@@ -1238,6 +1238,7 @@ class StaffRequestController extends Controller
 
         $query = Surgery::with(['patient.user', 'doctor.user'])
             ->whereIn('status', ['scheduled', 'waiting', 'in_progress'])
+            ->where('radiology_not_required', false)
             ->whereDoesntHave('radiologyTests', function ($q) {
                 $q->whereNotNull('radiology_type_id');
             });
@@ -1273,11 +1274,18 @@ class StaffRequestController extends Controller
 
         $test = $surgery->radiologyTests()->whereNull('radiology_type_id')->first();
         if (! $test) {
+            // إعادة ضبط علامة عدم الحاجة للأشعة في حال تم اختيار أشعة للعملية
+            if ($surgery->radiology_not_required) {
+                $surgery->update(['radiology_not_required' => false]);
+            }
+
             $test = $surgery->radiologyTests()->create([
                 'radiology_type_id' => null,
                 'status' => 'pending',
                 'payment_status' => 'pending',
             ]);
+        } elseif ($surgery->radiology_not_required) {
+            $surgery->update(['radiology_not_required' => false]);
         }
 
         return redirect()->route('staff.surgery-radiology-tests.show', $test);
@@ -1775,7 +1783,7 @@ class StaffRequestController extends Controller
     }
 
     /**
-     * حذف أو إلغاء طلب أشعة للعملية الجراحية (من قائمة الاختيار أو الطلبات غير المسددة)
+     * حذف أو إلغاء طلب أشعة للعملية الجراحية (نقل لسلة المحذوفات)
      */
     public function destroySurgeryRadiologyTest(HttpRequest $request, \App\Models\SurgeryRadiologyTest $test)
     {
@@ -1796,18 +1804,13 @@ class StaffRequestController extends Controller
         $surgery = $test->surgery;
         $radName = $test->radiologyType?->name ?? 'طلب الأشعة';
 
-        // حذف ملف النتيجة المرفق إن وجد
-        if ($test->result_file && \Illuminate\Support\Facades\Storage::disk('public')->exists($test->result_file)) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($test->result_file);
-        }
-
-        $test->delete();
+        $test->delete(); // Soft delete
 
         if ($surgery) {
             $surgery->syncPaymentStatus();
         }
 
-        return redirect()->back()->with('success', "تم حذف {$radName} للعملية بنجاح.");
+        return redirect()->back()->with('success', "تم نقل {$radName} للعملية إلى سلة المحذوفات بنجاح.");
     }
 
     /**
@@ -1825,22 +1828,106 @@ class StaffRequestController extends Controller
             abort(403, 'الأطباء الاستشاريين غير مصرح لهم بهذه العملية.');
         }
 
-        // حذف أي طلبات أشعة عامة معلقة غير محددة النوع لهذه العملية
-        $deletedCount = $surgery->radiologyTests()
-            ->whereNull('radiology_type_id')
-            ->where('payment_status', '!=', 'paid')
-            ->delete();
-
-        // وضع علامة أو إلغاء أي طلبات أشعة لم تسدد بعد إن وُجدت
+        // حذف أي طلبات أشعة معلقة لم تسدد بعد
         $surgery->radiologyTests()
             ->where('payment_status', '!=', 'paid')
-            ->where('status', 'pending')
             ->delete();
 
+        // وسم العملية بأنها لا تحتاج أشعة لتختفي فوراً وبشكل قاطع من جدول الاختيار
+        $surgery->update(['radiology_not_required' => true]);
         $surgery->syncPaymentStatus();
 
+        $patientName = optional($surgery->patient?->user)->name ?? 'المريض';
+
         return redirect()->route('staff.surgery-radiology-tests.selection')
-            ->with('success', "تم حذف وإلغاء طلب الأشعة لعملية المريض (" . ($surgery->patient?->user?->name ?? 'المريض') . ") بنجاح.");
+            ->with('success', "تم إلغاء واستبعاد طلب الأشعة لعملية ({$patientName}) من قائمة الاختيار بنجاح.");
+    }
+
+    /**
+     * عرض سلة محذوفات طلبات الأشعة للعمليات الجراحية
+     */
+    public function surgeryRadiologyTestsTrash(HttpRequest $request)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'radiology_staff', 'doctor'])) {
+            abort(403, 'غير مصرح لك بعرض سلة المحذوفات.');
+        }
+
+        if ($user->hasRole('doctor') && $user->doctor && $user->doctor->type === 'consultant') {
+            abort(403, 'الأطباء الاستشاريين غير مصرح لهم بعرض سلة المحذوفات.');
+        }
+
+        $query = \App\Models\SurgeryRadiologyTest::onlyTrashed()
+            ->with(['surgery.patient.user', 'surgery.doctor.user', 'radiologyType', 'doctor.user']);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('surgery.patient.user', function ($patientQuery) use ($search) {
+                    $patientQuery->where('name', 'like', '%'.$search.'%');
+                })
+                    ->orWhereHas('surgery', function ($surgeryQuery) use ($search) {
+                        $surgeryQuery->where('surgery_type', 'like', '%'.$search.'%');
+                    })
+                    ->orWhereHas('radiologyType', function ($radiologyTypeQuery) use ($search) {
+                        $radiologyTypeQuery->where('name', 'like', '%'.$search.'%');
+                    });
+            });
+        }
+
+        $trashedTests = $query->orderBy('deleted_at', 'desc')->paginate(20)->appends($request->query());
+
+        return view('staff.surgery-radiology-tests.trash', compact('trashedTests'));
+    }
+
+    /**
+     * استعادة طلب أشعة من سلة المحذوفات
+     */
+    public function restoreSurgeryRadiologyTest(int $id)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'radiology_staff'])) {
+            abort(403, 'غير مصرح لك باستعادة هذا الطلب.');
+        }
+
+        $test = \App\Models\SurgeryRadiologyTest::onlyTrashed()->findOrFail($id);
+        $test->restore();
+
+        if ($test->surgery) {
+            if ($test->surgery->radiology_not_required) {
+                $test->surgery->update(['radiology_not_required' => false]);
+            }
+            $test->surgery->syncPaymentStatus();
+        }
+
+        $radName = $test->radiologyType?->name ?? 'طلب الأشعة';
+
+        return redirect()->back()->with('success', "تم استعادة {$radName} بنجاح.");
+    }
+
+    /**
+     * حذف نهائي لطلب أشعة من سلة المحذوفات
+     */
+    public function forceDeleteSurgeryRadiologyTest(int $id)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'super_admin'])) {
+            abort(403, 'الحذف النهائي مقتصر على مدير النظام فقط.');
+        }
+
+        $test = \App\Models\SurgeryRadiologyTest::onlyTrashed()->findOrFail($id);
+
+        if ($test->result_file && \Illuminate\Support\Facades\Storage::disk('public')->exists($test->result_file)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($test->result_file);
+        }
+
+        $radName = $test->radiologyType?->name ?? 'طلب الأشعة';
+        $test->forceDelete();
+
+        return redirect()->back()->with('success', "تم حذف {$radName} نهائياً من النظام.");
     }
 
     /**

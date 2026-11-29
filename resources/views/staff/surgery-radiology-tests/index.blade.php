@@ -27,8 +27,23 @@
                     </div>
                 </div>
 
-                <!-- زر بارز جداً ومميز للعمليات التي تحتاج اختيار أشعة -->
+                <!-- زر بارز جداً ومميز للعمليات التي تحتاج اختيار أشعة مع زر سلة المحذوفات -->
                 <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="{{ route('staff.surgery-radiology-tests.trash') }}" 
+                       class="btn btn-outline-danger rounded-pill px-3.5 py-2.5 fw-bold shadow-2xs d-inline-flex align-items-center gap-1.5"
+                       title="{{ __('استعراض الفحوصات الإشعاعية المحذوفة مؤقتاً') }}">
+                        <i class="fas fa-trash-alt"></i>
+                        <span>{{ __("سلة المحذوفات") }}</span>
+                        @php
+                            $trashedCount = \App\Models\SurgeryRadiologyTest::onlyTrashed()->count();
+                        @endphp
+                        @if($trashedCount > 0)
+                            <span class="badge bg-danger text-white rounded-pill px-2 py-0.5 font-monospace" style="font-size: 0.78rem;">
+                                {{ $trashedCount }}
+                            </span>
+                        @endif
+                    </a>
+
                     <a href="{{ route('staff.surgery-radiology-tests.selection') }}" 
                        class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 text-white"
                        style="background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%); border: none; font-size: 0.95rem;">
