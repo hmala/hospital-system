@@ -559,6 +559,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/surgeries/{surgery}/confirm', [\App\Http\Controllers\AccountantController::class, 'confirmPrices'])->name('surgeries.confirm');
         Route::post('/surgeries/{surgery}/settle', [\App\Http\Controllers\AccountantController::class, 'settleSurgery'])->name('surgeries.settle');
         Route::get('/surgeries/{surgery}/print-sheet', [\App\Http\Controllers\AccountantController::class, 'printSheet'])->name('surgeries.print_sheet');
+        Route::get('/surgeries/{surgery}/posting', [\App\Http\Controllers\AccountantController::class, 'postingStage'])->name('surgeries.posting');
+        Route::post('/surgeries/{surgery}/post-journal', [\App\Http\Controllers\AccountantController::class, 'postJournal'])->name('surgeries.post_journal');
+        Route::post('/surgeries/{surgery}/reopen', [\App\Http\Controllers\AccountantController::class, 'reopenSettlement'])->name('surgeries.reopen');
     });
 
     // مسارات الإشعارات (Notifications Routes)
@@ -1507,6 +1510,12 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::get('/vouchers/{entry}/print', [\App\Http\Controllers\Accounting\VoucherController::class, 'print'])->name('vouchers.print');
     Route::post('/vouchers/{entry}/reverse', [\App\Http\Controllers\Accounting\VoucherController::class, 'reverse'])->name('vouchers.reverse');
     Route::get('/vouchers/tafqeet/words', [\App\Http\Controllers\Accounting\VoucherController::class, 'tafqeet'])->name('vouchers.tafqeet');
+
+    // تسوية وكشوفات حسابات الكوادر الطبية
+    Route::get('/staff-settlements', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'index'])->name('staff-settlements.index');
+    Route::post('/staff-settlements/payout', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'storePayout'])->name('staff-settlements.payout');
+    Route::get('/staff-settlements/print-statement', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'printStatement'])->name('staff-settlements.print-statement');
+    Route::get('/staff-settlements/{settlement}/print-voucher', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'printSettlementVoucher'])->name('staff-settlements.print-voucher');
 
     // إعدادات المنظومة المالية والعملات وفروق الصرف
     Route::get('/settings', [\App\Http\Controllers\Accounting\AccountingSettingsController::class, 'index'])->name('settings.index');

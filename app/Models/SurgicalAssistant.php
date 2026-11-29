@@ -85,4 +85,10 @@ class SurgicalAssistant extends Model
 
         return Surgery::where('surgical_assistant_name', $this->name)->count();
     }
+
+    public function settlements()
+    {
+        return $this->hasMany(DoctorSettlement::class, 'staff_id')
+            ->where('staff_type', 'surgical_assistant');
+    }
 }

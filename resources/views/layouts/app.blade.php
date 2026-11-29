@@ -1429,6 +1429,11 @@
                                 <i class="fas fa-balance-scale text-primary"></i><span class="fw-bold"> المنظومة المالية (MedFinance IFRS)</span>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('accounting.staff-settlements.*') ? 'active' : '' }}" href="{{ route('accounting.staff-settlements.index') }}">
+                                <i class="fas fa-user-md text-info"></i><span class="fw-bold"> {{ __('تسوية وكشوفات الكوادر الطبية') }}</span>
+                            </a>
+                        </li>
                         @can('view account statements')
                         <li class="nav-item">
                             <a class="nav-link {{ $isTreasuryActive ? 'active' : '' }}" href="{{ route('treasury.index') }}">

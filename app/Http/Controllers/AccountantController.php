@@ -7,6 +7,7 @@ use App\Models\DoctorDue;
 use App\Models\Surgery;
 use App\Models\SurgeryAdditionalOperation;
 use App\Models\SurgerySettlement;
+use App\Models\SurgicalAssistant;
 use App\Services\Accounting\FinancialRoutingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -56,10 +57,12 @@ class AccountantController extends Controller
             $q = Surgery::query();
 
             if ($tabType === 'ready') {
-                // جاهزة للتسوية: مخرجة أو مكتملة الصالة وليست مسواة مسبقاً
+                // جاهزة للتسوية: مخرجة أو مكتملة الصالة أو معلقة للمراجعة وليست مسواة مسبقاً
                 $q->where(function ($sub) {
                     $sub->whereNotNull('discharged_at')
-                        ->orWhere('status', 'completed');
+                        ->orWhere('status', 'completed')
+                        ->orWhere('billing_status', 'pending_review')
+                        ->orWhere('devices_billing_status', 'pending_review');
                 })->where(function ($sub) {
                     $sub->whereNull('billing_status')
                         ->orWhere('billing_status', '!=', 'settled');
@@ -139,7 +142,9 @@ class AccountantController extends Controller
         if ($activeTab === 'ready') {
             $query->where(function ($sub) {
                 $sub->whereNotNull('discharged_at')
-                    ->orWhere('status', 'completed');
+                    ->orWhere('status', 'completed')
+                    ->orWhere('billing_status', 'pending_review')
+                    ->orWhere('devices_billing_status', 'pending_review');
             })->where(function ($sub) {
                 $sub->whereNull('billing_status')
                     ->orWhere('billing_status', '!=', 'settled');
@@ -206,6 +211,14 @@ class AccountantController extends Controller
 
     public function reviewForm(Surgery $surgery)
     {
+        // 1. مزامنة الوصولات وتحديث أي إلغاءات سابقة لضمان صحة البيانات 100% وعزل الوصولات المبطلة
+        try {
+            app(\App\Http\Controllers\CashierController::class)->reconcileVoidedSurgeryPayments($surgery);
+            $surgery->refresh();
+        } catch (\Throwable $e) {
+            // تجاهل أي خطأ عابر في المزامنة
+        }
+
         $surgery->loadMissing([
             'patient.user',
             'doctor.user',
@@ -214,6 +227,7 @@ class AccountantController extends Controller
             'department',
             'room',
             'operationTheater',
+            'operationTheaterStation',
             'surgicalOperation',
             'additionalOperations.surgicalOperation',
             'medicalDevices',
@@ -227,6 +241,7 @@ class AccountantController extends Controller
             'settlement.journalEntry',
             'settlement.surgeon.user',
             'settlement.anesthesiologist.user',
+            'settlement.settledBy',
             'stockMovements.batch.product',
             'stockMovements.fromLocation',
             'surgeryTreatments.batch.product',
@@ -283,7 +298,7 @@ class AccountantController extends Controller
         $totalOrConsumablesCost = (float) $orConsumables->sum('total_cost');
         $totalWardConsumablesCost = (float) $wardConsumables->sum('total_cost');
 
-        // قائمة الأطباء النشطين للاختيار والتعديل
+        // قائمة الأطباء النشطين للاختيار والبحث الذكي
         $allDoctors = Doctor::with('user')->where('is_active', true)->get();
         $anesthesiologists = Doctor::with('user')
             ->where('is_active', true)
@@ -297,7 +312,10 @@ class AccountantController extends Controller
             $anesthesiologists = $allDoctors;
         }
 
-        // إجمالي المبالغ المسددة في الكاشير
+        // جلب قائمة المساعدين النشطين من جدول surgical_assistants
+        $surgicalAssistants = SurgicalAssistant::active()->get();
+
+        // إجمالي المبالغ المسددة في الكاشير حصراً بدون الوصولات الملغاة
         $totalPaidInCashier = (float) $surgery->payments->whereNull('voided_at')->sum('amount');
         $totalSurgeryFee = (float) $surgery->getTotalSurgeryPatientFee();
 
@@ -311,9 +329,15 @@ class AccountantController extends Controller
         }
         $roomFee = (float) ($surgery->room_fee ?: ($surgery->room?->price_per_day ? $surgery->room->price_per_day * $roomDays : 0));
 
-        // حساب المدة الزمنية المستغرقة للعملية بالدقائق
+        // حساب المدة الزمنية المستغرقة تلقائياً من محطة الصالة والعمليات
         $durationMinutes = 0;
-        if ($surgery->start_time && $surgery->end_time) {
+        if ($surgery->operationTheaterStation && $surgery->operationTheaterStation->started_at && $surgery->operationTheaterStation->completed_at) {
+            $durationMinutes = (int) Carbon::parse($surgery->operationTheaterStation->started_at)->diffInMinutes(Carbon::parse($surgery->operationTheaterStation->completed_at));
+        } elseif ($surgery->started_at && $surgery->end_time) {
+            $durationMinutes = (int) Carbon::parse($surgery->started_at)->diffInMinutes(Carbon::parse($surgery->end_time));
+        } elseif ($surgery->started_at && $surgery->discharged_at) {
+            $durationMinutes = (int) Carbon::parse($surgery->started_at)->diffInMinutes(Carbon::parse($surgery->discharged_at));
+        } elseif ($surgery->start_time && $surgery->end_time) {
             try {
                 $start = Carbon::parse($surgery->start_time);
                 $end = Carbon::parse($surgery->end_time);
@@ -322,11 +346,17 @@ class AccountantController extends Controller
                 }
                 $durationMinutes = (int) $start->diffInMinutes($end);
             } catch (\Exception $e) {
-                $durationMinutes = (int) $surgery->estimated_duration;
+                $durationMinutes = (int) ($surgery->estimated_duration ?: 0);
             }
-        } elseif ($surgery->started_at && $surgery->discharged_at) {
-            $durationMinutes = (int) Carbon::parse($surgery->started_at)->diffInMinutes(Carbon::parse($surgery->discharged_at));
+        } else {
+            $durationMinutes = (int) ($surgery->estimated_duration ?: 0);
         }
+
+        // حالة القفل وصلاحية إعادة الفتح
+        $settlement = $surgery->settlement;
+        $isLocked = $settlement && in_array($settlement->status, ['distributed', 'posted']);
+        $user = Auth::user();
+        $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
 
         return view('accountant.surgeries.review-form', compact(
             'surgery',
@@ -336,17 +366,30 @@ class AccountantController extends Controller
             'totalWardConsumablesCost',
             'allDoctors',
             'anesthesiologists',
+            'surgicalAssistants',
             'totalPaidInCashier',
             'totalSurgeryFee',
             'devicesTotal',
             'roomFee',
             'roomDays',
-            'durationMinutes'
+            'durationMinutes',
+            'settlement',
+            'isLocked',
+            'canReopen'
         ));
     }
 
     public function settleSurgery(Request $request, Surgery $surgery)
     {
+        $settlement = $surgery->settlement;
+        $user = Auth::user();
+        $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
+
+        if ($settlement && in_array($settlement->status, ['distributed', 'posted']) && ! $canReopen) {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('error', 'شيت التصفية مقفل وموزع مسبقاً، ولا يمكن تعديله إلا بصلاحية إعادة فتح التقسيم.');
+        }
+
         $validated = $request->validate([
             'surgeon_id' => 'nullable|exists:doctors,id',
             'anesthesiologist_id' => 'nullable|exists:doctors,id',
@@ -354,8 +397,6 @@ class AccountantController extends Controller
             'anesthesia_assistant_name' => 'nullable|string|max:190',
             'theater_attendant_name' => 'nullable|string|max:190',
             'anesthesia_type' => 'nullable|string|max:100',
-            'start_time' => 'nullable|string|max:10',
-            'end_time' => 'nullable|string|max:10',
 
             // المبالغ والتوزيعات
             'total_patient_fee' => 'required|numeric|min:0',
@@ -364,6 +405,7 @@ class AccountantController extends Controller
             'anesthesiologist_share' => 'nullable|numeric|min:0',
             'surgical_assistant_share' => 'nullable|numeric|min:0',
             'anesthesia_assistant_share' => 'nullable|numeric|min:0',
+            'theater_attendant_share' => 'nullable|numeric|min:0',
             'or_consumables_cost' => 'nullable|numeric|min:0',
             'ward_consumables_cost' => 'nullable|numeric|min:0',
             'devices_cost' => 'nullable|numeric|min:0',
@@ -374,7 +416,6 @@ class AccountantController extends Controller
 
             'distribution_breakdown' => 'nullable|array',
             'notes' => 'nullable|string|max:1000',
-            'post_journal_entry' => 'nullable|boolean',
         ]);
 
         return DB::transaction(function () use ($request, $surgery, $validated) {
@@ -391,7 +432,7 @@ class AccountantController extends Controller
                 }
             }
 
-            // 2. تحديث الكادر الطبي والتوقيتات
+            // 2. تحديث الكادر الطبي
             if (isset($validated['anesthesiologist_id'])) {
                 $surgery->anesthesiologist_id = $validated['anesthesiologist_id'];
             }
@@ -407,27 +448,6 @@ class AccountantController extends Controller
             if (isset($validated['anesthesia_type'])) {
                 $surgery->anesthesia_type = $validated['anesthesia_type'];
             }
-            if (isset($validated['start_time'])) {
-                $surgery->start_time = $validated['start_time'];
-            }
-            if (isset($validated['end_time'])) {
-                $surgery->end_time = $validated['end_time'];
-            }
-
-            // احتساب الدقائق الإجمالية
-            $durationMinutes = 0;
-            if ($surgery->start_time && $surgery->end_time) {
-                try {
-                    $start = Carbon::parse($surgery->start_time);
-                    $end = Carbon::parse($surgery->end_time);
-                    if ($end->lt($start)) {
-                        $end->addDay();
-                    }
-                    $durationMinutes = (int) $start->diffInMinutes($end);
-                } catch (\Exception $e) {
-                    $durationMinutes = 0;
-                }
-            }
 
             if (! empty($notesLog)) {
                 $surgery->notes = trim(($surgery->notes ? $surgery->notes."\n" : '').implode("\n", $notesLog));
@@ -437,7 +457,27 @@ class AccountantController extends Controller
             $surgery->devices_billing_status = 'reviewed';
             $surgery->save();
 
-            // 3. حفظ أو تحديث شيت التصفية (SurgerySettlement)
+            $durationMinutes = (int) $request->input('total_duration_minutes', 0);
+            if ($durationMinutes <= 0 && $request->filled('start_time') && $request->filled('end_time')) {
+                try {
+                    $start = Carbon::parse($request->start_time);
+                    $end = Carbon::parse($request->end_time);
+                    if ($end->lt($start)) {
+                        $end->addDay();
+                    }
+                    $durationMinutes = (int) $start->diffInMinutes($end);
+                } catch (\Exception $e) {
+                    $durationMinutes = 0;
+                }
+            } elseif ($durationMinutes <= 0) {
+                if ($surgery->operationTheaterStation && $surgery->operationTheaterStation->started_at && $surgery->operationTheaterStation->completed_at) {
+                    $durationMinutes = (int) Carbon::parse($surgery->operationTheaterStation->started_at)->diffInMinutes(Carbon::parse($surgery->operationTheaterStation->completed_at));
+                } elseif ($surgery->started_at && $surgery->end_time) {
+                    $durationMinutes = (int) Carbon::parse($surgery->started_at)->diffInMinutes(Carbon::parse($surgery->end_time));
+                }
+            }
+
+            // 3. حفظ أو تحديث شيت التصفية (SurgerySettlement) بحالة distributed (تم التقسيم / بانتظار الترحيل)
             $settlement = SurgerySettlement::updateOrCreate(
                 ['surgery_id' => $surgery->id],
                 [
@@ -447,9 +487,10 @@ class AccountantController extends Controller
                     'anesthesiologist_id' => $surgery->anesthesiologist_id,
                     'surgical_assistant_name' => $surgery->surgical_assistant_name,
                     'anesthesia_assistant_name' => $surgery->anesthesia_assistant_name,
+                    'theater_attendant_name' => $surgery->theater_attendant_name,
                     'anesthesia_type' => $surgery->anesthesia_type,
-                    'start_time' => $surgery->start_time,
-                    'end_time' => $surgery->end_time,
+                    'start_time' => $request->input('start_time', $surgery->start_time),
+                    'end_time' => $request->input('end_time', $surgery->end_time),
                     'total_duration_minutes' => $durationMinutes,
 
                     'total_patient_fee' => $validated['total_patient_fee'],
@@ -458,6 +499,7 @@ class AccountantController extends Controller
                     'anesthesiologist_share' => $validated['anesthesiologist_share'] ?? 0,
                     'surgical_assistant_share' => $validated['surgical_assistant_share'] ?? 0,
                     'anesthesia_assistant_share' => $validated['anesthesia_assistant_share'] ?? 0,
+                    'theater_attendant_share' => $validated['theater_attendant_share'] ?? 0,
                     'or_consumables_cost' => $validated['or_consumables_cost'] ?? 0,
                     'ward_consumables_cost' => $validated['ward_consumables_cost'] ?? 0,
                     'devices_cost' => $validated['devices_cost'] ?? 0,
@@ -468,7 +510,7 @@ class AccountantController extends Controller
 
                     'distribution_breakdown' => $validated['distribution_breakdown'] ?? [],
                     'notes' => $validated['notes'] ?? null,
-                    'status' => 'settled',
+                    'status' => 'distributed',
                 ]
             );
 
@@ -490,15 +532,237 @@ class AccountantController extends Controller
                 );
             }
 
-            // 5. ترحيل القيد المحاسبي إذا طُلب أو تم تفعيله
-            if ($request->boolean('post_journal_entry')) {
-                $financialRouting = app(FinancialRoutingService::class);
-                $entry = $financialRouting->postSurgerySettlementEntry($settlement, Auth::id());
-            }
-
             return redirect()->route('accountant.surgeries.review', $surgery->id)
-                ->with('success', 'تم اعتماد وحفظ شيت تصفية وتوزيع العملية الجراحية بنجاح.');
+                ->with('success', 'تم اعتماد وحفظ شيت تقسيم وتوزيع العملية بنجاح وقفل التعديل. يمكنك الآن الانتقال لواجهة الترحيل الحسابي لترحيل القيد لشجرة الحسابات.');
         });
+    }
+
+    public function postingStage(Surgery $surgery)
+    {
+        $surgery->loadMissing([
+            'patient.user',
+            'doctor.user',
+            'anesthesiologist.user',
+            'room',
+            'surgicalOperation',
+            'settlement.settledBy',
+            'settlement.journalEntry.lines.account',
+            'payments' => function ($q) {
+                $q->whereNull('voided_at');
+            },
+        ]);
+
+        $settlement = $surgery->settlement;
+        if (! $settlement) {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('error', 'يجب إكمال واعتماد شيت التقسيم المالي أولاً قبل الانتقال لواجهة الترحيل.');
+        }
+
+        // إعداد أسطر القيد المقترح للمعاينة قبل الترحيل
+        $clearingCode = '2326111'; // وسيط مقبوضات المرضى
+        $doctorCode = '23214'; // دائنون قطاع خاص
+        $devicesCode = '4312112'; // إيراد الأجهزة التخصصية والتاب بلوك
+        $orRevenueCode = '4312111'; // إيراد صالة العمليات للمستشفى
+        $roomRevenueCode = '431214'; // إيراد الغرف والإقامة
+        $otherRevenueCode = '431218'; // إيرادات أخرى ومتفرقات
+
+        $totalPaid = (float) $settlement->total_paid_amount;
+        if ($totalPaid <= 0) {
+            $totalPaid = (float) $settlement->total_patient_fee;
+        }
+
+        $proposedLines = [];
+
+        // الجانب المدين (إقفال الوسيط)
+        $proposedLines[] = [
+            'type' => 'debit',
+            'code' => $clearingCode,
+            'name' => 'وسيط مقبوضات المرضى (أمانات العمليات)',
+            'cost_center' => '641 - صالة العمليات',
+            'debit' => $totalPaid,
+            'credit' => 0,
+            'note' => 'إقفال وسيط المقبوضات لشيت تصفية العملية #'.$surgery->id.' للمريض ('.($surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'المريض').')',
+        ];
+
+        // الجانب الدائن (الحصص الموزعة)
+        if ($settlement->surgeon_share > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب الجراح ('.($settlement->surgeon?->name ?? $surgery->surgeon_name).')',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->surgeon_share,
+                'note' => 'حصة الجراح عن العملية #'.$surgery->id,
+            ];
+        }
+
+        if ($settlement->anesthesiologist_share > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب طبيب التخدير ('.($settlement->anesthesiologist?->name ?? 'طبيب التخدير').')',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->anesthesiologist_share,
+                'note' => 'حصة طبيب التخدير عن العملية #'.$surgery->id,
+            ];
+        }
+
+        if ($settlement->surgical_assistant_share > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب مساعد الجراح ('.($settlement->surgical_assistant_name ?? 'مساعد جراح').')',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->surgical_assistant_share,
+                'note' => 'حصة مساعد الجراح عن العملية #'.$surgery->id,
+            ];
+        }
+
+        if ($settlement->anesthesia_assistant_share > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب مساعد التخدير ('.($settlement->anesthesia_assistant_name ?? 'مساعد تخدير').')',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->anesthesia_assistant_share,
+                'note' => 'حصة مساعد التخدير عن العملية #'.$surgery->id,
+            ];
+        }
+
+        if (($settlement->theater_attendant_share ?? 0) > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب معين الصالة / القابلة ('.($settlement->theater_attendant_name ?? 'معين الصالة').')',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->theater_attendant_share,
+                'note' => 'حصة معين الصالة عن العملية #'.$surgery->id,
+            ];
+        }
+
+        if ($settlement->devices_cost > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $devicesCode,
+                'name' => 'إيراد استخدام الأجهزة التخصصية والتاب بلوك',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->devices_cost,
+                'note' => 'إيراد الأجهزة والناظور/تاب بلوك',
+            ];
+        }
+
+        if ($settlement->room_fee > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $roomRevenueCode,
+                'name' => 'إيراد أجور الغرف والإقامة الفندقية',
+                'cost_center' => '651 - الردهات',
+                'debit' => 0,
+                'credit' => (float) $settlement->room_fee,
+                'note' => 'إيراد الإقامة الفندقية',
+            ];
+        }
+
+        if ($settlement->other_fees > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $otherRevenueCode,
+                'name' => 'إيرادات وخدمات طبية أخرى (متفرقات الكاشير)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->other_fees,
+                'note' => 'متفرقات الكاشير وفتح طبلة',
+            ];
+        }
+
+        if ($settlement->or_fee > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $orRevenueCode,
+                'name' => 'إيراد صالة العمليات الجراحية (حصة المستشفى)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $settlement->or_fee,
+                'note' => 'حصة المستشفى من صالة العمليات',
+            ];
+        }
+
+        $totalDebit = array_sum(array_column($proposedLines, 'debit'));
+        $totalCredit = array_sum(array_column($proposedLines, 'credit'));
+        $isBalanced = abs($totalDebit - $totalCredit) < 0.01;
+
+        return view('accountant.surgeries.posting', compact(
+            'surgery',
+            'settlement',
+            'proposedLines',
+            'totalDebit',
+            'totalCredit',
+            'isBalanced'
+        ));
+    }
+
+    public function postJournal(Request $request, Surgery $surgery)
+    {
+        $settlement = $surgery->settlement;
+        if (! $settlement) {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('error', 'لا يوجد شيت تصفية محفوظ لهذه العملية.');
+        }
+
+        if ($settlement->status === 'posted' && $settlement->journal_entry_id) {
+            return redirect()->route('accountant.surgeries.posting', $surgery->id)
+                ->with('warning', 'تم ترحيل هذا القيد مسبقاً برقم #'.$settlement->journal_entry_id);
+        }
+
+        return DB::transaction(function () use ($settlement, $surgery) {
+            $financialRouting = app(FinancialRoutingService::class);
+            $entry = $financialRouting->postSurgerySettlementEntry($settlement, Auth::id());
+
+            $settlement->status = 'posted';
+            $settlement->journal_entry_id = $entry->id;
+            $settlement->save();
+
+            $surgery->billing_status = 'settled';
+            $surgery->save();
+
+            return redirect()->route('accountant.surgeries.posting', $surgery->id)
+                ->with('success', 'تم ترحيل القيد المحاسبي بنجاح إلى شجرة الحسابات برقم قيد #'.$entry->entry_number.' وتم إقفال وسيط المقبوضات.');
+        });
+    }
+
+    public function reopenSettlement(Surgery $surgery)
+    {
+        $user = Auth::user();
+        $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
+        if (! $canReopen) {
+            abort(403, 'غير مصرح لك بإعادة فتح شيت تصفية العملية الجراحية.');
+        }
+
+        $settlement = $surgery->settlement;
+        if (! $settlement) {
+            return redirect()->route('accountant.surgeries.review', $surgery->id);
+        }
+
+        if ($settlement->status === 'posted') {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('error', 'لا يمكن إعادة فتح الشيت بعد ترحيل القيد لشجرة الحسابات إلا عبر إجراء تسوية عكسية للقيد.');
+        }
+
+        $settlement->status = 'draft';
+        $settlement->save();
+
+        $logMsg = 'قام المستخدم ('.$user->name.') بإعادة فتح شيت تصفية العملية #'.$surgery->id.' للتعديل وإعادة التقسيم في '.now()->format('Y-m-d H:i');
+        $surgery->notes = trim(($surgery->notes ? $surgery->notes."\n" : '').$logMsg);
+        $surgery->save();
+
+        return redirect()->route('accountant.surgeries.review', $surgery->id)
+            ->with('success', 'تمت إعادة فتح شيت تقسيم وتوزيع العملية بنجاح، يمكنك الآن تعديل الحصص والمبالغ.');
     }
 
     public function printSheet(Surgery $surgery)

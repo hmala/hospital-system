@@ -199,6 +199,12 @@ class Doctor extends Model
         return $this->hasMany(DoctorDue::class);
     }
 
+    public function settlements()
+    {
+        return $this->hasMany(DoctorSettlement::class, 'staff_id')
+            ->where('staff_type', 'doctor');
+    }
+
     public function commissionSettings()
     {
         return $this->hasMany(DoctorCommissionSetting::class);

@@ -87,6 +87,59 @@ class VoucherController extends Controller
             ->orderBy('code')
             ->get();
 
+        $doctors = \App\Models\Doctor::with(['user', 'department', 'financialAccount'])
+            ->where('is_active', true)
+            ->get();
+
+        $assistants = \App\Models\SurgicalAssistant::where('is_active', true)->get();
+
+        $doctorPayableAcc = Account::where('code', '23214')->first();
+
+        // تجهيز بيانات البحث الشامل Omni-Search (حسابات + أطباء + مساعدين)
+        $omniSearchData = [];
+
+        foreach ($accounts as $acc) {
+            $omniSearchData[] = [
+                'account_id' => $acc->id,
+                'doctor_id' => null,
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'subtitle' => 'حساب شجرة (مستوى '.$acc->level.')',
+                'balance' => $acc->getBalance(),
+                'type' => 'account',
+                'search_text' => $acc->code.' '.$acc->name,
+            ];
+        }
+
+        if ($doctorPayableAcc) {
+            foreach ($doctors as $doc) {
+                $docName = $doc->user?->name ?? 'طبيب #'.$doc->id;
+                $omniSearchData[] = [
+                    'account_id' => $doctorPayableAcc->id,
+                    'doctor_id' => $doc->id,
+                    'code' => '23214',
+                    'name' => 'د. '.$docName,
+                    'subtitle' => 'طبيب: '.($doc->specialization ?? ($doc->department?->name ?? 'استشاري/جراح')),
+                    'balance' => (float) ($doc->financialAccount?->balance ?? 0),
+                    'type' => 'doctor',
+                    'search_text' => '23214 '.$docName.' '.$doc->specialization.' طبيب دكتور',
+                ];
+            }
+
+            foreach ($assistants as $ast) {
+                $omniSearchData[] = [
+                    'account_id' => $doctorPayableAcc->id,
+                    'doctor_id' => null,
+                    'code' => '23214',
+                    'name' => $ast->name,
+                    'subtitle' => 'مساعد صالة: '.($ast->type === 'anesthesia' ? 'تخدير' : ($ast->type === 'theater_attendant' ? 'معين صالة' : 'مساعد جراح')),
+                    'balance' => 0.0,
+                    'type' => 'assistant',
+                    'search_text' => '23214 '.$ast->name.' مساعد كادر صالة',
+                ];
+            }
+        }
+
         return view('accounting.vouchers.create', compact(
             'type',
             'accounts',
@@ -94,7 +147,8 @@ class VoucherController extends Controller
             'currencies',
             'defaultCurrency',
             'usdCurrency',
-            'cashAccounts'
+            'cashAccounts',
+            'omniSearchData'
         ));
     }
 
@@ -107,6 +161,7 @@ class VoucherController extends Controller
             'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
             'lines' => 'required|array|min:2',
             'lines.*.account_id' => 'required|exists:acc_accounts,id',
+            'lines.*.doctor_id' => 'nullable|exists:doctors,id',
             'lines.*.cost_center_id' => 'nullable|exists:acc_cost_centers,id',
             'lines.*.debit' => 'required|numeric|min:0',
             'lines.*.credit' => 'required|numeric|min:0',
@@ -189,6 +244,7 @@ class VoucherController extends Controller
                 JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $line['account_id'],
+                    'doctor_id' => $line['doctor_id'] ?? null,
                     'cost_center_id' => $line['cost_center_id'] ?? null,
                     'debit' => $line['debit'],
                     'credit' => $line['credit'],

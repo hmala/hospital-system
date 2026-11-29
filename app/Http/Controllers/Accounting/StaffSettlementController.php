@@ -1,0 +1,499 @@
+<?php
+
+namespace App\Http\Controllers\Accounting;
+
+use App\Http\Controllers\Controller;
+use App\Models\Accounting\Account;
+use App\Models\Doctor;
+use App\Models\DoctorDue;
+use App\Models\DoctorSettlement;
+use App\Models\DoctorSettlementItem;
+use App\Models\Surgery;
+use App\Models\SurgerySettlement;
+use App\Models\SurgicalAssistant;
+use App\Services\Accounting\FinancialRoutingService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+
+class StaffSettlementController extends Controller
+{
+    /**
+     * شاشة كشف الحساب وتسوية الكوادر الطبية
+     */
+    public function index(Request $request)
+    {
+        $user = auth()->user();
+        if ($user && ! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant']) && ! $user->can('view staff settlements')) {
+            abort(403, 'غير مصرح لك بالوصول لشاشة تسوية وكشوفات الكوادر الطبية.');
+        }
+
+        $staffType = $request->query('staff_type', 'doctor');
+        $staffId = $request->query('staff_id');
+        $dateFrom = $request->query('date_from');
+        $dateTo = $request->query('date_to');
+        $serviceTypeFilter = $request->query('service_type', 'all');
+        $coverageFilter = $request->query('coverage_type', 'all');
+        $statusFilter = $request->query('status', 'all'); // all, pending, settled
+
+        $doctors = Doctor::with(['user', 'department'])
+            ->where('is_active', true)
+            ->get()
+            ->sortBy(fn ($doc) => $doc->user?->name ?? 'طبيب');
+
+        $assistants = SurgicalAssistant::where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
+        $selectedStaff = null;
+        $items = collect();
+        $stats = [
+            'total_unsettled_amount' => 0.0,
+            'total_unsettled_count' => 0,
+            'total_settled_amount' => 0.0,
+            'total_settled_count' => 0,
+            'total_all_amount' => 0.0,
+        ];
+
+        // الصناديق النقدية المتاحة للصرف
+        $cashAccounts = Account::where('company_id', 1)
+            ->postable()
+            ->where('code', 'LIKE', '134%')
+            ->orderBy('code')
+            ->get();
+
+        if ($staffId) {
+            if ($staffType === 'doctor') {
+                $selectedStaff = Doctor::with(['user', 'department', 'financialAccount'])->find($staffId);
+            } else {
+                $selectedStaff = SurgicalAssistant::find($staffId);
+            }
+
+            if ($selectedStaff) {
+                // جلب البنود المسددة مسبقاً لهذا الكادر
+                $settledMap = DoctorSettlementItem::with('settlement')
+                    ->whereHas('settlement', function ($q) use ($staffType, $staffId) {
+                        $q->where('staff_type', $staffType)
+                            ->where('staff_id', $staffId)
+                            ->where('status', 'paid');
+                    })
+                    ->get()
+                    ->keyBy(fn ($item) => $item->service_type.'_'.$item->reference_id);
+
+                if ($staffType === 'doctor') {
+                    $items = $this->fetchDoctorItems($selectedStaff, $settledMap);
+                } else {
+                    $items = $this->fetchAssistantItems($selectedStaff, $settledMap);
+                }
+
+                // تطبيق الفلاتر
+                if ($dateFrom) {
+                    $items = $items->filter(fn ($item) => Carbon::parse($item['service_date'])->gte($dateFrom));
+                }
+                if ($dateTo) {
+                    $items = $items->filter(fn ($item) => Carbon::parse($item['service_date'])->lte($dateTo));
+                }
+                if ($serviceTypeFilter !== 'all') {
+                    $items = $items->filter(fn ($item) => str_contains($item['service_type'], $serviceTypeFilter));
+                }
+                if ($coverageFilter !== 'all') {
+                    $items = $items->filter(fn ($item) => $item['coverage_type'] === $coverageFilter);
+                }
+                if ($statusFilter === 'pending') {
+                    $items = $items->filter(fn ($item) => ! $item['is_settled']);
+                } elseif ($statusFilter === 'settled') {
+                    $items = $items->filter(fn ($item) => $item['is_settled']);
+                }
+
+                // احتساب الإحصائيات
+                $unsettled = $items->where('is_settled', false);
+                $settled = $items->where('is_settled', true);
+
+                $stats['total_unsettled_amount'] = (float) $unsettled->sum('amount');
+                $stats['total_unsettled_count'] = $unsettled->count();
+                $stats['total_settled_amount'] = (float) $settled->sum('amount');
+                $stats['total_settled_count'] = $settled->count();
+                $stats['total_all_amount'] = (float) $items->sum('amount');
+            }
+        }
+
+        return view('accounting.staff_settlements.index', compact(
+            'staffType',
+            'staffId',
+            'doctors',
+            'assistants',
+            'selectedStaff',
+            'items',
+            'stats',
+            'cashAccounts',
+            'dateFrom',
+            'dateTo',
+            'serviceTypeFilter',
+            'coverageFilter',
+            'statusFilter'
+        ));
+    }
+
+    /**
+     * اعتماد وصرف نقدي فوري للبنود المحددة
+     */
+    public function storePayout(Request $request, FinancialRoutingService $routingService)
+    {
+        $user = auth()->user();
+        if ($user && ! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant']) && ! $user->can('process staff settlements')) {
+            abort(403, 'غير مصرح لك باعتماد وصرف تسويات الكوادر الطبية.');
+        }
+
+        $request->validate([
+            'staff_type' => 'required|in:doctor,surgical_assistant',
+            'staff_id' => 'required|integer',
+            'cash_box_account_id' => 'required|exists:acc_accounts,id',
+            'selected_items_payload' => 'required|string',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $payload = json_decode($request->input('selected_items_payload'), true);
+        if (empty($payload) || ! is_array($payload)) {
+            return back()->with('error', 'يجب تحديد بند واحد على الأقل لإجراء الصرف والتسوية.');
+        }
+
+        $staffType = $request->input('staff_type');
+        $staffId = (int) $request->input('staff_id');
+
+        $staff = $staffType === 'doctor'
+            ? Doctor::with('user')->findOrFail($staffId)
+            : SurgicalAssistant::findOrFail($staffId);
+
+        $cashAccount = Account::findOrFail($request->input('cash_box_account_id'));
+
+        // فحص مسبق ضد أي تكرار
+        $existingKeys = DoctorSettlementItem::whereHas('settlement', function ($q) use ($staffType, $staffId) {
+            $q->where('staff_type', $staffType)
+                ->where('staff_id', $staffId)
+                ->where('status', 'paid');
+        })->get()->map(fn ($i) => $i->service_type.'_'.$i->reference_id)->flip()->toArray();
+
+        $validItems = [];
+        $totalAmount = 0.0;
+
+        foreach ($payload as $item) {
+            $key = ($item['service_type'] ?? '').'_'.($item['reference_id'] ?? '');
+            if (isset($existingKeys[$key])) {
+                continue; // تم صرفه مسبقاً، تجاوزه لمنع التكرار
+            }
+
+            $amount = (float) ($item['amount'] ?? 0);
+            if ($amount <= 0) {
+                continue;
+            }
+
+            $validItems[] = [
+                'service_type' => $item['service_type'],
+                'reference_id' => (int) $item['reference_id'],
+                'reference_number' => $item['reference_number'] ?? null,
+                'patient_name' => $item['patient_name'] ?? null,
+                'service_date' => $item['service_date'] ?? now()->toDateString(),
+                'coverage_type' => $item['coverage_type'] ?? 'cash',
+                'amount' => $amount,
+                'doctor_due_id' => isset($item['doctor_due_id']) ? (int) $item['doctor_due_id'] : null,
+            ];
+
+            $totalAmount += $amount;
+        }
+
+        if (empty($validItems) || $totalAmount <= 0) {
+            return back()->with('error', 'كافة البنود المحددة مسددة مسبقاً أو مبالغها صفرية.');
+        }
+
+        try {
+            $settlement = $routingService->recordDoctorPayoutVoucher(
+                $staff,
+                $totalAmount,
+                $cashAccount,
+                $validItems,
+                $request->input('notes'),
+                auth()->id()
+            );
+
+            return redirect()->route('accounting.staff-settlements.index', [
+                'staff_type' => $staffType,
+                'staff_id' => $staffId,
+            ])
+                ->with('success', "تم تسجيل واعتماد سند الصرف رقم [{$settlement->settlement_number}] بنجاح بمبلغ ".number_format($totalAmount, 0).' د.ع.')
+                ->with('latest_settlement_id', $settlement->id);
+        } catch (\Exception $e) {
+            return back()->with('error', 'حدث خطأ أثناء تسجيل السند والتسوية: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * طباعة كشف حساب للمراجعة فقط مع الطبيب دون أي تغيير على البيانات
+     */
+    public function printStatement(Request $request)
+    {
+        $staffType = $request->query('staff_type', 'doctor');
+        $staffId = $request->query('staff_id');
+
+        if (! $staffId) {
+            abort(404, 'لم يتم تحديد الكادر الطبي.');
+        }
+
+        $staff = $staffType === 'doctor'
+            ? Doctor::with(['user', 'department'])->findOrFail($staffId)
+            : SurgicalAssistant::findOrFail($staffId);
+
+        $settledMap = DoctorSettlementItem::with('settlement')
+            ->whereHas('settlement', function ($q) use ($staffType, $staffId) {
+                $q->where('staff_type', $staffType)
+                    ->where('staff_id', $staffId)
+                    ->where('status', 'paid');
+            })
+            ->get()
+            ->keyBy(fn ($item) => $item->service_type.'_'.$item->reference_id);
+
+        $items = $staffType === 'doctor'
+            ? $this->fetchDoctorItems($staff, $settledMap)
+            : $this->fetchAssistantItems($staff, $settledMap);
+
+        // تطبيق فلاتر التاريخ والنوع في الطباعة إن وجدت
+        if ($request->filled('date_from')) {
+            $items = $items->filter(fn ($item) => Carbon::parse($item['service_date'])->gte($request->date_from));
+        }
+        if ($request->filled('date_to')) {
+            $items = $items->filter(fn ($item) => Carbon::parse($item['service_date'])->lte($request->date_to));
+        }
+        if ($request->filled('status') && $request->status === 'pending') {
+            $items = $items->filter(fn ($item) => ! $item['is_settled']);
+        } elseif ($request->filled('status') && $request->status === 'settled') {
+            $items = $items->filter(fn ($item) => $item['is_settled']);
+        }
+
+        $totalAmount = $items->sum('amount');
+        $unsettledAmount = $items->where('is_settled', false)->sum('amount');
+        $settledAmount = $items->where('is_settled', true)->sum('amount');
+
+        return view('accounting.staff_settlements.print-statement', compact(
+            'staff',
+            'staffType',
+            'items',
+            'totalAmount',
+            'unsettledAmount',
+            'settledAmount'
+        ));
+    }
+
+    /**
+     * طباعة سند الصرف الرسمي المعتمد للتسوية
+     */
+    public function printSettlementVoucher(DoctorSettlement $settlement)
+    {
+        $settlement->load(['items', 'journalEntry.lines.account', 'cashBoxAccount', 'createdBy']);
+
+        return view('accounting.staff_settlements.print-voucher', compact('settlement'));
+    }
+
+    /**
+     * جلب كافة الخدمات والعمليات التابعة للطبيب
+     */
+    protected function fetchDoctorItems(Doctor $doctor, Collection $settledMap): Collection
+    {
+        $items = collect();
+
+        // 1. العمليات الجراحية كجراح رئيسي
+        $surgeries = Surgery::with(['patient.user', 'settlement', 'payments'])
+            ->where('doctor_id', $doctor->id)
+            ->where('status', '!=', 'cancelled')
+            ->where('payment_status', '!=', 'refunded')
+            ->where(function ($q) {
+                $q->whereIn('payment_status', ['paid', 'partial'])
+                    ->orWhereHas('payments', fn ($pq) => $pq->whereNull('voided_at')->where('amount', '>', 0));
+            })
+            ->latest('id')
+            ->get();
+
+        foreach ($surgeries as $surg) {
+            $share = 0.0;
+            if ($surg->settlement && $surg->settlement->surgeon_share > 0) {
+                $share = (float) $surg->settlement->surgeon_share;
+            } else {
+                $share = (float) $surg->calculateSurgeonFinancials()['net_earned'];
+            }
+
+            if ($share <= 0) {
+                continue;
+            }
+
+            $key = 'surgery_surgeon_'.$surg->id;
+            $settledItem = $settledMap->get($key);
+
+            $coverage = 'cash';
+            if ($surg->insurance_type === 'hi' || $surg->insurance_type === 'health_insurance') {
+                $coverage = 'health_insurance';
+            } elseif ($surg->insurance_type === 'moi' || $surg->insurance_type === 'police') {
+                $coverage = 'moi';
+            }
+
+            $items->push([
+                'key' => $key,
+                'service_type' => 'surgery_surgeon',
+                'reference_id' => $surg->id,
+                'reference_number' => 'OP-'.$surg->id,
+                'service_date' => $surg->operation_date ? Carbon::parse($surg->operation_date)->toDateString() : $surg->created_at->toDateString(),
+                'patient_name' => $surg->patient?->name ?? 'غير محدد',
+                'service_title' => 'عملية: '.($surg->surgery_type ?? 'عملية جراحية').' (جراح رئيسي)',
+                'coverage_type' => $coverage,
+                'amount' => $share,
+                'is_settled' => (bool) $settledItem,
+                'settlement_number' => $settledItem?->settlement?->settlement_number,
+                'settled_at' => $settledItem?->settlement?->paid_at,
+            ]);
+        }
+
+        // 2. العمليات الجراحية كطبيب تخدير
+        $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user'])
+            ->where('anesthesiologist_id', $doctor->id)
+            ->where('anesthesiologist_share', '>', 0)
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        foreach ($anesthesiaSettlements as $st) {
+            $key = 'surgery_anesthesia_'.$st->surgery_id;
+            $settledItem = $settledMap->get($key);
+
+            $coverage = 'cash';
+            if ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+                $coverage = 'health_insurance';
+            } elseif ($st->surgery?->insurance_type === 'moi') {
+                $coverage = 'moi';
+            }
+
+            $items->push([
+                'key' => $key,
+                'service_type' => 'surgery_anesthesia',
+                'reference_id' => $st->surgery_id,
+                'reference_number' => 'OP-'.$st->surgery_id,
+                'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
+                'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                'service_title' => 'أتعاب تخدير عن العملية #'.$st->surgery_id,
+                'coverage_type' => $coverage,
+                'amount' => (float) $st->anesthesiologist_share,
+                'is_settled' => (bool) $settledItem,
+                'settlement_number' => $settledItem?->settlement?->settlement_number,
+                'settled_at' => $settledItem?->settlement?->paid_at,
+            ]);
+        }
+
+        // 3. كشفيات العيادات الاستشارية والطوارئ من DoctorDue
+        $dues = DoctorDue::with(['payment.patient', 'payment.appointment.patient'])
+            ->where('doctor_id', $doctor->id)
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                    ->orWhere(function ($sq) {
+                        $sq->where('notes', 'not like', '%عملي%')
+                            ->where('notes', 'not like', '%جراح%');
+                    });
+            })
+            ->latest('id')
+            ->get();
+
+        foreach ($dues as $due) {
+            $key = 'clinic_visit_'.$due->id;
+            $settledItem = $settledMap->get($key);
+            $isPaidDue = $due->status === 'paid' || (bool) $settledItem;
+
+            $coverage = 'cash';
+            if ($due->payment?->insurance_type === 'hi' || $due->payment?->insurance_type === 'health_insurance') {
+                $coverage = 'health_insurance';
+            } elseif ($due->payment?->insurance_type === 'moi') {
+                $coverage = 'moi';
+            }
+
+            $patientName = $due->payment?->patient?->name
+                ?? ($due->payment?->appointment?->patient?->name ?? 'مريض عيادة');
+
+            $items->push([
+                'key' => $key,
+                'service_type' => 'clinic_visit',
+                'reference_id' => $due->id,
+                'doctor_due_id' => $due->id,
+                'reference_number' => $due->payment?->receipt_number ?? 'DUE-'.$due->id,
+                'service_date' => $due->created_at ? $due->created_at->toDateString() : now()->toDateString(),
+                'patient_name' => $patientName,
+                'service_title' => 'كشفية عيادة / استشارة - '.$due->notes,
+                'coverage_type' => $coverage,
+                'amount' => (float) $due->amount,
+                'is_settled' => $isPaidDue,
+                'settlement_number' => $settledItem?->settlement?->settlement_number ?? ($due->status === 'paid' ? 'مسدد سابقاً' : null),
+                'settled_at' => $settledItem?->settlement?->paid_at ?? $due->paid_at,
+            ]);
+        }
+
+        return $items->sortByDesc('service_date')->values();
+    }
+
+    /**
+     * جلب حصص وعمليات مساعد الجراح أو مساعد التخدير أو المعين
+     */
+    protected function fetchAssistantItems(SurgicalAssistant $assistant, Collection $settledMap): Collection
+    {
+        $items = collect();
+
+        $settlements = SurgerySettlement::with('surgery.patient.user')
+            ->where(function ($q) use ($assistant) {
+                $q->where('surgical_assistant_name', $assistant->name)
+                    ->orWhere('anesthesia_assistant_name', $assistant->name)
+                    ->orWhere('theater_attendant_name', $assistant->name);
+            })
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        foreach ($settlements as $st) {
+            $share = 0.0;
+            $roleLabel = 'مساعد';
+
+            if ($st->surgical_assistant_name === $assistant->name && $st->surgical_assistant_share > 0) {
+                $share = (float) $st->surgical_assistant_share;
+                $roleLabel = 'مساعد جراح';
+            } elseif ($st->anesthesia_assistant_name === $assistant->name && $st->anesthesia_assistant_share > 0) {
+                $share = (float) $st->anesthesia_assistant_share;
+                $roleLabel = 'مساعد تخدير';
+            } elseif ($st->theater_attendant_name === $assistant->name && $st->theater_attendant_share > 0) {
+                $share = (float) $st->theater_attendant_share;
+                $roleLabel = 'معين صالة / قابلة';
+            }
+
+            if ($share <= 0) {
+                continue;
+            }
+
+            $key = 'surgery_assistant_'.$st->surgery_id.'_'.$assistant->id;
+            $settledItem = $settledMap->get($key);
+
+            $coverage = 'cash';
+            if ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+                $coverage = 'health_insurance';
+            } elseif ($st->surgery?->insurance_type === 'moi') {
+                $coverage = 'moi';
+            }
+
+            $items->push([
+                'key' => $key,
+                'service_type' => 'surgery_assistant',
+                'reference_id' => $st->surgery_id,
+                'reference_number' => 'OP-'.$st->surgery_id,
+                'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
+                'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                'service_title' => "أتعاب ({$roleLabel}) عن العملية #{$st->surgery_id}",
+                'coverage_type' => $coverage,
+                'amount' => $share,
+                'is_settled' => (bool) $settledItem,
+                'settlement_number' => $settledItem?->settlement?->settlement_number,
+                'settled_at' => $settledItem?->settlement?->paid_at,
+            ]);
+        }
+
+        return $items->sortByDesc('service_date')->values();
+    }
+}

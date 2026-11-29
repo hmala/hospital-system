@@ -56,7 +56,57 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
-## Session log (2026-11-29 — المرحلة 340: تطوير وتوحيد سجل وأرشيف المريض الشامل لكافة التحاليل والأشعة والمستندات وعارض الوسائط التفاعلي Patient Comprehensive History & Dossier Modernization, Unified Lab, Radiology & Document Archive with Interactive Multi-Media Viewer)
+## Session log (2026-11-30 — المرحلة 341: بناء منظومة تسوية وتدقيق مستحقات الكوادر الطبية Doctor & Staff Settlement Hub الموحدة مع شجرة الحسابات، وتطوير واجهة السندات العامة بالـ T-Account والـ Omni-Search)
+
+### Done
+- **محرك التسويات المركزي وسندات الصرف الرسمية ([doctor_settlements](file:///c:/get/hospital-system/app/Models/DoctorSettlement.php), [FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php))**:
+  * بناء جدولين معتمدين لتتبع دفعات التسوية وبنود الخدمات المسددة (العمليات، التخدير، مساعدو الصالة، كشفيات العيادات، الطوارئ، والخدج).
+  * توليد سند صرف رسمي متسلسل (`JournalEntry`) يقيد محاسبياً: المدين `23214` (دائنون أتعاب الأطباء والكوادر) والدائن `134111` (نقدية بالصندوق) لضبط حركة القاصة والشجرة وميزان المراجعة بالفلس.
+  * قفل البنود المسددة قفلاً صارماً (`Strict Lock`) ومنع تكرار صرفها أو التلاعب بها.
+- **واجهة كشف الحساب وتسوية الكوادر الطبية ([StaffSettlementController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/StaffSettlementController.php), [index.blade.php](file:///c:/get/hospital-system/resources/views/accounting/staff_settlements/index.blade.php))**:
+  * تزويد حقل اختيار الطبيب / الجراح والمساعد بمكون بحث فوري لحظي ذكي (Live Search Autocomplete) مع تطبيع الحروف العربية، ودعم الكيبورد (Enter للتحميل، Esc للإغلاق)، وزر مسح سريع Clear.
+  * فلاتر متقدمة بالتاريخ، نوع الخدمة، نوع التغطية (كاش/ضمان)، وحالة السداد.
+  * اختيار البنود بمربعات اختيار تفاعلية (`Checkboxes`) وزر تحديد الكل المتاح.
+  * شريط عائم تفاعلي يحسب المجموع والعدد لحظياً.
+  * زر `[ 🖨️ طباعة كشف حساب للمراجعة ]` للمراجعة الورقية مع الطبيب دون تعديل البيانات.
+  * زر `[ 💵 اعتماد وصرف نقدي فوري ]` بمودال سريع يحدد القاصة ويصدر السند فوراً دون مغادرة الشاشة.
+- **تطوير واجهة السندات المالية ([vouchers/create.blade.php](file:///c:/get/hospital-system/resources/views/accounting/vouchers/create.blade.php)) بأسلوب T-Account والـ Omni-Search**:
+  * تقسيم الشاشة إلى عمودين متوازيين للطرف المدين والدائن.
+  * شريط بحث ذكي وفوري (Omni-Search) يبحث برقم الحساب واسم الطبيب والمساعد ويظهر الرصيد المالي المباشر ويسحب الحساب المالي آلياً.
+- **الصلاحيات والقائمة الجانبية ([app.blade.php](file:///c:/get/hospital-system/resources/views/layouts/app.blade.php), [RolesAndPermissionsSeeder.php](file:///c:/get/hospital-system/database/seeders/RolesAndPermissionsSeeder.php))**:
+  * إضافة رابط `[ 🩺 تسوية وكشوفات الكوادر الطبية ]` في السايدبار تحت قسم الحسابات العامة.
+  * تسجيل صلاحيات Spatie: `view staff settlements` و `process staff settlements`.
+- **ضمان الجودة**:
+  * اجتياز اختبارات الميزة الشاملة (`StaffSettlementAndAccountingVoucherTest.php` -> 5 passed, 32 assertions).
+  * اجتياز اختبارات تصفية العمليات (`SurgeryAccountantSettlementTest.php` -> 6 passed, 58 assertions).
+  * تنسيق الكود وفحصه بـ Laravel Pint (PASS).
+
+## Session log (2026-11-29 — المرحلة 340-ب: إعادة هيكلة وتطوير شيت تصفية العمليات الجراحية للمحاسب طبق الأصل لـ ERP، دمج الأجهزة والتحاليل والخدمات الإضافية مع فتح تعديل الأسعار، البحث الفوري للأطباء والمساعدين من /surgical-assistants، واجهة الترحيل الحسابي المالي، وقفل الشيت بصلاحية reopen surgery settlement)
+
+### Done
+- **معالجة خلل الوصولات الملغاة والمبالغ المقبوضة ([AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php), [review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php))**:
+  * استدعاء `reconcileVoidedSurgeryPayments` تلقائياً عند فتح شاشة المراجعة لعكس أي استرداد أو إبطال صادر من الكاشير فورياً.
+  * إزالة خطأ التعويض التلقائي القديم (`totalPaidInCashier > 0 ? totalPaidInCashier : totalSurgeryFee`) الذي كان يوهم المحاسب بوجود مبالغ مقبوضة عند إلغاء الوصل.
+  * إظهار تنبيه بصري تحذيري بأن المبلغ المقبوض في الكاشير هو 0 د.ع في حال إلغاء الوصل، لمنع توزيع أموال وهمية لم تدخل الصندوق.
+- **إلغاء حقول التوقيت اليدوية وحساب المدة آلياً**:
+  * حذف حقلي "وقت البدء" و"وقت الانتهاء" اليدويين من الفورم.
+  * احتساب "الوقت الكلي المستغرق" تلقائياً من محطة الصالة `OperationTheaterStation` وسجلات العملية وعرضه كشارة مدة واضحة بالساعات والدقائق.
+- **البحث الفوري الذكي للأطباء والمساعدين**:
+  * تزويد حقلي الجراح وطبيب التخدير بمكون بحث فوري لحظي ذكي (Auto-suggest Live Search).
+  * ربط اختيارات مساعد الجراح، مساعد التخدير، ومعين الصالة/القابلة بقائمة الكوادر المسجلة في جدول `surgical_assistants` مع البحث التلقائي وقبول الإدخال المخصص.
+- **شيت الاحتساب والتوزيع المالي الموحد طبق الأصل للـ ERP**:
+  * دمج الأجهزة والناظور والتاب بلوك (TAP Block) والخدمات الإضافية (فتح طبلة / متفرقات الكاشير) والمختبر والأشعة في جدول موحد واحد مع تفريعات `Collapse`.
+  * فتح حقول الأسعار للخدمات والأجهزة والتحاليل لتمكين المحاسب من تعديل السعر والحصة في حال وجود تفاوض أو تسويات خاصة.
+  * إعادة احتساب لحظية دقيقة تقارن مجموع البنود الموزعة مع إجمالي الوصل المقبوض وتظهر شارة مطابقة خضراء فورية `[مطابق تماماً 0 د.ع]`.
+- **واجهة الترحيل الحسابي المالي وقفل التعديل بصلاحية مخصصة ([posting.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/posting.blade.php), [RolesAndPermissionsSeeder.php](file:///c:/get/hospital-system/database/seeders/RolesAndPermissionsSeeder.php))**:
+  * قفل الشيت بحالة `distributed` فور الحفظ ومنع التعديل العشوائي.
+  * إضافة صلاحية Spatie مستقلة: `reopen surgery settlement` (إعادة فتح وتعديل تقسيم وشيت تصفية العملية الجراحية).
+  * بناء واجهة ومسار مخصص للترحيل الحسابي (`accountant/surgeries/{surgery}/posting`) يعرض معاينة متوازنة للقيد المحاسبي المزدوج (المدين 2326111 والدائن 23214 و 4312111 و 4312112 و 431214 و 431218) مع زر ترحيل رسمي لشجرة الحسابات.
+- **ضمان الجودة**:
+  * اجتياز اختبارات الميزة الشاملة (`SurgeryAccountantSettlementTest.php` -> 6 passed, 58 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
+## Session log (2026-11-29 — المرحلة 340-أ: تطوير وتوحيد سجل وأرشيف المريض الشامل لكافة التحاليل والأشعة والمستندات وعارض الوسائط التفاعلي Patient Comprehensive History & Dossier Modernization, Unified Lab, Radiology & Document Archive with Interactive Multi-Media Viewer)
 
 ### Done
 - **توحيد سجل الفحوصات والتحاليل المخبرية ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php))**:

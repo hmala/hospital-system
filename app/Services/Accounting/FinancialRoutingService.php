@@ -7,9 +7,15 @@ use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\Doctor;
+use App\Models\DoctorDue;
+use App\Models\DoctorFinancialAccount;
+use App\Models\DoctorSettlement;
+use App\Models\DoctorSettlementItem;
 use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Supplier;
+use App\Models\SurgicalAssistant;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -451,6 +457,19 @@ class FinancialRoutingService
                 $totalCreditAllocated += $settlement->anesthesia_assistant_share;
             }
 
+            // 5.1 الدائن: حصة معين الصالة / القابلة
+            if (($settlement->theater_attendant_share ?? 0) > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $settlement->theater_attendant_share,
+                    'description' => "أتعاب معين الصالة / القابلة ({$settlement->theater_attendant_name}) عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->theater_attendant_share;
+            }
+
             $orCostCenterId = \App\Models\Accounting\CostCenter::where('code', '111')->orWhere('code', '11')->value('id');
             $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id');
             $roomCostCenterId = \App\Models\Accounting\CostCenter::where('code', '12')->orWhere('code', '121')->value('id');
@@ -483,6 +502,21 @@ class FinancialRoutingService
                 $totalCreditAllocated += $settlement->room_fee;
             }
 
+            // 7.1 الدائن: إيرادات طبية أخرى ومتفرقات (431218)
+            $otherRevenueAcc = Account::where('code', '431218')->first() ?? $orRevenueAcc;
+            if ($settlement->other_fees > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $otherRevenueAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $settlement->other_fees,
+                    'description' => "إيرادات خدمات طبية أخرى ومتفرقات الكاشير عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->other_fees;
+            }
+
             // 8. الدائن: إيراد صالة العمليات وحصة المستشفى (4312111) المتبقية
             $hospitalRevenue = max(0.0, $totalAmount - $totalCreditAllocated);
             if ($hospitalRevenue > 0) {
@@ -500,6 +534,133 @@ class FinancialRoutingService
             $settlement->update(['journal_entry_id' => $entry->id, 'status' => 'posted']);
 
             return $entry;
+        });
+    }
+
+    /**
+     * تسجيل سند صرف رسمي لمستحقات الأطباء والكوادر الطبية مع تسوية البنود المحددة
+     *
+     * @param  array<int, array<string, mixed>>  $settlementItems
+     */
+    public function recordDoctorPayoutVoucher(
+        Doctor|SurgicalAssistant $staff,
+        float $amount,
+        Account $cashBoxAccount,
+        array $settlementItems = [],
+        ?string $notes = null,
+        ?int $userId = null
+    ): DoctorSettlement {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('مبلغ سند الصرف يجب أن يكون أكبر من الصفر.');
+        }
+
+        return DB::transaction(function () use ($staff, $amount, $cashBoxAccount, $settlementItems, $notes, $userId) {
+            $now = Carbon::now();
+            $fiscalYear = FiscalYear::where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalYear::first();
+
+            $fiscalPeriod = FiscalPeriod::where('fiscal_year_id', $fiscalYear?->id)
+                ->where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalPeriod::first();
+
+            $staffType = $staff instanceof Doctor ? 'doctor' : 'surgical_assistant';
+            $staffName = $staff instanceof Doctor ? ($staff->user?->name ?? 'د. '.$staff->id) : $staff->name;
+
+            // 1. إنشاء سجل التسوية الرئيسي
+            $settlement = DoctorSettlement::create([
+                'settlement_number' => DoctorSettlement::generateSettlementNumber(),
+                'staff_type' => $staffType,
+                'staff_id' => $staff->id,
+                'staff_name' => $staffName,
+                'total_amount' => $amount,
+                'items_count' => count($settlementItems),
+                'status' => 'paid',
+                'cash_box_account_id' => $cashBoxAccount->id,
+                'created_by_id' => $userId ?? auth()->id() ?? 1,
+                'paid_by_id' => $userId ?? auth()->id() ?? 1,
+                'paid_at' => $now,
+                'notes' => $notes,
+            ]);
+
+            // 2. ربط بنود الخدمات المسددة وقفلها
+            foreach ($settlementItems as $item) {
+                DoctorSettlementItem::create([
+                    'settlement_id' => $settlement->id,
+                    'service_type' => $item['service_type'] ?? 'surgery_surgeon',
+                    'reference_id' => $item['reference_id'],
+                    'reference_number' => $item['reference_number'] ?? null,
+                    'patient_name' => $item['patient_name'] ?? null,
+                    'service_date' => $item['service_date'] ?? $now->toDateString(),
+                    'coverage_type' => $item['coverage_type'] ?? 'cash',
+                    'amount' => (float) ($item['amount'] ?? 0),
+                ]);
+
+                // إذا كان البند عبارة عن DoctorDue معلق (كشفيات أو استشارات)
+                if (isset($item['doctor_due_id'])) {
+                    DoctorDue::where('id', $item['doctor_due_id'])->update([
+                        'status' => 'paid',
+                        'paid_at' => $now,
+                        'paid_by_id' => $userId ?? auth()->id() ?? 1,
+                        'notes' => trim(($notes ?: 'تم الصرف بموجب التسوية')." [تسوية: {$settlement->settlement_number}]"),
+                    ]);
+                }
+            }
+
+            // 3. الحسابات المحاسبية: المدين 23214 والدائن حساب الصندوق
+            $doctorPayableAcc = Account::where('code', '23214')->firstOrFail();
+
+            // 4. توليد سند الصرف الرسمي (JournalEntry - Payment Voucher)
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber(),
+                'date' => $now->toDateString(),
+                'fiscal_year_id' => $fiscalYear?->id,
+                'fiscal_period_id' => $fiscalPeriod?->id,
+                'reference_type' => DoctorSettlement::class,
+                'reference_id' => $settlement->id,
+                'description' => "سند صرف مستحقات ({$staffName}) - تسوية رقم ({$settlement->settlement_number}) - إجمالي: ".number_format($amount, 0).' د.ع',
+                'status' => 'posted',
+                'posted_at' => $now,
+                'posted_by' => $userId ?? auth()->id() ?? 1,
+                'company_id' => 1,
+            ]);
+
+            // الطرف المدين (Debit): حساب دائنو الأطباء والكوادر 23214
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $doctorPayableAcc->id,
+                'debit' => $amount,
+                'credit' => 0.00,
+                'description' => "صرف أتعاب ومستحقات ({$staffName}) بموجب التسوية ({$settlement->settlement_number})",
+                'doctor_id' => $staff instanceof Doctor ? $staff->id : null,
+            ]);
+
+            // الطرف الدائن (Credit): حساب الصندوق النقدي المختار
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $cashBoxAccount->id,
+                'debit' => 0.00,
+                'credit' => $amount,
+                'description' => "صرف نقدي من ({$cashBoxAccount->name}) لمستحقات ({$staffName}) - تسوية ({$settlement->settlement_number})",
+                'doctor_id' => $staff instanceof Doctor ? $staff->id : null,
+            ]);
+
+            // ربط السند بالتسوية
+            $settlement->update(['journal_entry_id' => $entry->id]);
+
+            // 5. تحديث الحساب المالي التراكمي للطبيب
+            if ($staff instanceof Doctor) {
+                $financialAcc = DoctorFinancialAccount::firstOrCreate(
+                    ['doctor_id' => $staff->id],
+                    ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
+                );
+                $financialAcc->decrement('balance', min($amount, (float) $financialAcc->balance));
+                $financialAcc->increment('total_paid', $amount);
+                $financialAcc->update(['last_paid_at' => $now]);
+            }
+
+            return $settlement;
         });
     }
 }

@@ -61,6 +61,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view cashier reports',           // عرض تقارير المدفوعات
             'view doctor profits',            // عرض أرباح وحسابات الأطباء
             'review surgery prices',          // مراجعة أسعار العمليات الجراحية
+            'reopen surgery settlement',      // إعادة فتح وتعديل تقسيم وشيت تصفية العملية الجراحية
             'manage health insurance',        // إدارة فئات ونسب استقطاع الضمان الصحي الوطني
             'view insurance claims',          // عرض ومتابعة مطالبات وسجلات الضمان الصحي وتصديرها
             'manage doctor commissions',      // إعدادات وتخصيص عمولات ونسب الأطباء
@@ -84,6 +85,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage ccu services',            // إدارة أسعار وباقات وشرائح العناية المركزة الداينمك
             'switch ccu services',            // تبديل باقة الرعاية والخدمة أثناء الرقود في CCU
             'edit ccu diagnosis',             // تحديد وتعديل التشخيص الأولي والوعي GCS بالطبلة
+            'view staff settlements',         // عرض ومراجعة تسويات وكشوفات حسابات الكوادر الطبية
+            'process staff settlements',      // اعتماد وصرف تسويات الكوادر الطبية وإصدار السندات
 
             // صلاحيات الزيارات
             'view visits',
@@ -445,6 +448,9 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage doctor commissions',
             'view patients',
             'review surgery prices',
+            'reopen surgery settlement',
+            'view staff settlements',
+            'process staff settlements',
             'manage health insurance',
             'view insurance claims',
         ]);

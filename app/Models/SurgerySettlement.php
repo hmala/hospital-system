@@ -23,6 +23,7 @@ class SurgerySettlement extends Model
             'anesthesiologist_share' => 'float',
             'surgical_assistant_share' => 'float',
             'anesthesia_assistant_share' => 'float',
+            'theater_attendant_share' => 'float',
             'or_consumables_cost' => 'float',
             'ward_consumables_cost' => 'float',
             'devices_cost' => 'float',

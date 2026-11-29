@@ -1,6 +1,6 @@
 @extends('accounting.layout')
 
-@section('title', 'إنشاء سند محاسبي جديد')
+@section('title', 'إنشاء سند محاسبي جديد (T-Account)')
 
 @section('accounting_content')
 <div class="bg-white rounded-4 shadow-sm border border-slate-200 p-3 p-md-4">
@@ -15,8 +15,11 @@
                 @else
                     <span class="badge bg-primary fs-6"><i class="fas fa-file-invoice me-1"></i> قيد يومية عام وتسويات (Journal Voucher)</span>
                 @endif
+                <span class="badge bg-light text-primary border border-primary border-opacity-25 fs-6">
+                    <i class="fas fa-columns me-1"></i> T-Account + Omni-Search
+                </span>
             </h5>
-            <p class="text-muted small mb-0">تسجيل الحركات المالية المزدوجة المتوازنة وفق معايير النظام المحاسبي الموحد العراقي</p>
+            <p class="text-muted small mb-0">تسجيل السندات بأسلوب T-Account المتوازن مع البحث الشامل الفوري (رقم الحساب + اسم الطبيب والكادر)</p>
         </div>
 
         <!-- Switcher Pills -->
@@ -57,18 +60,16 @@
                     </select>
                     <input type="number" step="0.0001" name="exchange_rate" id="exchangeRateInput" value="1.0000" class="form-control font-monospace text-center" style="max-width: 100px;" title="سعر الصرف مقابل الدينار">
                 </div>
-                <div id="fxDiffIndicator" class="form-text small d-none"></div>
             </div>
 
             <div class="col-md-6">
                 <label class="form-label small fw-semibold text-dark">الأرشفة الضوئية (مرفق الوصل / الفاتورة الورقية):</label>
                 <input type="file" name="attachment" class="form-control" accept="application/pdf,image/*">
-                <div class="form-text small">يمكنك إرفاق صورة المستند بالسكانر أو الموبايل (PDF أو صورة).</div>
             </div>
 
             <div class="col-12">
                 <label class="form-label small fw-semibold text-dark">البيان العام للسند: <span class="text-danger">*</span></label>
-                <input type="text" name="description" value="{{ old('description') }}" class="form-control" placeholder="اكتب بياناً واضحاً ومفصلاً لسبب إجراء هذا السند..." required>
+                <input type="text" name="description" id="voucherDescription" value="{{ old('description') }}" class="form-control" placeholder="اكتب بياناً واضحاً ومفصلاً لسبب إجراء هذا السند..." required>
             </div>
         </div>
 
@@ -83,114 +84,144 @@
             </div>
         </div>
 
-        <!-- Dynamic Entry Lines Table -->
-        <div class="mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold text-dark mb-0"><i class="fas fa-list-ol me-1 text-primary"></i> أطراف القيد المحاسبي المزدوج (مدين ودائن):</h6>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-3" id="btnAddLine">
-                    <i class="fas fa-plus-circle me-1"></i> إضافة طرف جديد للقيد
-                </button>
+        <!-- T-ACCOUNT BALANCED TWO COLUMNS (مدين / دائن) -->
+        <div class="row g-4 mb-4">
+            <!-- DEBIT SIDE (الطرف المدين - من حـ/) -->
+            <div class="col-lg-6">
+                <div class="card h-100 border-primary border-opacity-25 shadow-sm rounded-4">
+                    <div class="card-header bg-primary bg-opacity-10 py-3 border-bottom border-primary border-opacity-25 d-flex justify-content-between align-items-center">
+                        <span class="fw-bold text-primary fs-6 d-flex align-items-center gap-2">
+                            <i class="fas fa-arrow-down text-primary"></i>
+                            الطرف المدين (Debit) - من حـ/
+                        </span>
+                        <span class="badge bg-primary font-monospace fs-6" id="debitSideTotalBadge">0.00 د.ع</span>
+                    </div>
+                    <div class="card-body p-3">
+                        <p class="text-muted small mb-3">ابحث في الحقل أدناه برقم الحساب أو باسم الطبيب / الكادر (Omni-Search):</p>
+                        
+                        <!-- Debit Entry Row 1 -->
+                        <div class="p-3 bg-light rounded-3 border mb-3 entry-side-card" data-side="debit">
+                            <input type="hidden" name="lines[0][debit]" class="side-amount-input" value="0.00">
+                            <input type="hidden" name="lines[0][credit]" value="0.00">
+                            <input type="hidden" name="lines[0][account_id]" class="side-account-id" value="{{ $type === 'receipt' ? ($cashAccounts->first()?->id ?? '') : '' }}" required>
+                            <input type="hidden" name="lines[0][doctor_id]" class="side-doctor-id" value="">
+
+                            <!-- Omni-Search Autocomplete Input -->
+                            <div class="mb-2 position-relative">
+                                <label class="form-label small fw-bold text-dark d-flex justify-content-between">
+                                    <span>الحساب أو المستفيد: <span class="text-danger">*</span></span>
+                                    <span class="text-primary small omni-balance-indicator"></span>
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                                    <input type="text" class="form-control omni-search-input" 
+                                           placeholder="اكتب كود الحساب أو اسم الطبيب/المساعد..."
+                                           value="{{ $type === 'receipt' ? ($cashAccounts->first()?->code.' - '.$cashAccounts->first()?->name) : '' }}"
+                                           autocomplete="off">
+                                </div>
+                                <div class="omni-dropdown-results shadow border rounded-3 bg-white position-absolute w-100 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;"></div>
+                            </div>
+
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small text-muted mb-1">المبلغ المدين (د.ع): <span class="text-danger">*</span></label>
+                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm font-monospace fw-bold text-primary amount-visual-input" placeholder="0.00" value="0.00" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small text-muted mb-1">مركز التكلفة (القسم):</label>
+                                    <select name="lines[0][cost_center_id]" class="form-select form-select-sm">
+                                        <option value="">-- بدون مركز --</option>
+                                        @foreach($costCenters as $cc)
+                                            <option value="{{ $cc->id }}">{{ $cc->code }} - {{ $cc->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="form-label small text-muted mb-1">بيان الطرف:</label>
+                                <input type="text" name="lines[0][description]" class="form-control form-control-sm side-desc-input" placeholder="بيان تفصيلي لهذا الطرف...">
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <div class="table-responsive border rounded-3 overflow-visible">
-                <table class="table table-bordered mb-0 align-middle small text-center" id="linesTable">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="min-width: 280px;" class="text-start">الحساب المالي (المستوى 5 و 6 فقط) <span class="text-danger">*</span></th>
-                            <th style="min-width: 180px;">مركز التكلفة (القسم)</th>
-                            <th style="width: 140px;">مدين (Debit)</th>
-                            <th style="width: 140px;">دائن (Credit)</th>
-                            <th style="min-width: 180px;">البيان الخاص بالسطر</th>
-                            <th style="width: 50px;">حذف</th>
-                        </tr>
-                    </thead>
-                    <tbody id="linesContainer">
-                        <!-- Initial Line 1 (Debit side if receipt/payment) -->
-                        <tr class="line-row">
-                            <td class="text-start">
-                                <select name="lines[0][account_id]" class="form-select form-select-sm account-select" required>
-                                    <option value="">-- اختر الحساب التحليلي --</option>
-                                    @foreach($accounts as $acc)
-                                        <option value="{{ $acc->id }}" 
-                                            {{ ($type === 'receipt' && $loop->first && str_starts_with($acc->code, '134')) ? 'selected' : '' }}>
-                                            {{ $acc->code }} - {{ $acc->name }} ({{ $acc->nature === 'debit' ? 'مدين' : 'دائن' }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td>
-                                <select name="lines[0][cost_center_id]" class="form-select form-select-sm">
-                                    <option value="">-- عام بدون مركز --</option>
-                                    @foreach($costCenters as $cc)
-                                        <option value="{{ $cc->id }}">{{ $cc->code }} - {{ $cc->name }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td>
-                                <input type="number" step="0.01" min="0" name="lines[0][debit]" class="form-control form-control-sm text-center debit-input font-monospace fw-bold" value="0.00" required>
-                            </td>
-                            <td>
-                                <input type="number" step="0.01" min="0" name="lines[0][credit]" class="form-control form-control-sm text-center credit-input font-monospace fw-bold" value="0.00" required>
-                            </td>
-                            <td>
-                                <input type="text" name="lines[0][description]" class="form-control form-control-sm" placeholder="بيان اختياري">
-                            </td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-line-btn" disabled>
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>
-                            </td>
-                        </tr>
+            <!-- CREDIT SIDE (الطرف الدائن - إلى حـ/) -->
+            <div class="col-lg-6">
+                <div class="card h-100 border-danger border-opacity-25 shadow-sm rounded-4">
+                    <div class="card-header bg-danger bg-opacity-10 py-3 border-bottom border-danger border-opacity-25 d-flex justify-content-between align-items-center">
+                        <span class="fw-bold text-danger fs-6 d-flex align-items-center gap-2">
+                            <i class="fas fa-arrow-up text-danger"></i>
+                            الطرف الدائن (Credit) - إلى حـ/
+                        </span>
+                        <span class="badge bg-danger font-monospace fs-6" id="creditSideTotalBadge">0.00 د.ع</span>
+                    </div>
+                    <div class="card-body p-3">
+                        <p class="text-muted small mb-3">اختر صندوق الصرف/البنك أو ابحث بالحساب الدائن (Omni-Search):</p>
+                        
+                        <!-- Credit Entry Row 1 -->
+                        <div class="p-3 bg-light rounded-3 border mb-3 entry-side-card" data-side="credit">
+                            <input type="hidden" name="lines[1][debit]" value="0.00">
+                            <input type="hidden" name="lines[1][credit]" class="side-amount-input" value="0.00">
+                            <input type="hidden" name="lines[1][account_id]" class="side-account-id" value="{{ $type === 'payment' ? ($cashAccounts->first()?->id ?? '') : '' }}" required>
+                            <input type="hidden" name="lines[1][doctor_id]" class="side-doctor-id" value="">
 
-                        <!-- Initial Line 2 (Credit side if receipt/payment) -->
-                        <tr class="line-row">
-                            <td class="text-start">
-                                <select name="lines[1][account_id]" class="form-select form-select-sm account-select" required>
-                                    <option value="">-- اختر الحساب التحليلي --</option>
-                                    @foreach($accounts as $acc)
-                                        <option value="{{ $acc->id }}">
-                                            {{ $acc->code }} - {{ $acc->name }} ({{ $acc->nature === 'debit' ? 'مدين' : 'دائن' }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td>
-                                <select name="lines[1][cost_center_id]" class="form-select form-select-sm">
-                                    <option value="">-- عام بدون مركز --</option>
-                                    @foreach($costCenters as $cc)
-                                        <option value="{{ $cc->id }}">{{ $cc->code }} - {{ $cc->name }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td>
-                                <input type="number" step="0.01" min="0" name="lines[1][debit]" class="form-control form-control-sm text-center debit-input font-monospace fw-bold" value="0.00" required>
-                            </td>
-                            <td>
-                                <input type="number" step="0.01" min="0" name="lines[1][credit]" class="form-control form-control-sm text-center credit-input font-monospace fw-bold" value="0.00" required>
-                            </td>
-                            <td>
-                                <input type="text" name="lines[1][description]" class="form-control form-control-sm" placeholder="بيان اختياري">
-                            </td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-line-btn">
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    </tbody>
-                    <tfoot class="table-light fw-bold">
-                        <tr>
-                            <td colspan="2" class="text-end">الإجماليات والمطابقة الرقابية:</td>
-                            <td class="text-center text-success fs-6" id="totalDebitCell">0.00 د.ع</td>
-                            <td class="text-center text-danger fs-6" id="totalCreditCell">0.00 د.ع</td>
-                            <td colspan="2" class="text-center">
-                                <span class="badge bg-danger fs-6 px-3 py-2 rounded-pill" id="balanceStatusBadge">
-                                    <i class="fas fa-times-circle me-1"></i> غير متوازن (فرق: 0.00)
-                                </span>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
+                            <!-- Omni-Search Autocomplete Input -->
+                            <div class="mb-2 position-relative">
+                                <label class="form-label small fw-bold text-dark d-flex justify-content-between">
+                                    <span>الحساب أو الصندوق الصارف: <span class="text-danger">*</span></span>
+                                    <span class="text-danger small omni-balance-indicator"></span>
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                                    <input type="text" class="form-control omni-search-input" 
+                                           placeholder="اكتب كود الحساب أو اختر صندوق النقدية..."
+                                           value="{{ $type === 'payment' ? ($cashAccounts->first()?->code.' - '.$cashAccounts->first()?->name) : '' }}"
+                                           autocomplete="off">
+                                </div>
+                                <div class="omni-dropdown-results shadow border rounded-3 bg-white position-absolute w-100 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;"></div>
+                            </div>
+
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small text-muted mb-1">المبلغ الدائن (د.ع): <span class="text-danger">*</span></label>
+                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm font-monospace fw-bold text-danger amount-visual-input" placeholder="0.00" value="0.00" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small text-muted mb-1">مركز التكلفة (القسم):</label>
+                                    <select name="lines[1][cost_center_id]" class="form-select form-select-sm">
+                                        <option value="">-- بدون مركز --</option>
+                                        @foreach($costCenters as $cc)
+                                            <option value="{{ $cc->id }}">{{ $cc->code }} - {{ $cc->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="form-label small text-muted mb-1">بيان الطرف:</label>
+                                <input type="text" name="lines[1][description]" class="form-control form-control-sm side-desc-input" placeholder="بيان تفصيلي لهذا الطرف...">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- T-Account Balance Strip -->
+        <div class="card bg-light border-0 rounded-4 p-3 mb-4 shadow-sm">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="fw-bold text-dark">ميزان المطابقة اللحظي:</span>
+                    <span class="small text-muted">إجمالي المدين: <strong class="text-primary font-monospace" id="totalDebitText">0.00 د.ع</strong></span>
+                    <span class="small text-muted">إجمالي الدائن: <strong class="text-danger font-monospace" id="totalCreditText">0.00 د.ع</strong></span>
+                </div>
+                <div>
+                    <span class="badge bg-danger fs-6 px-3 py-2 rounded-pill shadow-sm" id="balanceStatusBadge">
+                        <i class="fas fa-exclamation-triangle me-1"></i> غير متوازن (فرق: 0.00)
+                    </span>
+                </div>
             </div>
         </div>
 
@@ -208,42 +239,169 @@
 
 @push('scripts')
 <script>
-    let lineIndex = 2;
+    // Omni-Search Master Data passed from Controller
+    const omniDataset = @json($omniSearchData ?? [], JSON_UNESCAPED_UNICODE);
 
-    // Accounts template options
-    const accountsOptions = `@foreach($accounts as $acc)<option value="{{ $acc->id }}">{{ $acc->code }} - {{ $acc->name }} ({{ $acc->nature === 'debit' ? 'مدين' : 'دائن' }})</option>@endforeach`;
-    const costCentersOptions = `@foreach($costCenters as $cc)<option value="{{ $cc->id }}">{{ $cc->code }} - {{ $cc->name }}</option>@endforeach`;
+    function setupOmniSearch() {
+        document.querySelectorAll('.entry-side-card').forEach(card => {
+            const searchInput = card.querySelector('.omni-search-input');
+            const dropdown = card.querySelector('.omni-dropdown-results');
+            const accountIdInput = card.querySelector('.side-account-id');
+            const doctorIdInput = card.querySelector('.side-doctor-id');
+            const balanceIndicator = card.querySelector('.omni-balance-indicator');
+            const descInput = card.querySelector('.side-desc-input');
+            const voucherDesc = document.getElementById('voucherDescription');
 
-    // Recalculate totals and check balance
-    function recalculateBalance() {
-        let totalDebit = 0;
-        let totalCredit = 0;
+            if (!searchInput || !dropdown) return;
 
-        document.querySelectorAll('.line-row').forEach(row => {
-            const debit = parseFloat(row.querySelector('.debit-input').value) || 0;
-            const credit = parseFloat(row.querySelector('.credit-input').value) || 0;
-            totalDebit += debit;
-            totalCredit += credit;
+            searchInput.addEventListener('input', function () {
+                const query = this.value.trim().toLowerCase();
+                if (query.length < 1) {
+                    dropdown.classList.add('d-none');
+                    dropdown.innerHTML = '';
+                    return;
+                }
+
+                const matches = omniDataset.filter(item => {
+                    return item.search_text.toLowerCase().includes(query) ||
+                           item.name.toLowerCase().includes(query) ||
+                           item.code.includes(query);
+                }).slice(0, 15);
+
+                if (matches.length === 0) {
+                    dropdown.innerHTML = '<div class="p-2 text-muted small text-center">لا توجد نتائج مطابقة</div>';
+                    dropdown.classList.remove('d-none');
+                    return;
+                }
+
+                let html = '<div class="list-group list-group-flush small">';
+                matches.forEach(m => {
+                    let badgeClass = 'bg-secondary';
+                    let badgeIcon = 'fa-file-invoice';
+                    let typeLabel = 'شجرة';
+
+                    if (m.type === 'doctor') {
+                        badgeClass = 'bg-primary';
+                        badgeIcon = 'fa-user-md';
+                        typeLabel = 'طبيب';
+                    } else if (m.type === 'assistant') {
+                        badgeClass = 'bg-info text-dark';
+                        badgeIcon = 'fa-hands-helping';
+                        typeLabel = 'مساعد';
+                    }
+
+                    const formattedBal = new Intl.NumberFormat('en-US').format(m.balance) + ' د.ع';
+
+                    html += `
+                        <a href="javascript:void(0)" class="list-group-item list-group-item-action p-2 omni-item"
+                           data-account-id="${m.account_id}"
+                           data-doctor-id="${m.doctor_id || ''}"
+                           data-code="${m.code}"
+                           data-name="${m.name}"
+                           data-balance="${m.balance}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="badge ${badgeClass} me-1"><i class="fas ${badgeIcon} me-1"></i>${typeLabel}</span>
+                                    <strong class="text-dark">${m.name}</strong>
+                                    <span class="text-muted font-monospace ms-1">[${m.code}]</span>
+                                    <div class="text-muted" style="font-size: 11px;">${m.subtitle}</div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-bold font-monospace text-primary">${formattedBal}</div>
+                                </div>
+                            </div>
+                        </a>
+                    `;
+                });
+                html += '</div>';
+
+                dropdown.innerHTML = html;
+                dropdown.classList.remove('d-none');
+
+                dropdown.querySelectorAll('.omni-item').forEach(itemBtn => {
+                    itemBtn.addEventListener('click', function () {
+                        const accId = this.dataset.accountId;
+                        const docId = this.dataset.doctorId;
+                        const name = this.dataset.name;
+                        const code = this.dataset.code;
+                        const bal = parseFloat(this.dataset.balance || 0);
+
+                        accountIdInput.value = accId;
+                        doctorIdInput.value = docId;
+                        searchInput.value = `${code} - ${name}`;
+                        dropdown.classList.add('d-none');
+
+                        if (balanceIndicator) {
+                            balanceIndicator.innerHTML = `رصيد الحساب: <strong>${new Intl.NumberFormat('en-US').format(bal)} د.ع</strong>`;
+                        }
+
+                        if (!descInput.value) {
+                            descInput.value = `حساب (${name})`;
+                        }
+
+                        if (voucherDesc && !voucherDesc.value) {
+                            voucherDesc.value = `سند محاسبي لصالح (${name})`;
+                        }
+                    });
+                });
+            });
+
+            // Close dropdown when clicking outside
+            document.addEventListener('click', function (e) {
+                if (!card.contains(e.target)) {
+                    dropdown.classList.add('d-none');
+                }
+            });
+        });
+    }
+
+    // T-Account Balancing Logic
+    function recalculateTAccount() {
+        let totalDebit = 0.0;
+        let totalCredit = 0.0;
+
+        document.querySelectorAll('.entry-side-card').forEach(card => {
+            const side = card.dataset.side;
+            const visualInput = card.querySelector('.amount-visual-input');
+            const hiddenAmount = card.querySelector('.side-amount-input');
+
+            const val = parseFloat(visualInput.value) || 0;
+            hiddenAmount.value = val.toFixed(2);
+
+            if (side === 'debit') {
+                totalDebit += val;
+            } else {
+                totalCredit += val;
+            }
         });
 
-        document.getElementById('totalDebitCell').textContent = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(totalDebit) + ' د.ع';
-        document.getElementById('totalCreditCell').textContent = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(totalCredit) + ' د.ع';
-
-        const diff = Math.abs(totalDebit - totalCredit);
-        const badge = document.getElementById('balanceStatusBadge');
+        const debitBadge = document.getElementById('debitSideTotalBadge');
+        const creditBadge = document.getElementById('creditSideTotalBadge');
+        const totalDebitText = document.getElementById('totalDebitText');
+        const totalCreditText = document.getElementById('totalCreditText');
+        const balanceBadge = document.getElementById('balanceStatusBadge');
         const submitBtn = document.getElementById('btnSubmitVoucher');
 
+        const formattedDebit = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(totalDebit) + ' د.ع';
+        const formattedCredit = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(totalCredit) + ' د.ع';
+
+        debitBadge.innerText = formattedDebit;
+        creditBadge.innerText = formattedCredit;
+        totalDebitText.innerText = formattedDebit;
+        totalCreditText.innerText = formattedCredit;
+
+        const diff = Math.abs(totalDebit - totalCredit);
+
         if (totalDebit > 0 && diff < 0.005) {
-            badge.className = 'badge bg-success fs-6 px-3 py-2 rounded-pill';
-            badge.innerHTML = '<i class="fas fa-check-circle me-1"></i> متوازن 100% وجاهز للترحيل';
+            balanceBadge.className = 'badge bg-success fs-6 px-3 py-2 rounded-pill shadow-sm';
+            balanceBadge.innerHTML = '<i class="fas fa-check-circle me-1"></i> متوازن 100% وجاهز للترحيل';
             submitBtn.removeAttribute('disabled');
         } else {
-            badge.className = 'badge bg-danger fs-6 px-3 py-2 rounded-pill';
-            badge.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i> غير متوازن (فرق: ${new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(diff)})`;
+            balanceBadge.className = 'badge bg-danger fs-6 px-3 py-2 rounded-pill shadow-sm';
+            balanceBadge.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i> غير متوازن (فرق: ${new Intl.NumberFormat('en-US', {minimumFractionDigits: 2}).format(diff)})`;
             submitBtn.setAttribute('disabled', 'disabled');
         }
 
-        // Update Tafqeet based on total debit
         if (totalDebit > 0) {
             fetchTafqeet(totalDebit);
         } else {
@@ -251,122 +409,42 @@
         }
     }
 
-    let tafqeetDebounce = null;
-    function fetchTafqeet(amount) {
-        clearTimeout(tafqeetDebounce);
-        tafqeetDebounce = setTimeout(() => {
-            const url = "{{ route('accounting.vouchers.tafqeet') }}?amount=" + amount;
-            fetch(url)
-                .then(res => res.json())
-                .then(data => {
-                    document.getElementById('tafqeetDisplay').textContent = data.words;
-                });
-        }, 200);
-    }
+    // Quick Sync between sides: when typing debit, suggest or mirror on credit
+    document.querySelectorAll('.amount-visual-input').forEach(input => {
+        input.addEventListener('input', recalculateTAccount);
+        
+        // Auto-fill opposite side if 0
+        input.addEventListener('change', function () {
+            const thisCard = this.closest('.entry-side-card');
+            const thisSide = thisCard.dataset.side;
+            const oppositeSide = thisSide === 'debit' ? 'credit' : 'debit';
+            const oppositeCard = document.querySelector(`.entry-side-card[data-side="${oppositeSide}"]`);
 
-    // Add new row
-    document.getElementById('btnAddLine').addEventListener('click', function() {
-        const container = document.getElementById('linesContainer');
-        const tr = document.createElement('tr');
-        tr.className = 'line-row';
-        tr.innerHTML = `
-            <td class="text-start">
-                <select name="lines[${lineIndex}][account_id]" class="form-select form-select-sm account-select" required>
-                    <option value="">-- اختر الحساب التحليلي --</option>
-                    ${accountsOptions}
-                </select>
-            </td>
-            <td>
-                <select name="lines[${lineIndex}][cost_center_id]" class="form-select form-select-sm">
-                    <option value="">-- عام بدون مركز --</option>
-                    ${costCentersOptions}
-                </select>
-            </td>
-            <td>
-                <input type="number" step="0.01" min="0" name="lines[${lineIndex}][debit]" class="form-control form-control-sm text-center debit-input font-monospace fw-bold" value="0.00" required>
-            </td>
-            <td>
-                <input type="number" step="0.01" min="0" name="lines[${lineIndex}][credit]" class="form-control form-control-sm text-center credit-input font-monospace fw-bold" value="0.00" required>
-            </td>
-            <td>
-                <input type="text" name="lines[${lineIndex}][description]" class="form-control form-control-sm" placeholder="بيان اختياري">
-            </td>
-            <td>
-                <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-line-btn">
-                    <i class="fas fa-trash-alt"></i>
-                </button>
-            </td>
-        `;
-        container.appendChild(tr);
-        lineIndex++;
-        attachLineEvents(tr);
-    });
-
-    function attachLineEvents(row) {
-        row.querySelector('.debit-input').addEventListener('input', function() {
-            if (parseFloat(this.value) > 0) {
-                row.querySelector('.credit-input').value = '0.00';
-            }
-            recalculateBalance();
-        });
-
-        row.querySelector('.credit-input').addEventListener('input', function() {
-            if (parseFloat(this.value) > 0) {
-                row.querySelector('.debit-input').value = '0.00';
-            }
-            recalculateBalance();
-        });
-
-        const deleteBtn = row.querySelector('.delete-line-btn');
-        if (deleteBtn) {
-            deleteBtn.addEventListener('click', function() {
-                if (document.querySelectorAll('.line-row').length > 2) {
-                    row.remove();
-                    recalculateBalance();
-                } else {
-                    alert('لا يمكن حذف هذا السطر؛ يجب أن يتضمن القيد طرفين على الأقل (مدين ودائن).');
+            if (oppositeCard) {
+                const oppositeInput = oppositeCard.querySelector('.amount-visual-input');
+                if (parseFloat(oppositeInput.value || 0) === 0) {
+                    oppositeInput.value = this.value;
+                    recalculateTAccount();
                 }
-            });
-        }
-    }
-
-    // Attach to initial rows
-    document.querySelectorAll('.line-row').forEach(row => attachLineEvents(row));
-
-    // Currency change & FX difference indicator
-    function updateFxDiffIndicator() {
-        const select = document.getElementById('currencySelect');
-        const rateInput = document.getElementById('exchangeRateInput');
-        const indicator = document.getElementById('fxDiffIndicator');
-        if (!select || !rateInput || !indicator) return;
-
-        const selected = select.options[select.selectedIndex];
-        const officialRate = parseFloat(selected.getAttribute('data-rate') || '1');
-        const enteredRate = parseFloat(rateInput.value || '1');
-        const diff = enteredRate - officialRate;
-
-        if (Math.abs(diff) >= 0.01) {
-            indicator.classList.remove('d-none');
-            indicator.innerHTML = `<span class="${diff > 0 ? 'text-success' : 'text-danger'} fw-semibold">
-                فارق عن السعر المعتمد (${officialRate.toLocaleString('en-US')}): ${diff > 0 ? '+' : ''}${diff.toFixed(2)} د.ع
-            </span>`;
-        } else {
-            indicator.classList.add('d-none');
-            indicator.innerHTML = '';
-        }
-    }
-
-    document.getElementById('currencySelect').addEventListener('change', function() {
-        const selected = this.options[this.selectedIndex];
-        const rate = selected.getAttribute('data-rate') || '1.0000';
-        document.getElementById('exchangeRateInput').value = rate;
-        updateFxDiffIndicator();
+            }
+        });
     });
 
-    document.getElementById('exchangeRateInput').addEventListener('input', updateFxDiffIndicator);
+    function fetchTafqeet(amount) {
+        fetch(`{{ route('accounting.vouchers.tafqeet') }}?amount=${amount}`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.success && data.words) {
+                    document.getElementById('tafqeetDisplay').textContent = data.words;
+                }
+            })
+            .catch(() => {});
+    }
 
-    // Initial calculation
-    recalculateBalance();
+    document.addEventListener('DOMContentLoaded', function () {
+        setupOmniSearch();
+        recalculateTAccount();
+    });
 </script>
 @endpush
 @endsection

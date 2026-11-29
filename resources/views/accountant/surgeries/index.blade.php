@@ -294,6 +294,9 @@
                                                 {{ $isSettled ? 'عرض الشيت' : 'شيت التصفية' }}
                                             </a>
                                             @if($isSettled)
+                                                <a href="{{ route('accountant.surgeries.posting', $surgery->id) }}" class="btn btn-outline-primary" title="واجهة الترحيل الحسابي">
+                                                    <i class="fas fa-book-journal-whills"></i>
+                                                </a>
                                                 <a href="{{ route('accountant.surgeries.print_sheet', $surgery->id) }}" target="_blank" class="btn btn-outline-secondary" title="طباعة شيت التصفية">
                                                     <i class="fas fa-print"></i>
                                                 </a>

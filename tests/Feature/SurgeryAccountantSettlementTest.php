@@ -307,13 +307,14 @@ class SurgeryAccountantSettlementTest extends TestCase
         $this->assertEquals(450000, $due->amount);
     }
 
-    public function test_accountant_can_settle_surgery_and_post_balanced_journal_entry(): void
+    public function test_accountant_can_view_posting_stage_and_post_balanced_journal_entry(): void
     {
         $payload = [
             'surgeon_id' => $this->surgeon->id,
             'anesthesiologist_id' => $this->anesthesiologist->id,
             'surgical_assistant_name' => 'مساعد جراح',
             'anesthesia_assistant_name' => 'مساعد تخدير',
+            'theater_attendant_name' => 'معين الصالة',
             'anesthesia_type' => 'تخدير عام',
             'start_time' => '09:00',
             'end_time' => '10:30',
@@ -325,16 +326,17 @@ class SurgeryAccountantSettlementTest extends TestCase
             'anesthesiologist_share' => 150000,
             'surgical_assistant_share' => 30000,
             'anesthesia_assistant_share' => 20000,
+            'theater_attendant_share' => 10000,
             'or_consumables_cost' => 0,
             'ward_consumables_cost' => 0,
             'devices_cost' => 0,
             'room_fee' => 50000,
-            'or_fee' => 100000,
+            'or_fee' => 90000,
             'hospital_share' => 0,
             'other_fees' => 0,
-            'post_journal_entry' => 1, // تفعيل الترحيل المحاسبي
         ];
 
+        // 1. تسوية وتوزيع الشيت (حالة distributed)
         $response = $this->actingAs($this->accountant)
             ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload);
 
@@ -342,6 +344,26 @@ class SurgeryAccountantSettlementTest extends TestCase
 
         $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->first();
         $this->assertNotNull($settlement);
+        $this->assertEquals('distributed', $settlement->status);
+        $this->assertNull($settlement->journal_entry_id);
+
+        // 2. زيارة واجهة الترحيل الحسابي المالي (Staging View)
+        $postingView = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingView->assertStatus(200);
+        $postingView->assertViewIs('accountant.surgeries.posting');
+        $postingView->assertSee('واجهة الترحيل الحسابي المالي');
+        $postingView->assertSee('وسيط مقبوضات المرضى');
+        $postingView->assertSee('القيد متوازن تماماً');
+
+        // 3. ترحيل القيد رسمياً إلى شجرة الحسابات
+        $postResponse = $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.post_journal', $this->surgery->id));
+
+        $postResponse->assertRedirect(route('accountant.surgeries.posting', $this->surgery->id));
+        $postResponse->assertSessionHas('success');
+
+        $settlement->refresh();
         $this->assertNotNull($settlement->journal_entry_id);
         $this->assertEquals('posted', $settlement->status);
 
@@ -366,5 +388,63 @@ class SurgeryAccountantSettlementTest extends TestCase
         $surgeonCreditLine = $entry->lines->where('account_id', $docAcc->id)->where('doctor_id', $this->surgeon->id)->first();
         $this->assertNotNull($surgeonCreditLine);
         $this->assertEquals(500000, $surgeonCreditLine->credit);
+    }
+
+    public function test_settled_surgery_is_locked_and_can_be_reopened_with_permission(): void
+    {
+        $payload = [
+            'surgeon_id' => $this->surgeon->id,
+            'total_patient_fee' => 850000,
+            'total_paid_amount' => 850000,
+            'surgeon_share' => 500000,
+            'or_fee' => 350000,
+        ];
+
+        // اعتماد الشيت
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload);
+
+        $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->first();
+        $this->assertEquals('distributed', $settlement->status);
+
+        // مستخدم عادي بدون صلاحية إعادة الفتح لا يمكنه إعادة التعديل
+        $regularUser = User::factory()->create(['is_active' => true]);
+        $regularUser->givePermissionTo('review surgery prices');
+
+        $blockedRes = $this->actingAs($regularUser)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload);
+        $blockedRes->assertSessionHas('error');
+
+        // مستخدم يملك صلاحية reopen surgery settlement يقوم بإعادة فتح الشيت
+        $privilegedAccountant = User::factory()->create(['is_active' => true]);
+        $privilegedAccountant->givePermissionTo(['review surgery prices', 'reopen surgery settlement']);
+
+        $reopenRes = $this->actingAs($privilegedAccountant)
+            ->post(route('accountant.surgeries.reopen', $this->surgery->id));
+        $reopenRes->assertRedirect(route('accountant.surgeries.review', $this->surgery->id));
+        $reopenRes->assertSessionHas('success');
+
+        $settlement->refresh();
+        $this->assertEquals('draft', $settlement->status);
+    }
+
+    public function test_review_form_handles_voided_payments_without_hallucinating_fee(): void
+    {
+        // إبطال الوصل المالي للعملية
+        $payment = Payment::where('surgery_id', $this->surgery->id)->first();
+        if ($payment) {
+            $payment->update([
+                'voided_at' => now(),
+                'void_type' => 'rebill',
+                'void_reason' => 'إلغاء للاختبار',
+            ]);
+        }
+
+        $response = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', $this->surgery->id));
+
+        $response->assertStatus(200);
+        // التحقق من أن المبلغ المقبوض يظهر 0 د.ع ولا يتم تعويضه بسعر العملية الكامل
+        $response->assertSee('المبلغ المقبوض: 0 د.ع');
     }
 }
