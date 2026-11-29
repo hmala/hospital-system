@@ -1016,16 +1016,15 @@
                     </div>
                 </div>
 
-                <!-- 8. Surgical Supplies & Consumables -->
+                <!-- 8. Surgical Supplies & Consumables (يظهر فقط إذا تم طلب إظهاره صراحة عبر الرابط ?with_supplies=1 وكان يحتوي على مواد) -->
+                @if(request()->boolean('with_supplies') && $supplies->count() > 0)
                 <div class="sec-card">
                     <div class="sec-head">
                         <div>
                             <i class="fas fa-band-aid text-warning"></i>
                             {{ __('المستلزمات والمواد الجراحية المستهلكة (Surgical Supplies & Consumables)') }}
                         </div>
-                        @if($supplies->count() > 0)
-                            <span style="font-size: 8px; color: #b45309;">{{ $supplies->count() }} مادة مستهلكة</span>
-                        @endif
+                        <span style="font-size: 8px; color: #b45309;">{{ $supplies->count() }} مادة مستهلكة</span>
                     </div>
                     <div class="sec-body" style="padding: 3px 8px;">
                         <table class="clean-table">
@@ -1038,7 +1037,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($supplies as $sup)
+                                @foreach($supplies as $sup)
                                     @php
                                         $supName = $sup->description ?: ($sup->product?->name ?? $sup->name ?? 'مستلزم جراحي');
                                         $supQty = $sup->quantity ?? 1;
@@ -1051,17 +1050,12 @@
                                         <td>{{ $supDosage }}</td>
                                         <td>{{ $supTiming }}</td>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="4" style="text-align: center; color: #64748b; padding: 4px; font-weight: 600; font-size: 8px;">
-                                            <i class="fas fa-box-open me-1"></i> {{ __('قيد التجهيز والاستهلاك بصالة العمليات — بانتظار الاعتماد النهائي لحساب العهدة.') }}
-                                        </td>
-                                    </tr>
-                                @endforelse
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
                 </div>
+                @endif
 
                 <!-- 9. Lab & Radiology Investigations (if any) -->
                 @if($labTests->count() > 0 || $radiologyTests->count() > 0)
