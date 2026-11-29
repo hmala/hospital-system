@@ -56,6 +56,26 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-29 — المرحلة 335: بناء وتطوير منظومة محاسبة وتصفية العمليات الجراحية، شيت التوزيع المالي، وفصل مستلزمات الصالة عن الردهة والترحيل المحاسبي Surgery Financial Settlement & Operative Accounting Sheet)
+
+### Done
+- **شاشة فهرس عمليات المحاسب الذكية ([index.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/index.blade.php), [AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php))**:
+  * بناء لوحة تحكم ومؤشرات أداء تنفيذية بأربعة تصنيفات رئيسية: جاهزة للتسوية النهائية (مخرّجة أو مكتملة بالصالة)، قيد الإقامة بالردهة (حساب مفتوح للمتابعة)، شيتات مسواة ومرحلة، ومعلقة لمراجعة الأسعار.
+  * دعم التبويبات التفاعلية السريعة والبحث اللحظي بالاسم، رقم الملف/الهوية، اسم الجراح، ونوع العملية مع فلترة التاريخ.
+- **شاشة مراجعة العملية الجراحية وشيت التصفية المالية طبق الأصل لنظام ERP/Oracle ([review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php))**:
+  * ترويسة تفاصيل الكادر الجراحي مع إمكانية تعديل الطبيب الجراح من قائمة أطباء المستشفى النشطين، وتحديث استحقاق `DoctorDue` تلقائياً للجراح الجديد مع توثيق التعديل في السجل التدقيقي للعملية.
+  * تثبيت طبيب التخدير، نوع التخدير، مساعد الجراح، مساعد التخدير، ومعاون الصالة/القابلة، والتوقيتات مع احتساب آلي للمدة الزمنية المستغرقة بالساعات والدقائق.
+  * جدول الخدمات والأجهزة والإضافات مع التمييز البصري بين الخدمات المشمولة بالباقة والخدمات غير المشمولة (المنفصلة)، وحالة الدفع في الكاشير.
+  * فصل مستلزمات ومواد صالة العمليات (OR Consumables) عن أدوية ومستلزمات الرقود والأجنحة (Ward Supplies) مع إظهار الكميات، وأسعار التكلفة للوجبة المخزنية، وإجمالي الكلف.
+  * شيت الاحتساب والتوزيع المالي بالدينار العراقي مطابق لشجرة الحسابات ومراكز الكلفة (حصة الجراح، حصة المخدر، المساعدين، الأجهزة 4312112، كلفة المواد 3263، الغرفة 431214، والصالة 4312111) مع عداد ذكي للمطابقة الفورية واحتساب المتبقي للطبيب.
+- **الترحيل المحاسبي الذري لشجرة الحسابات ([FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php), [SurgerySettlement.php](file:///c:/get/hospital-system/app/Models/SurgerySettlement.php))**:
+  * إنشاء جدول وموديل `surgery_settlements` لتوثيق كافة تفاصيل الشيت والمستحقات المعتمدة.
+  * إضافة دالة `postSurgerySettlementEntry`: إقفال حساب مقبوضات المرضى الوسيط (2326111) مديناً، وتوزيع الحصص الدائنة على حسابات الأطباء (23214)، إيراد الأجهزة (4312112)، إيراد الإقامة (431214)، وإيراد صالة العمليات (4312111) مع مراكز الكلفة.
+- **واجهة طباعة شيت التصفية الرسمي ([print-sheet.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/print-sheet.blade.php))**:
+  * تصميم شيت رسمي بنظام A4 مع ترويسة المستشفى، بيانات العملية، جدول التوزيع المالي المحاسبي، وتواقيع المحاسب، مدير الحسابات، والإدارة.
+- **ضمان الجودة والاختبارات الآلية ([SurgeryAccountantSettlementTest.php](file:///c:/get/hospital-system/tests/Feature/SurgeryAccountantSettlementTest.php))**:
+  * بناء واجتياز 4 اختبارات ميزة تغطي الفهرس، شيت المراجعة، تعديل الجراح ومستحقاته، وتوليد القيد المحاسبي المتوازن (4 passed, 40 assertions).
+
 ## Session log (2026-11-28 — المرحلة 334: المنع الصارم لظهور الغرف المشغولة بالحالات الجراحية أو الرقود في الحجز والتعديل والتبديل وتحديث مزامنة المراقب Strict Occupied Room Exclusion Across Surgery Booking, Edit & Transfer, and Observer Sync Fix)
 
 ### Done

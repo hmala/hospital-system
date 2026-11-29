@@ -556,6 +556,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/surgeries/review', [\App\Http\Controllers\AccountantController::class, 'pendingReviews'])->name('surgeries.index');
         Route::get('/surgeries/{surgery}/review', [\App\Http\Controllers\AccountantController::class, 'reviewForm'])->name('surgeries.review');
         Route::post('/surgeries/{surgery}/confirm', [\App\Http\Controllers\AccountantController::class, 'confirmPrices'])->name('surgeries.confirm');
+        Route::post('/surgeries/{surgery}/settle', [\App\Http\Controllers\AccountantController::class, 'settleSurgery'])->name('surgeries.settle');
+        Route::get('/surgeries/{surgery}/print-sheet', [\App\Http\Controllers\AccountantController::class, 'printSheet'])->name('surgeries.print_sheet');
     });
 
     // مسارات الإشعارات (Notifications Routes)

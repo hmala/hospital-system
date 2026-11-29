@@ -2,10 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Doctor;
+use App\Models\DoctorDue;
 use App\Models\Surgery;
 use App\Models\SurgeryAdditionalOperation;
+use App\Models\SurgerySettlement;
+use App\Services\Accounting\FinancialRoutingService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class AccountantController extends Controller
 {
@@ -38,50 +44,484 @@ class AccountantController extends Controller
         });
     }
 
-    public function pendingReviews()
+    public function pendingReviews(Request $request)
     {
-        $surgeriesToReview = Surgery::with([
+        $activeTab = $request->input('tab', 'ready');
+        $search = trim((string) $request->input('search'));
+        $fromDate = $request->input('from_date');
+        $toDate = $request->input('to_date');
+
+        // استعلام أساسي لحساب أعداد التبويبات (KPI Counts)
+        $baseCountQuery = function ($tabType) use ($search, $fromDate, $toDate) {
+            $q = Surgery::query();
+
+            if ($tabType === 'ready') {
+                // جاهزة للتسوية: مخرجة أو مكتملة الصالة وليست مسواة مسبقاً
+                $q->where(function ($sub) {
+                    $sub->whereNotNull('discharged_at')
+                        ->orWhere('status', 'completed');
+                })->where(function ($sub) {
+                    $sub->whereNull('billing_status')
+                        ->orWhere('billing_status', '!=', 'settled');
+                });
+            } elseif ($tabType === 'inpatient') {
+                // قيد الإقامة بالردهة: لم تخرج بعد ومرتبطة بغرفة أو قيد الرقود
+                $q->whereNull('discharged_at')
+                    ->where(function ($sub) {
+                        $sub->whereNotNull('room_id')
+                            ->orWhereNotNull('room_checkin_at');
+                    })
+                    ->where(function ($sub) {
+                        $sub->whereNull('billing_status')
+                            ->orWhere('billing_status', '!=', 'settled');
+                    });
+            } elseif ($tabType === 'settled') {
+                // شيتات تمت تسويتها ومرحلة
+                $q->where(function ($sub) {
+                    $sub->where('billing_status', 'settled')
+                        ->orWhereHas('settlement');
+                });
+            } elseif ($tabType === 'pending_price') {
+                // معلقة للمراجعة السعرية السابقة
+                $q->where(function ($sub) {
+                    $sub->where('billing_status', 'pending_review')
+                        ->orWhere('devices_billing_status', 'pending_review');
+                });
+            }
+
+            if ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('id', 'LIKE', "%{$search}%")
+                        ->orWhere('surgeon_name', 'LIKE', "%{$search}%")
+                        ->orWhere('surgery_type', 'LIKE', "%{$search}%")
+                        ->orWhereHas('patient', function ($p) use ($search) {
+                            $p->where('medical_number', 'LIKE', "%{$search}%")
+                                ->orWhere('national_id', 'LIKE', "%{$search}%")
+                                ->orWhereHas('user', function ($u) use ($search) {
+                                    $u->where('name', 'LIKE', "%{$search}%")
+                                        ->orWhere('phone', 'LIKE', "%{$search}%");
+                                });
+                        });
+                });
+            }
+
+            if ($fromDate) {
+                $q->whereDate('scheduled_date', '>=', $fromDate);
+            }
+            if ($toDate) {
+                $q->whereDate('scheduled_date', '<=', $toDate);
+            }
+
+            return $q->count();
+        };
+
+        $counts = [
+            'ready' => $baseCountQuery('ready'),
+            'inpatient' => $baseCountQuery('inpatient'),
+            'settled' => $baseCountQuery('settled'),
+            'pending_price' => $baseCountQuery('pending_price'),
+        ];
+
+        // بناء استعلام التبويب النشط
+        $query = Surgery::with([
             'patient.user',
             'doctor.user',
             'department',
             'surgicalOperation',
-            'additionalOperations.surgicalOperation',
+            'room',
+            'settlement.journalEntry',
+            'payments' => function ($p) {
+                $p->whereNull('voided_at');
+            },
             'medicalDevices',
-        ])
-            ->where('billing_status', 'pending_review')
-            ->orderBy('updated_at', 'desc')
-            ->get();
+        ]);
 
-        $deviceSurgeriesToReview = Surgery::with([
-            'patient.user',
-            'doctor.user',
-            'department',
-            'surgicalOperation',
-            'medicalDevices',
-        ])
-            ->where('devices_billing_status', 'pending_review')
-            ->orderBy('updated_at', 'desc')
-            ->get();
+        if ($activeTab === 'ready') {
+            $query->where(function ($sub) {
+                $sub->whereNotNull('discharged_at')
+                    ->orWhere('status', 'completed');
+            })->where(function ($sub) {
+                $sub->whereNull('billing_status')
+                    ->orWhere('billing_status', '!=', 'settled');
+            });
+        } elseif ($activeTab === 'inpatient') {
+            $query->whereNull('discharged_at')
+                ->where(function ($sub) {
+                    $sub->whereNotNull('room_id')
+                        ->orWhereNotNull('room_checkin_at');
+                })
+                ->where(function ($sub) {
+                    $sub->whereNull('billing_status')
+                        ->orWhere('billing_status', '!=', 'settled');
+                });
+        } elseif ($activeTab === 'settled') {
+            $query->where(function ($sub) {
+                $sub->where('billing_status', 'settled')
+                    ->orWhereHas('settlement');
+            });
+        } elseif ($activeTab === 'pending_price') {
+            $query->where(function ($sub) {
+                $sub->where('billing_status', 'pending_review')
+                    ->orWhere('devices_billing_status', 'pending_review');
+            });
+        }
 
-        return view('accountant.surgeries.index', compact('surgeriesToReview', 'deviceSurgeriesToReview'));
+        if ($search) {
+            $query->where(function ($sub) use ($search) {
+                $sub->where('id', 'LIKE', "%{$search}%")
+                    ->orWhere('surgeon_name', 'LIKE', "%{$search}%")
+                    ->orWhere('surgery_type', 'LIKE', "%{$search}%")
+                    ->orWhereHas('patient', function ($p) use ($search) {
+                        $p->where('medical_number', 'LIKE', "%{$search}%")
+                            ->orWhere('national_id', 'LIKE', "%{$search}%")
+                            ->orWhereHas('user', function ($u) use ($search) {
+                                $u->where('name', 'LIKE', "%{$search}%")
+                                    ->orWhere('phone', 'LIKE', "%{$search}%");
+                            });
+                    });
+            });
+        }
+
+        if ($fromDate) {
+            $query->whereDate('scheduled_date', '>=', $fromDate);
+        }
+        if ($toDate) {
+            $query->whereDate('scheduled_date', '<=', $toDate);
+        }
+
+        $surgeries = $query->orderBy('scheduled_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('accountant.surgeries.index', compact(
+            'surgeries',
+            'activeTab',
+            'counts',
+            'search',
+            'fromDate',
+            'toDate'
+        ));
     }
 
     public function reviewForm(Surgery $surgery)
     {
-        if ($surgery->billing_status !== 'pending_review' && $surgery->devices_billing_status !== 'pending_review') {
-            return redirect()->route('accountant.surgeries.index')->with('info', 'هذه العملية ليست بحاجة لمراجعة الأسعار حالياً.');
-        }
-
-        $surgery->load([
+        $surgery->loadMissing([
             'patient.user',
             'doctor.user',
+            'anesthesiologist.user',
+            'anesthesiologist2.user',
+            'department',
+            'room',
+            'operationTheater',
             'surgicalOperation',
             'additionalOperations.surgicalOperation',
-            'surgeryTypeChanges.changedBy',
             'medicalDevices',
+            'extraServices',
+            'labTests.labTest',
+            'radiologyTests.radiologyType',
+            'consultations.doctor.user',
+            'payments' => function ($q) {
+                $q->whereNull('voided_at')->orderBy('id', 'asc');
+            },
+            'settlement.journalEntry',
+            'settlement.surgeon.user',
+            'settlement.anesthesiologist.user',
+            'stockMovements.batch.product',
+            'stockMovements.fromLocation',
+            'surgeryTreatments.batch.product',
+            'surgeryTreatments.medicine',
         ]);
 
-        return view('accountant.surgeries.review-form', compact('surgery'));
+        // فرز واحتساب استهلاك المواد الطبية: صالة العمليات مقابل الرقود والردهات
+        $orConsumables = collect();
+        $wardConsumables = collect();
+
+        foreach ($surgery->stockMovements as $movement) {
+            $locName = $movement->fromLocation?->name ?? '';
+            $isOr = str_contains($locName, 'صالة') || str_contains($locName, 'عمليات') || str_contains($locName, 'ولادة') || str_contains($locName, 'نواظير') || $movement->from_location_id == 3;
+
+            $costPrice = (float) ($movement->batch?->cost_price ?? 0);
+            $qty = (float) $movement->quantity;
+            $item = [
+                'id' => $movement->id,
+                'name' => $movement->batch?->product?->name ?? $movement->notes ?? 'مستلزم طبي',
+                'barcode' => $movement->batch?->internal_barcode ?? $movement->batch?->original_barcode ?? '-',
+                'quantity' => $qty,
+                'unit' => $movement->batch?->product?->unit ?? 'قطعة',
+                'cost_price' => $costPrice,
+                'total_cost' => $qty * $costPrice,
+                'location_name' => $locName ?: ($isOr ? 'صالة العمليات' : 'الردهة'),
+                'date' => $movement->created_at?->format('Y-m-d H:i'),
+            ];
+
+            if ($isOr) {
+                $orConsumables->push($item);
+            } else {
+                $wardConsumables->push($item);
+            }
+        }
+
+        foreach ($surgery->surgeryTreatments as $treatment) {
+            if (! $treatment->stock_movement_id) {
+                $costPrice = (float) ($treatment->batch?->cost_price ?? 0);
+                $qty = (float) ($treatment->quantity ?: 1);
+                $wardConsumables->push([
+                    'id' => 't-'.$treatment->id,
+                    'name' => $treatment->medicine?->name ?? $treatment->description ?? 'علاج ردهة',
+                    'barcode' => $treatment->batch?->internal_barcode ?? '-',
+                    'quantity' => $qty,
+                    'unit' => 'جرعة/قطعة',
+                    'cost_price' => $costPrice,
+                    'total_cost' => $qty * $costPrice,
+                    'location_name' => 'ردهة الرقود',
+                    'date' => $treatment->administered_at ? Carbon::parse($treatment->administered_at)->format('Y-m-d H:i') : $treatment->created_at?->format('Y-m-d H:i'),
+                ]);
+            }
+        }
+
+        $totalOrConsumablesCost = (float) $orConsumables->sum('total_cost');
+        $totalWardConsumablesCost = (float) $wardConsumables->sum('total_cost');
+
+        // قائمة الأطباء النشطين للاختيار والتعديل
+        $allDoctors = Doctor::with('user')->where('is_active', true)->get();
+        $anesthesiologists = Doctor::with('user')
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->where('specialization', 'LIKE', '%تخدير%')
+                    ->orWhere('type', 'anesthesia');
+            })
+            ->get();
+
+        if ($anesthesiologists->isEmpty()) {
+            $anesthesiologists = $allDoctors;
+        }
+
+        // إجمالي المبالغ المسددة في الكاشير
+        $totalPaidInCashier = (float) $surgery->payments->whereNull('voided_at')->sum('amount');
+        $totalSurgeryFee = (float) $surgery->getTotalSurgeryPatientFee();
+
+        // احتساب الأجهزة الطبية
+        $devicesTotal = (float) $surgery->getDevicesTotalFee();
+
+        // حساب أتعاب الغرفة
+        $roomDays = 1;
+        if ($surgery->room_checkin_at && $surgery->discharged_at) {
+            $roomDays = max(1, (int) Carbon::parse($surgery->room_checkin_at)->diffInDays(Carbon::parse($surgery->discharged_at)));
+        }
+        $roomFee = (float) ($surgery->room_fee ?: ($surgery->room?->price_per_day ? $surgery->room->price_per_day * $roomDays : 0));
+
+        // حساب المدة الزمنية المستغرقة للعملية بالدقائق
+        $durationMinutes = 0;
+        if ($surgery->start_time && $surgery->end_time) {
+            try {
+                $start = Carbon::parse($surgery->start_time);
+                $end = Carbon::parse($surgery->end_time);
+                if ($end->lt($start)) {
+                    $end->addDay();
+                }
+                $durationMinutes = (int) $start->diffInMinutes($end);
+            } catch (\Exception $e) {
+                $durationMinutes = (int) $surgery->estimated_duration;
+            }
+        } elseif ($surgery->started_at && $surgery->discharged_at) {
+            $durationMinutes = (int) Carbon::parse($surgery->started_at)->diffInMinutes(Carbon::parse($surgery->discharged_at));
+        }
+
+        return view('accountant.surgeries.review-form', compact(
+            'surgery',
+            'orConsumables',
+            'wardConsumables',
+            'totalOrConsumablesCost',
+            'totalWardConsumablesCost',
+            'allDoctors',
+            'anesthesiologists',
+            'totalPaidInCashier',
+            'totalSurgeryFee',
+            'devicesTotal',
+            'roomFee',
+            'roomDays',
+            'durationMinutes'
+        ));
+    }
+
+    public function settleSurgery(Request $request, Surgery $surgery)
+    {
+        $validated = $request->validate([
+            'surgeon_id' => 'nullable|exists:doctors,id',
+            'anesthesiologist_id' => 'nullable|exists:doctors,id',
+            'surgical_assistant_name' => 'nullable|string|max:190',
+            'anesthesia_assistant_name' => 'nullable|string|max:190',
+            'theater_attendant_name' => 'nullable|string|max:190',
+            'anesthesia_type' => 'nullable|string|max:100',
+            'start_time' => 'nullable|string|max:10',
+            'end_time' => 'nullable|string|max:10',
+
+            // المبالغ والتوزيعات
+            'total_patient_fee' => 'required|numeric|min:0',
+            'total_paid_amount' => 'required|numeric|min:0',
+            'surgeon_share' => 'required|numeric|min:0',
+            'anesthesiologist_share' => 'nullable|numeric|min:0',
+            'surgical_assistant_share' => 'nullable|numeric|min:0',
+            'anesthesia_assistant_share' => 'nullable|numeric|min:0',
+            'or_consumables_cost' => 'nullable|numeric|min:0',
+            'ward_consumables_cost' => 'nullable|numeric|min:0',
+            'devices_cost' => 'nullable|numeric|min:0',
+            'or_fee' => 'nullable|numeric|min:0',
+            'room_fee' => 'nullable|numeric|min:0',
+            'hospital_share' => 'nullable|numeric|min:0',
+            'other_fees' => 'nullable|numeric|min:0',
+
+            'distribution_breakdown' => 'nullable|array',
+            'notes' => 'nullable|string|max:1000',
+            'post_journal_entry' => 'nullable|boolean',
+        ]);
+
+        return DB::transaction(function () use ($request, $surgery, $validated) {
+            $notesLog = [];
+
+            // 1. تحديث اسم الطبيب الجراح إذا تم تغييره من قبل المحاسب
+            if (! empty($validated['surgeon_id']) && $validated['surgeon_id'] != $surgery->doctor_id) {
+                $oldDoctor = $surgery->doctor;
+                $newDoctor = Doctor::with('user')->find($validated['surgeon_id']);
+                if ($newDoctor) {
+                    $surgery->doctor_id = $newDoctor->id;
+                    $surgery->surgeon_name = $newDoctor->user?->name ?? $newDoctor->name;
+                    $notesLog[] = 'تم تعديل الجراح من ('.($oldDoctor?->user?->name ?? $surgery->surgeon_name).') إلى ('.$surgery->surgeon_name.') بواسطة المحاسب: '.Auth::user()->name;
+                }
+            }
+
+            // 2. تحديث الكادر الطبي والتوقيتات
+            if (isset($validated['anesthesiologist_id'])) {
+                $surgery->anesthesiologist_id = $validated['anesthesiologist_id'];
+            }
+            if (isset($validated['surgical_assistant_name'])) {
+                $surgery->surgical_assistant_name = $validated['surgical_assistant_name'];
+            }
+            if (isset($validated['anesthesia_assistant_name'])) {
+                $surgery->anesthesia_assistant_name = $validated['anesthesia_assistant_name'];
+            }
+            if (isset($validated['theater_attendant_name'])) {
+                $surgery->theater_attendant_name = $validated['theater_attendant_name'];
+            }
+            if (isset($validated['anesthesia_type'])) {
+                $surgery->anesthesia_type = $validated['anesthesia_type'];
+            }
+            if (isset($validated['start_time'])) {
+                $surgery->start_time = $validated['start_time'];
+            }
+            if (isset($validated['end_time'])) {
+                $surgery->end_time = $validated['end_time'];
+            }
+
+            // احتساب الدقائق الإجمالية
+            $durationMinutes = 0;
+            if ($surgery->start_time && $surgery->end_time) {
+                try {
+                    $start = Carbon::parse($surgery->start_time);
+                    $end = Carbon::parse($surgery->end_time);
+                    if ($end->lt($start)) {
+                        $end->addDay();
+                    }
+                    $durationMinutes = (int) $start->diffInMinutes($end);
+                } catch (\Exception $e) {
+                    $durationMinutes = 0;
+                }
+            }
+
+            if (! empty($notesLog)) {
+                $surgery->notes = trim(($surgery->notes ? $surgery->notes."\n" : '').implode("\n", $notesLog));
+            }
+
+            $surgery->billing_status = 'settled';
+            $surgery->devices_billing_status = 'reviewed';
+            $surgery->save();
+
+            // 3. حفظ أو تحديث شيت التصفية (SurgerySettlement)
+            $settlement = SurgerySettlement::updateOrCreate(
+                ['surgery_id' => $surgery->id],
+                [
+                    'settled_by' => Auth::id(),
+                    'settled_at' => now(),
+                    'surgeon_id' => $surgery->doctor_id,
+                    'anesthesiologist_id' => $surgery->anesthesiologist_id,
+                    'surgical_assistant_name' => $surgery->surgical_assistant_name,
+                    'anesthesia_assistant_name' => $surgery->anesthesia_assistant_name,
+                    'anesthesia_type' => $surgery->anesthesia_type,
+                    'start_time' => $surgery->start_time,
+                    'end_time' => $surgery->end_time,
+                    'total_duration_minutes' => $durationMinutes,
+
+                    'total_patient_fee' => $validated['total_patient_fee'],
+                    'total_paid_amount' => $validated['total_paid_amount'],
+                    'surgeon_share' => $validated['surgeon_share'],
+                    'anesthesiologist_share' => $validated['anesthesiologist_share'] ?? 0,
+                    'surgical_assistant_share' => $validated['surgical_assistant_share'] ?? 0,
+                    'anesthesia_assistant_share' => $validated['anesthesia_assistant_share'] ?? 0,
+                    'or_consumables_cost' => $validated['or_consumables_cost'] ?? 0,
+                    'ward_consumables_cost' => $validated['ward_consumables_cost'] ?? 0,
+                    'devices_cost' => $validated['devices_cost'] ?? 0,
+                    'or_fee' => $validated['or_fee'] ?? 0,
+                    'room_fee' => $validated['room_fee'] ?? 0,
+                    'hospital_share' => $validated['hospital_share'] ?? 0,
+                    'other_fees' => $validated['other_fees'] ?? 0,
+
+                    'distribution_breakdown' => $validated['distribution_breakdown'] ?? [],
+                    'notes' => $validated['notes'] ?? null,
+                    'status' => 'settled',
+                ]
+            );
+
+            // 4. تحديث مستحق الطبيب الجراح في جدول DoctorDue ليتطابق مع الشيت المعتمد
+            $payment = $surgery->payments()->whereNull('voided_at')->where('payment_type', 'surgery')->latest()->first()
+                ?? $surgery->payments()->whereNull('voided_at')->latest()->first();
+
+            if ($payment && $surgery->doctor_id) {
+                DoctorDue::updateOrCreate(
+                    [
+                        'payment_id' => $payment->id,
+                        'doctor_id' => $surgery->doctor_id,
+                    ],
+                    [
+                        'amount' => $validated['surgeon_share'],
+                        'notes' => 'شيت تصفية العملية #'.$surgery->id.' - اعتماد المحاسب (صافي أتعاب الجراح)',
+                        'status' => 'pending',
+                    ]
+                );
+            }
+
+            // 5. ترحيل القيد المحاسبي إذا طُلب أو تم تفعيله
+            if ($request->boolean('post_journal_entry')) {
+                $financialRouting = app(FinancialRoutingService::class);
+                $entry = $financialRouting->postSurgerySettlementEntry($settlement, Auth::id());
+            }
+
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('success', 'تم اعتماد وحفظ شيت تصفية وتوزيع العملية الجراحية بنجاح.');
+        });
+    }
+
+    public function printSheet(Surgery $surgery)
+    {
+        $surgery->loadMissing([
+            'patient.user',
+            'doctor.user',
+            'anesthesiologist.user',
+            'room',
+            'surgicalOperation',
+            'settlement.settledBy',
+            'settlement.journalEntry',
+            'payments' => function ($q) {
+                $q->whereNull('voided_at');
+            },
+        ]);
+
+        if (! $surgery->settlement) {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)
+                ->with('error', 'يجب إكمال واعتماد شيت التصفية قبل الطباعة.');
+        }
+
+        return view('accountant.surgeries.print-sheet', compact('surgery'));
     }
 
     public function confirmPrices(Request $request, Surgery $surgery)

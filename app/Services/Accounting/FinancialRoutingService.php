@@ -325,4 +325,181 @@ class FinancialRoutingService
             return $entry;
         });
     }
+
+    /**
+     * توليد قيد تصفية ومحاسبة العملية الجراحية وتوزيع الإيرادات واستحقاقات الأطباء
+     */
+    public function postSurgerySettlementEntry(\App\Models\SurgerySettlement $settlement, ?int $userId = null): JournalEntry
+    {
+        return DB::transaction(function () use ($settlement, $userId) {
+            $surgery = $settlement->surgery;
+            $patient = $surgery->patient;
+            $patientName = $patient?->name ?? 'غير محدد';
+
+            $carbonDate = $settlement->settled_at ?? now();
+            $fiscalYear = FiscalYear::first();
+            $fiscalPeriod = FiscalPeriod::first();
+
+            // الحسابات الرئيسية
+            $clearingAcc = $this->resolveClearingAccount(); // 2326111
+            $doctorAcc = Account::where('code', '23214')->first() ?? $clearingAcc; // 23214 دائنون قطاع خاص
+            $orRevenueAcc = Account::where('code', '4312111')->first() ?? Account::where('code', '431211')->first(); // 4312111
+            $deviceRevenueAcc = Account::where('code', '4312112')->first() ?? $orRevenueAcc; // 4312112
+            $roomRevenueAcc = Account::where('code', '431214')->first() ?? Account::where('code', '4312141')->first() ?? $orRevenueAcc; // 431214
+
+            $totalAmount = (float) $settlement->total_paid_amount;
+            if ($totalAmount <= 0) {
+                $totalAmount = (float) $settlement->total_patient_fee;
+            }
+
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber(),
+                'date' => $carbonDate->toDateString(),
+                'fiscal_year_id' => $fiscalYear?->id,
+                'fiscal_period_id' => $fiscalPeriod?->id,
+                'reference_type' => \App\Models\SurgerySettlement::class,
+                'reference_id' => $settlement->id,
+                'description' => "شيت تصفية ومحاسبة العملية الجراحية #{$surgery->id} - المريض: {$patientName} - الجراح: ".($settlement->surgeon?->name ?? $surgery->surgeon_name),
+                'status' => 'posted',
+                'posted_at' => now(),
+                'posted_by' => $userId ?? auth()->id(),
+                'company_id' => 1,
+            ]);
+
+            // 1. المدين: إقفال حساب مقبوضات المرضى الوسيط (2326111)
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $clearingAcc->id,
+                'debit' => $totalAmount,
+                'credit' => 0.00,
+                'description' => "إقفال وسيط المقبوضات لشيت تصفية العملية #{$surgery->id} للمريض ({$patientName})",
+                'patient_id' => $surgery->patient_id,
+            ]);
+
+            $totalCreditAllocated = 0.0;
+
+            // 2. الدائن: حصة الجراح (23214)
+            if ($settlement->surgeon_share > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $settlement->surgeon_share,
+                    'description' => 'أتعاب الجراح ('.($settlement->surgeon?->name ?? $surgery->surgeon_name).") عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                    'doctor_id' => $settlement->surgeon_id ?? $surgery->doctor_id,
+                ]);
+                $totalCreditAllocated += $settlement->surgeon_share;
+
+                // تحديث الحساب المالي للطبيب إن وجد
+                if ($settlement->surgeon_id) {
+                    $docFin = \App\Models\DoctorFinancialAccount::firstOrCreate(
+                        ['doctor_id' => $settlement->surgeon_id],
+                        ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
+                    );
+                    $docFin->increment('balance', $settlement->surgeon_share);
+                    $docFin->increment('total_earned', $settlement->surgeon_share);
+                }
+            }
+
+            // 3. الدائن: حصة طبيب التخدير (23214)
+            if ($settlement->anesthesiologist_share > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $settlement->anesthesiologist_share,
+                    'description' => 'أتعاب طبيب التخدير ('.($settlement->anesthesiologist?->name ?? 'طبيب التخدير').") عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                    'doctor_id' => $settlement->anesthesiologist_id,
+                ]);
+                $totalCreditAllocated += $settlement->anesthesiologist_share;
+
+                if ($settlement->anesthesiologist_id) {
+                    $docFin = \App\Models\DoctorFinancialAccount::firstOrCreate(
+                        ['doctor_id' => $settlement->anesthesiologist_id],
+                        ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
+                    );
+                    $docFin->increment('balance', $settlement->anesthesiologist_share);
+                    $docFin->increment('total_earned', $settlement->anesthesiologist_share);
+                }
+            }
+
+            // 4. الدائن: حصة مساعد الجراح
+            if ($settlement->surgical_assistant_share > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $settlement->surgical_assistant_share,
+                    'description' => "أتعاب مساعد الجراح ({$settlement->surgical_assistant_name}) عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->surgical_assistant_share;
+            }
+
+            // 5. الدائن: حصة مساعد التخدير
+            if ($settlement->anesthesia_assistant_share > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $settlement->anesthesia_assistant_share,
+                    'description' => "أتعاب مساعد التخدير ({$settlement->anesthesia_assistant_name}) عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->anesthesia_assistant_share;
+            }
+
+            $orCostCenterId = \App\Models\Accounting\CostCenter::where('code', '111')->orWhere('code', '11')->value('id');
+            $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id');
+            $roomCostCenterId = \App\Models\Accounting\CostCenter::where('code', '12')->orWhere('code', '121')->value('id');
+
+            // 6. الدائن: إيراد الأجهزة الطبية التخصصية (4312112)
+            if ($settlement->devices_cost > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $deviceRevenueAcc->id,
+                    'cost_center_id' => $deviceCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $settlement->devices_cost,
+                    'description' => "إيراد استخدام أجهزة طبية تخصصية (ناظور / PCA / TAP Block) - عملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->devices_cost;
+            }
+
+            // 7. الدائن: إيراد الغرفة والإقامة (431214)
+            if ($settlement->room_fee > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $roomRevenueAcc->id,
+                    'cost_center_id' => $roomCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $settlement->room_fee,
+                    'description' => "إيراد الإقامة والغرفة للعملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $settlement->room_fee;
+            }
+
+            // 8. الدائن: إيراد صالة العمليات وحصة المستشفى (4312111) المتبقية
+            $hospitalRevenue = max(0.0, $totalAmount - $totalCreditAllocated);
+            if ($hospitalRevenue > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $orRevenueAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $hospitalRevenue,
+                    'description' => "إيراد صالة العمليات وحصة المستشفى عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+            }
+
+            $settlement->update(['journal_entry_id' => $entry->id, 'status' => 'posted']);
+
+            return $entry;
+        });
+    }
 }

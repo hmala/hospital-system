@@ -260,6 +260,11 @@ class Surgery extends Model
         return $this->surgeryTreatments();
     }
 
+    public function settlement()
+    {
+        return $this->hasOne(SurgerySettlement::class);
+    }
+
     public function getSurgeryNameAttribute()
     {
         return $this->surgery_type;
