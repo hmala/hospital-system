@@ -104,6 +104,10 @@
     - اجتياز اختبارات الإلغاء ومعاينة الوليد (`9 passed, 78 assertions`).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
 
+- **المرحلة 338 (2026-11-29 — `main`) — تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن (Cashier Report True Refund Strict Isolation & Rebill Exclusion)**:
+  * تصحيح استعلام المسترجعات المالية في `CashierController::paymentsReport`: حصر الاستعلام بـ `where('void_type', 'refund')` وإلغاء شمول وصولات إعادة الفتح للتصحيح (`void_type = 'rebill'`).
+  * ضمان مطابقة صندوق الكاشير بدقة ومنع الخصم الوهمي المزدوج للوصولات المصححة من صافي الصندوق.
+
 - **المرحلة 336 (2026-11-29 — `main`) — المزامنة الثلاثية الصارمة لإلغاء طلبات المختبر والأشعة بين الخدج والمختبر والأشعة والكاشير، وساعة وقت الولادة الدائرية التفاعلية مع صباحاً/مساءً (Medical Request 3-Way Cancellation Sync Across NICU, Central Diagnostic Stations & Cashier, and Interactive Circular Clock Picker for Delivery Time)**:
   * **المزامنة الثلاثية لإلغاء الفحوصات والتحاليل الطبية غير المنفذة ([NicuController.php](file:///c:/get/hospital-system/app/Http/Controllers/NicuController.php), [LabStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/LabStaffController.php), [RadiologyStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/RadiologyStaffController.php), [CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php))**:
     - **قاعدة الأعمال والتزامن الكامل**: عند طلب فحص مختبري أو أشعة لحالة في الخدج، وطالما لم تصدر له نتيجة معتمدة (`بعدة مانازلة الة نتيجة`):
@@ -233,6 +237,10 @@
     - إضافة مسار وإجراء `reactivate` لإعادة تفعيل العمليات الملغاة ونقلها إلى حالة الانتظار `waiting` مع إعادة تفعيل الفحوصات الطبية المرتبطة.
     - فحص حالة الغرفة السابقة تلقائياً: في حال أصبحت الغرفة مشغولة بمريض آخر يتم تفريغ الغرفة لمنع الازدواج السريري، وفي حال كانت شاغرة تتم استعادتها وحجزها للمريض.
     - اجتياز اختبارات الاستعادة `SurgeryReactivationTest` بنجاح (3 passed, 14 assertions).
+
+- **المرحلة 338 (2026-11-29 — `main`) — تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن (Cashier Report True Refund Strict Isolation & Rebill Exclusion)**:
+  * تصحيح استعلام المسترجعات المالية في `CashierController::paymentsReport`: حصر الاستعلام بـ `where('void_type', 'refund')` وإلغاء شمول وصولات إعادة الفتح للتصحيح (`void_type = 'rebill'`).
+  * ضمان مطابقة صندوق الكاشير بدقة ومنع الخصم الوهمي المزدوج للوصولات المصححة من صافي الصندوق.
 
 - **المرحلة 336 (2026-11-29 — `main`) — إظهار كافة غرف الطوابق في حجز وتعديل العمليات، تمييز المشغول بالأحمر والمتاح بالأخضر، وتوحيد معيار شغور الغرف مع التمريض والاستعلامات (Surgery Floor Room Tiles Overhaul, Red Occupied Tile Indicator & Cross-Station Vacancy Alignment)**:
   * **عرض كافة الغرف وتمييز المشغول بصرياً بدلاً من إخفائه ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php), [SurgeryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryController.php))**:

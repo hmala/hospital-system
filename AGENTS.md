@@ -56,6 +56,13 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-29 — المرحلة 338: تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن Cashier Report True Refund Strict Isolation & Rebill Exclusion)
+
+### Done
+- **حصر جدول ومجموع المسترجعات النقدية في تقرير الكاشير المطبوع ([CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * تصحيح الاستعلام المالي في دالة `paymentsReport`: إزالة شرط `orWhereNotNull('voided_at')` الذي كان يدرج وصولات التصحيح وإعادة الفتح (`void_type = 'rebill'`) ضمن جدول ومجموع المبالغ المسترجعة بالخطأ.
+  * قصر استعلام المسترجعات النقدية حصراً على `where('void_type', 'refund')` ليعكس بدقة النقد الفعلي الذي تم استرجاعه للمواطن وخرج من درج الكاشير، ومنع خصم مبالغ الوصولات المصححة مرتين من تسوية الصندوق.
+
 ## Session log (2026-11-29 — المرحلة 337: التحويل الديناميكي لحالات الخدج من كاش إلى ضمان وبالعكس، حظر تغطية الضمان لاستدعاء الطبيب الخارجي 100% كاش، وصلاحية التحويل المخصصة NICU Dynamic Cash-to-Insurance Conversion Hub, External Doctor 100% Cash Enforcement & Spatie Permission)
 
 ### Done

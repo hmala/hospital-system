@@ -3188,11 +3188,9 @@ class CashierController extends Controller
             $payments = $query->orderBy('paid_at', 'asc')->get();
 
             // 1. استعلام الاسترجاعات المالية الصادرة في نفس النطاق الزمني والكاشير
+            // يقتصر حصراً على الاسترداد النقدي الفعلي للمريض (refund) ولا يشمل إبطال إعادة الفتح للتصحيح (rebill)
             $refundsQuery = \App\Models\Payment::with(['patient.user', 'cashier', 'voidedBy'])
-                ->where(function ($q) {
-                    $q->where('void_type', 'refund')
-                        ->orWhereNotNull('voided_at');
-                });
+                ->where('void_type', 'refund');
 
             if ($fromDate) {
                 $refundsQuery->whereDate('voided_at', '>=', $fromDate);
