@@ -1339,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null, initialCoverage = 'insurance') {
+    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null, initialCoverage = 'insurance', initialCopay = null) {
         const idx = addOpIndex++;
 
         // تحديد الصنف تلقائياً من العملية إن لم يكن محدداً مسبقاً
@@ -1368,7 +1368,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const nextNumber = 2 + $('#operationsTableBody .additional-op-row').length;
-        const isCovInsurance = (initialCoverage !== 'cash');
+
+        // تحديد القيمة المختارة للنسبة/المسار
+        // خيارات: default (حسب العملية الأولى), 15 (تحمل 15%), 0 (إعفاء 0%), 100 (كاش كامل 100%), custom
+        let selOption = 'default';
+        if (initialCoverage === 'cash' || String(initialCopay) === '100') {
+            selOption = '100';
+        } else if (String(initialCopay) === '15') {
+            selOption = '15';
+        } else if (String(initialCopay) === '0') {
+            selOption = '0';
+        }
 
         const rowHtml = `
             <tr class="additional-op-row align-middle bg-white" id="add_op_row_${idx}">
@@ -1393,10 +1403,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 </td>
                 <td>
                     <div class="d-flex flex-column gap-1">
-                        <select name="additional_operations[${idx}][coverage_type]" class="form-select form-select-sm add-op-coverage fw-bold" style="font-size: 0.78rem;">
-                            <option value="insurance" ${isCovInsurance ? 'selected' : ''}>🛡️ {{ __('تغطية الضمان') }}</option>
-                            <option value="cash" ${!isCovInsurance ? 'selected' : ''}>💵 {{ __('كاش نقدي (100%)') }}</option>
+                        <select name="additional_operations[${idx}][coverage_choice]" class="form-select form-select-sm add-op-coverage-choice fw-bold" style="font-size: 0.78rem;">
+                            <option value="default" ${selOption === 'default' ? 'selected' : ''}>🛡️ {{ __('حسب تغطية الضمان الأصلية') }}</option>
+                            <option value="15" ${selOption === '15' ? 'selected' : ''}>🛡️ {{ __('نسبة 15% (مطالبة 85%)') }}</option>
+                            <option value="0" ${selOption === '0' ? 'selected' : ''}>🛡️ {{ __('إعفاء 0% (مطالبة 100%)') }}</option>
+                            <option value="100" ${selOption === '100' ? 'selected' : ''}>💵 {{ __('كاش نقدي 100% (خارج التغطية)') }}</option>
+                            <option value="custom" ${!['default', '15', '0', '100'].includes(selOption) ? 'selected' : ''}>✍️ {{ __('نسبة مخصصة...') }}</option>
                         </select>
+                        <input type="hidden" name="additional_operations[${idx}][coverage_type]" class="add-op-coverage-type" value="${selOption === '100' ? 'cash' : 'insurance'}">
+                        <div class="input-group input-group-sm add-op-custom-copay-box mt-0.5 ${!['default', '15', '0', '100'].includes(selOption) ? '' : 'd-none'}">
+                            <span class="input-group-text bg-light text-primary fw-bold px-1" style="font-size: 10px;">%</span>
+                            <input type="number" 
+                                   name="additional_operations[${idx}][copay_percentage]" 
+                                   class="form-control form-control-sm add-op-copay-val text-center fw-bold" 
+                                   value="${initialCopay !== null ? initialCopay : (selOption !== 'default' ? selOption : '')}" 
+                                   min="0" 
+                                   max="100" 
+                                   step="1" 
+                                   placeholder="{{ __('نسبة التحمل') }}"
+                                   style="font-size: 11px;">
+                        </div>
                     </div>
                 </td>
                 <td>
@@ -1477,6 +1503,42 @@ document.addEventListener('DOMContentLoaded', function() {
             updateOpsFinancialSummary();
         });
 
+        // مراقبة تغيير خيار مسار التغطية أو النسبة
+        const $covChoice = $row.find('.add-op-coverage-choice');
+        const $covTypeHidden = $row.find('.add-op-coverage-type');
+        const $customBox = $row.find('.add-op-custom-copay-box');
+        const $copayInput = $row.find('.add-op-copay-val');
+
+        $covChoice.on('change', function() {
+            const val = $(this).val();
+            if (val === 'default') {
+                $covTypeHidden.val('insurance');
+                $customBox.addClass('d-none');
+                $copayInput.val('');
+            } else if (val === '15') {
+                $covTypeHidden.val('insurance');
+                $customBox.addClass('d-none');
+                $copayInput.val('15');
+            } else if (val === '0') {
+                $covTypeHidden.val('insurance');
+                $customBox.addClass('d-none');
+                $copayInput.val('0');
+            } else if (val === '100') {
+                $covTypeHidden.val('cash');
+                $customBox.addClass('d-none');
+                $copayInput.val('100');
+            } else if (val === 'custom') {
+                $covTypeHidden.val('insurance');
+                $customBox.removeClass('d-none');
+                $copayInput.focus();
+            }
+            updateOpsFinancialSummary();
+        });
+
+        $copayInput.on('input change', function() {
+            updateOpsFinancialSummary();
+        });
+
         updateOpsFinancialSummary();
     }
 
@@ -1497,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (Array.isArray(oldAdditionalOps) && oldAdditionalOps.length > 0) {
         oldAdditionalOps.forEach(function(item) {
             if (item && item.surgical_operation_id) {
-                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, null, item.coverage_type || 'insurance');
+                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, null, item.coverage_type || 'insurance', item.copay_percentage ?? null);
             }
         });
     }

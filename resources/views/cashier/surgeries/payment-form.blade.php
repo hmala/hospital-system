@@ -1157,10 +1157,13 @@
                                                         @if($surgery->additionalOperations->isNotEmpty())
                                                             <div class="mt-1 d-flex flex-wrap gap-1">
                                                                 @foreach($surgery->additionalOperations as $idx => $addOp)
-                                                                    @php $isAddCash = ($addOp->coverage_type === 'cash'); @endphp
+                                                                    @php 
+                                                                        $isAddCash = ($addOp->coverage_type === 'cash'); 
+                                                                        $effectivePct = $isAddCash ? 100 : ($addOp->copay_percentage !== null ? (float)$addOp->copay_percentage : (float)$defaultCopay);
+                                                                    @endphp
                                                                     <span class="badge {{ $isAddCash ? 'bg-secondary text-white' : 'bg-info-subtle text-info border border-info-subtle' }}" style="font-size: 0.72rem;">
                                                                         <i class="fas {{ $isAddCash ? 'fa-coins' : 'fa-shield-alt' }} me-1"></i>
-                                                                        {{ $addOp->surgicalOperation?->name ?? __('عملية إضافية') }} ({{ number_format($addOp->fee, 0) }} د.ع - {{ $isAddCash ? __('كاش 100%') : __('ضمان') }})
+                                                                        {{ $addOp->surgicalOperation?->name ?? __('عملية إضافية') }} ({{ number_format($addOp->fee, 0) }} د.ع - {{ $isAddCash ? __('كاش 100%') : __('ضمان') . " ({$effectivePct}%)" }})
                                                                     </span>
                                                                 @endforeach
                                                             </div>
