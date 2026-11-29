@@ -3492,9 +3492,12 @@ class CashierController extends Controller
         $user = auth()->user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canDischarge = $isAdmin || ($user && (
-            $user->can('process cashier payments') ||
+            $user->can('discharge surgery patients') ||
+            $user->can('process surgery payments') ||
+            $user->can('view cashier surgeries') ||
             $user->can('control surgeries') ||
-            $user->hasRole(['cashier', 'accountant', 'chief_accountant'])
+            $user->can('manage surgeries') ||
+            $user->hasRole(['cashier', 'cashier_manager', 'accountant', 'chief_accountant', 'hospital_manager'])
         ));
 
         if (! $canDischarge) {

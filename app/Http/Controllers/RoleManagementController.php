@@ -578,6 +578,7 @@ class RoleManagementController extends Controller
             'view cashier pharmacy' => ['label' => 'عرض تبويب فواتير الصيدلية بالكاشير', 'action' => 'عرض', 'badge' => 'info'],
             'view cashier surgeries' => ['label' => 'عرض كاشير قسم العمليات الجراحية', 'action' => 'عرض', 'badge' => 'info'],
             'process surgery payments' => ['label' => 'قبض وتثبيت دفعات العمليات وأجور الغرف', 'action' => 'معالجة', 'badge' => 'success'],
+            'discharge surgery patients' => ['label' => 'إتمام براءة الذمة والتخريج النهائي لمرضى العمليات وأرشفة الملف', 'action' => 'تخريج / إنهاء', 'badge' => 'danger'],
             'process refunds' => ['label' => 'استرجاع مبالغ العمليات الملغاة وفوارق الغرف للمرضى', 'action' => 'معالجة', 'badge' => 'warning'],
             'void payment receipt' => ['label' => 'إبطال وإلغاء وصل دفع مالي وإعادة فتحه للتصحيح والاسترداد (مع تدقيق الملغيات)', 'action' => 'إلغاء / تدقيق', 'badge' => 'danger'],
 
