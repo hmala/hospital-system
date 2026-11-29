@@ -1844,7 +1844,7 @@ class StaffRequestController extends Controller
     }
 
     /**
-     * عرض سلة محذوفات طلبات الأشعة للعمليات الجراحية
+     * عرض سلة محذوفات طلبات الأشعة للعمليات الجراحية (تشمل الفحوصات المحذوفة والعمليات المستبعدة من شاشة الاختيار)
      */
     public function surgeryRadiologyTestsTrash(HttpRequest $request)
     {
@@ -1858,12 +1858,15 @@ class StaffRequestController extends Controller
             abort(403, 'الأطباء الاستشاريين غير مصرح لهم بعرض سلة المحذوفات.');
         }
 
-        $query = \App\Models\SurgeryRadiologyTest::onlyTrashed()
+        $tab = $request->input('tab', 'tests');
+
+        // 1. الفحوصات الإشعاعية المحذوفة (Soft Deleted Tests)
+        $testsQuery = \App\Models\SurgeryRadiologyTest::onlyTrashed()
             ->with(['surgery.patient.user', 'surgery.doctor.user', 'radiologyType', 'doctor.user']);
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $testsQuery->where(function ($q) use ($search) {
                 $q->whereHas('surgery.patient.user', function ($patientQuery) use ($search) {
                     $patientQuery->where('name', 'like', '%'.$search.'%');
                 })
@@ -1876,9 +1879,43 @@ class StaffRequestController extends Controller
             });
         }
 
-        $trashedTests = $query->orderBy('deleted_at', 'desc')->paginate(20)->appends($request->query());
+        $trashedTests = $testsQuery->orderBy('deleted_at', 'desc')->paginate(20, ['*'], 'tests_page')->appends($request->query());
 
-        return view('staff.surgery-radiology-tests.trash', compact('trashedTests'));
+        // 2. العمليات المستبعدة من طلبات الأشعة (Excluded Surgeries)
+        $surgeriesQuery = Surgery::with(['patient.user', 'doctor.user'])
+            ->where('radiology_not_required', true);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $surgeriesQuery->where(function ($q) use ($search) {
+                $q->whereHas('patient.user', function ($patientQuery) use ($search) {
+                    $patientQuery->where('name', 'like', '%'.$search.'%');
+                })
+                    ->orWhere('surgery_type', 'like', '%'.$search.'%');
+            });
+        }
+
+        $excludedSurgeries = $surgeriesQuery->orderBy('updated_at', 'desc')->paginate(20, ['*'], 'surgeries_page')->appends($request->query());
+
+        return view('staff.surgery-radiology-tests.trash', compact('trashedTests', 'excludedSurgeries', 'tab'));
+    }
+
+    /**
+     * استعادة عملية تم استبعادها من شاشة اختيار الأشعة
+     */
+    public function restoreExcludedSurgeryRadiology(Surgery $surgery)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'radiology_staff'])) {
+            abort(403, 'غير مصرح لك بهذا الإجراء.');
+        }
+
+        $surgery->update(['radiology_not_required' => false]);
+
+        $patientName = optional($surgery->patient?->user)->name ?? 'المريض';
+
+        return redirect()->back()->with('success', "تم استعادة عملية ({$patientName}) إلى قائمة اختيار الأشعة بنجاح.");
     }
 
     /**
