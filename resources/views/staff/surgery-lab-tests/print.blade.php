@@ -1100,6 +1100,8 @@
                         @php
                             $labTest = $sLabTest->labTest;
                             $val = trim((string)($sLabTest->result ?? ''));
+                            $isAttachmentOnly = $labTest && $labTest->isAttachmentOnly();
+                            $hasResultFile = !empty($sLabTest->result_file);
                             
                             // Calculate normal reference range dynamically based on patient age and gender
                             $refObj = $sLabTest->lab_test_id ? \App\Models\LabTestReference::forPatient($sLabTest->lab_test_id, $patientGender, $patientAge) : null;
@@ -1125,26 +1127,37 @@
                                     @if($labTest?->code)
                                         <small style="color: #64748b; font-weight: normal; margin-left: 4px;">({{ $labTest->code }})</small>
                                     @endif
+                                    @if($isAttachmentOnly)
+                                        <span style="display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 9px; font-weight: bold; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">
+                                            {{ __("مرفق تقرير جهاز") }}
+                                        </span>
+                                    @endif
                                 </div>
 
                                 <div class="test-value-cell">
-                                    @if($val !== '')
+                                    @if($hasResultFile)
+                                        <span style="color: #0369a1; font-weight: bold; font-size: 11.5px;">📎 {{ $val ?: __("تقرير الجهاز مرفق") }}</span>
+                                    @elseif($val !== '')
                                         <span class="{{ $valClass }}">{{ $val }}</span>
+                                    @elseif($isAttachmentOnly)
+                                        <span class="val-status-pending">⏳ {{ __("بانتظار إرفاق تقرير الجهاز") }}</span>
                                     @else
                                         <span class="val-status-pending">⏳ {{ __("بانتظار الفحص") }}</span>
                                     @endif
                                 </div>
 
                                 <div class="unit-label">
-                                    {{ $unitDisplay }}
+                                    {{ $isAttachmentOnly ? '—' : $unitDisplay }}
                                 </div>
 
                                 <div class="ref-interval-text">
-                                    {{ $refDisplay }}
+                                    {{ $isAttachmentOnly ? ($val !== '' ? 'Attached' : 'See Device Report') : $refDisplay }}
                                 </div>
 
                                 <div class="test-value-cell right">
-                                    @if($val === '')
+                                    @if($hasResultFile || ($isAttachmentOnly && $sLabTest->status === 'completed'))
+                                        <span class="val-status-normal">Attached</span>
+                                    @elseif($val === '')
                                         <span class="val-status-pending">Pending</span>
                                     @elseif($status === 'high' || $status === 'positive' || str_contains($status, 'high') || str_contains($status, 'pos') || $status === '+')
                                         <span class="val-status-high">High</span>
@@ -1158,7 +1171,7 @@
                                 </div>
                             </div>
 
-                            @if($labTest && $labTest->subTests && $labTest->subTests->count() > 0)
+                            @if(!$isAttachmentOnly && $labTest && $labTest->subTests && $labTest->subTests->count() > 0)
                                 <div style="margin-left: 15px; margin-top: 3px; border-left: 2px solid #cbd5e1; padding-left: 8px;">
                                     @foreach($labTest->subTests as $subTest)
                                         <div style="display: grid; grid-template-columns: 2.2fr 1fr 1fr 1.2fr 0.9fr; font-size: 11px; padding: 2px 0; color: #475569;">

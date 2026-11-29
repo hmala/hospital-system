@@ -1649,11 +1649,12 @@
                                     <div class="d-flex align-items-center gap-2">
                                         @php
                                             $allValidLab = $surgery->labTests ? $surgery->labTests->whereNotNull('lab_test_id') : collect();
-                                            $isAllLabCompleted = $allValidLab->count() > 0 && ($allValidLab->where('status', 'completed')->count() === $allValidLab->count());
+                                            $hasAnyLab = $allValidLab->count() > 0;
+                                            $isAllLabCompleted = $hasAnyLab && ($allValidLab->where('status', 'completed')->count() === $allValidLab->count());
                                         @endphp
-                                        @if($isAllLabCompleted)
-                                            <a href="{{ route('staff.surgery-lab-tests.print', $allValidLab->first()) }}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold shadow-xs" title="{{ __('طباعة تقرير المختبر النهائي المعتمد') }}">
-                                                <i class="fas fa-print me-1"></i> {{ __("طباعة التقرير النهائي") }}
+                                        @if($hasAnyLab)
+                                            <a href="{{ route('staff.surgery-lab-tests.print', $allValidLab->first()) }}" target="_blank" class="btn btn-sm {{ $isAllLabCompleted ? 'btn-outline-danger' : 'btn-outline-secondary' }} rounded-pill px-3 fw-bold shadow-xs" title="{{ __('طباعة تقرير الفحوصات المخبرية') }}">
+                                                <i class="fas fa-print me-1"></i> {{ $isAllLabCompleted ? __('طباعة التقرير النهائي') : __('طباعة تقرير التحاليل') }}
                                             </a>
                                         @endif
 
@@ -1778,11 +1779,12 @@
                                     <div class="d-flex align-items-center gap-2">
                                         @php
                                             $allValidRad = $surgery->radiologyTests ?? collect();
-                                            $isAllRadCompleted = $allValidRad->count() > 0 && ($allValidRad->where('status', 'completed')->count() === $allValidRad->count());
+                                            $hasAnyRad = $allValidRad->count() > 0;
+                                            $isAllRadCompleted = $hasAnyRad && ($allValidRad->where('status', 'completed')->count() === $allValidRad->count());
                                         @endphp
-                                        @if($isAllRadCompleted)
-                                            <a href="{{ route('staff.surgery-radiology-tests.print', $allValidRad->first()) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-xs" title="{{ __('طباعة تقرير الأشعة والتصوير الطبي النهائي') }}">
-                                                <i class="fas fa-print me-1"></i> {{ __("طباعة التقرير النهائي") }}
+                                        @if($hasAnyRad)
+                                            <a href="{{ route('staff.surgery-radiology-tests.print', $allValidRad->first()) }}" target="_blank" class="btn btn-sm {{ $isAllRadCompleted ? 'btn-outline-primary' : 'btn-outline-secondary' }} rounded-pill px-3 fw-bold shadow-xs" title="{{ __('طباعة تقرير الفحوصات الإشعاعية') }}">
+                                                <i class="fas fa-print me-1"></i> {{ $isAllRadCompleted ? __('طباعة التقرير النهائي') : __('طباعة تقرير الأشعة') }}
                                             </a>
                                         @endif
 
