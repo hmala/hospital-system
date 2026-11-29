@@ -2116,12 +2116,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const inclusiveCheckbox = document.getElementById('inclusive');
 
     const primarySurgeryFee = {{ (float)($surgeryFee) }};
-    const additionalOpsData = @json($surgery->additionalOperations->map(fn($o) => [
-        'id' => $o->id,
-        'fee' => (float)$o->fee,
-        'coverage_type' => $o->coverage_type ?? 'insurance',
-        'copay_percentage' => $o->copay_percentage !== null ? (float)$o->copay_percentage : null,
-    ]));
+    @php
+        $addOpsJson = $surgery->additionalOperations->map(function ($o) {
+            return [
+                'id' => $o->id,
+                'fee' => (float) $o->fee,
+                'coverage_type' => $o->coverage_type ?? 'insurance',
+                'copay_percentage' => $o->copay_percentage !== null ? (float) $o->copay_percentage : null,
+            ];
+        })->values()->all();
+    @endphp
+    const additionalOpsData = {!! json_encode($addOpsJson) !!};
 
     // عناصر الضمان
     const insuranceTypeSelect = document.getElementById('insurance_type');
