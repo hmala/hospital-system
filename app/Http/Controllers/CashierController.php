@@ -4629,8 +4629,31 @@ class CashierController extends Controller
             if ($paySurgery && $surgeryFeePaidThisTime > 0) {
                 $surgeryApproved = (float) $surgeryFeePaidThisTime;
                 if ($isInsurance) {
-                    $surgeryPatientShare = round($surgeryApproved * ($surgeryCopay / 100.0), 2);
-                    $surgeryInsuranceShare = max(0.0, $surgeryApproved - $surgeryPatientShare);
+                    // حساب حصة العملية الأساسية وحصص العمليات الإضافية المنفصلة (كاش vs تأمين)
+                    $primaryOpFee = (float) ($surgery->surgery_fee ?? 0);
+                    $primaryPaidAmount = min($primaryOpFee, $surgeryApproved);
+                    $primaryPatShare = round($primaryPaidAmount * ($surgeryCopay / 100.0), 2);
+                    $primaryInsShare = max(0.0, $primaryPaidAmount - $primaryPatShare);
+
+                    $additionalPatShare = 0.0;
+                    $additionalInsShare = 0.0;
+
+                    foreach ($surgery->additionalOperations as $addOp) {
+                        $addFee = (float) ($addOp->fee ?? 0);
+                        if ($addFee <= 0) continue;
+
+                        $isAddCash = ($addOp->coverage_type === 'cash');
+                        $addPct = $isAddCash ? 100.0 : ($addOp->copay_percentage !== null ? (float) $addOp->copay_percentage : $surgeryCopay);
+
+                        $pShare = round($addFee * ($addPct / 100.0), 2);
+                        $iShare = max(0.0, $addFee - $pShare);
+
+                        $additionalPatShare += $pShare;
+                        $additionalInsShare += $iShare;
+                    }
+
+                    $surgeryPatientShare = $primaryPatShare + $additionalPatShare;
+                    $surgeryInsuranceShare = $primaryInsShare + $additionalInsShare;
                 } else {
                     $surgeryPatientShare = $surgeryApproved;
                     $surgeryInsuranceShare = 0.0;

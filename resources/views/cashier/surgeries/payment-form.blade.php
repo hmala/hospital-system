@@ -1154,6 +1154,17 @@
                                                                 + {{ __('العمليات الإضافية:') }} {{ number_format($additionalOpsFee, 0) }} {{ __('د.ع') }}
                                                             @endif
                                                         </div>
+                                                        @if($surgery->additionalOperations->isNotEmpty())
+                                                            <div class="mt-1 d-flex flex-wrap gap-1">
+                                                                @foreach($surgery->additionalOperations as $idx => $addOp)
+                                                                    @php $isAddCash = ($addOp->coverage_type === 'cash'); @endphp
+                                                                    <span class="badge {{ $isAddCash ? 'bg-secondary text-white' : 'bg-info-subtle text-info border border-info-subtle' }}" style="font-size: 0.72rem;">
+                                                                        <i class="fas {{ $isAddCash ? 'fa-coins' : 'fa-shield-alt' }} me-1"></i>
+                                                                        {{ $addOp->surgicalOperation?->name ?? __('عملية إضافية') }} ({{ number_format($addOp->fee, 0) }} د.ع - {{ $isAddCash ? __('كاش 100%') : __('ضمان') }})
+                                                                    </span>
+                                                                @endforeach
+                                                            </div>
+                                                        @endif
                                                         @if($surgeryFeePaidAmount > 0)
                                                             <span class="badge bg-warning text-dark mt-1">{{ __('تم دفع') }} {{ number_format($surgeryFeePaidAmount, 0) }} {{ __('سابقاً') }}</span>
                                                         @endif
@@ -2101,6 +2112,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const isInsuranceStayCalculated = {{ $isStayIns ? 'true' : 'false' }};
     const inclusiveCheckbox = document.getElementById('inclusive');
 
+    const primarySurgeryFee = {{ (float)($surgeryFee) }};
+    const additionalOpsData = @json($surgery->additionalOperations->map(fn($o) => [
+        'id' => $o->id,
+        'fee' => (float)$o->fee,
+        'coverage_type' => $o->coverage_type ?? 'insurance',
+        'copay_percentage' => $o->copay_percentage !== null ? (float)$o->copay_percentage : null,
+    ]));
+
     // عناصر الضمان
     const insuranceTypeSelect = document.getElementById('insurance_type');
     const insuranceCardCol = document.getElementById('insurance_card_col');
@@ -2251,16 +2270,39 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (surgeryPaidThisTime > 0) {
                 totalApprovedPayable += surgeryPaidThisTime;
-                let sPatShare = surgeryPaidThisTime;
+                let sPatShare = 0;
                 let sInsShare = 0;
+
                 if (isIns) {
-                    sPatShare = Math.round(surgeryPaidThisTime * (surgeryCopayPct / 100));
-                    sInsShare = Math.max(0, surgeryPaidThisTime - sPatShare);
+                    // حساب العملية الأساسية
+                    const primaryShare = Math.min(primarySurgeryFee, surgeryPaidThisTime);
+                    const pPat = Math.round(primaryShare * (surgeryCopayPct / 100));
+                    const pIns = Math.max(0, primaryShare - pPat);
+                    sPatShare += pPat;
+                    sInsShare += pIns;
+
+                    // حساب العمليات الإضافية مع مراعاة نوع التغطية (كاش 100% vs ضمان)
+                    if (Array.isArray(additionalOpsData) && additionalOpsData.length > 0) {
+                        additionalOpsData.forEach(function(addOp) {
+                            const addFee = parseFloat(addOp.fee) || 0;
+                            if (addFee <= 0) return;
+                            const isCash = (addOp.coverage_type === 'cash');
+                            const addPct = isCash ? 100 : (addOp.copay_percentage !== null ? parseFloat(addOp.copay_percentage) : surgeryCopayPct);
+
+                            const aPat = Math.round(addFee * (addPct / 100));
+                            const aIns = Math.max(0, addFee - aPat);
+                            sPatShare += aPat;
+                            sInsShare += aIns;
+                        });
+                    }
+
                     totalPatientShare += sPatShare;
                     totalInsuranceShare += sInsShare;
                 } else {
-                    totalPatientShare += surgeryPaidThisTime;
+                    sPatShare = surgeryPaidThisTime;
+                    totalPatientShare += sPatShare;
                 }
+
                 const feeDisp = document.getElementById('surgery_fee_display');
                 if (feeDisp) feeDisp.textContent = numberFormat(sPatShare);
                 const insDisp = document.getElementById('surgery_insurance_display');
@@ -2268,9 +2310,22 @@ document.addEventListener('DOMContentLoaded', function() {
                 selectedCount++;
             }
         } else if (paySurgeryCheckbox) {
-            let sPatShare = remainingSurgeryFee;
+            let sPatShare = 0;
             if (isIns) {
-                sPatShare = Math.round(remainingSurgeryFee * (surgeryCopayPct / 100));
+                const primaryShare = Math.min(primarySurgeryFee, remainingSurgeryFee);
+                sPatShare += Math.round(primaryShare * (surgeryCopayPct / 100));
+
+                if (Array.isArray(additionalOpsData) && additionalOpsData.length > 0) {
+                    additionalOpsData.forEach(function(addOp) {
+                        const addFee = parseFloat(addOp.fee) || 0;
+                        if (addFee <= 0) return;
+                        const isCash = (addOp.coverage_type === 'cash');
+                        const addPct = isCash ? 100 : (addOp.copay_percentage !== null ? parseFloat(addOp.copay_percentage) : surgeryCopayPct);
+                        sPatShare += Math.round(addFee * (addPct / 100));
+                    });
+                }
+            } else {
+                sPatShare = remainingSurgeryFee;
             }
             unselectedDeferredAmount += sPatShare;
             const feeDisp = document.getElementById('surgery_fee_display');

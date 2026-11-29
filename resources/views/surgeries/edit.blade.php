@@ -538,9 +538,10 @@ body {
                                     <thead>
                                         <tr class="text-secondary text-center small">
                                             <th style="width: 85px;">{{ __('العملية') }}</th>
-                                            <th style="width: 26%;">{{ __('صنف العملية') }} <span class="text-danger">*</span></th>
-                                            <th style="width: 28%;">{{ __('نوع العملية') }} <span class="text-danger">*</span></th>
-                                            <th style="width: 140px;">{{ __('السعر (د.ع)') }} <span class="text-danger">*</span></th>
+                                            <th style="width: 22%;">{{ __('صنف العملية') }} <span class="text-danger">*</span></th>
+                                            <th style="width: 24%;">{{ __('نوع العملية') }} <span class="text-danger">*</span></th>
+                                            <th style="width: 130px;">{{ __('السعر (د.ع)') }} <span class="text-danger">*</span></th>
+                                            <th style="width: 140px;">{{ __('مسار التغطية') }}</th>
                                             <th>{{ __('ملاحظات') }}</th>
                                             <th style="width: 65px;">{{ __('إجراء') }}</th>
                                         </tr>
@@ -589,6 +590,13 @@ body {
                                                     <span class="input-group-text small px-1 bg-light text-muted" style="font-size: 0.72rem;">{{ __('د.ع') }}</span>
                                                 </div>
                                                 @error('custom_surgery_fee') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                            </td>
+                                            <td>
+                                                <div class="text-center">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small fw-bold">
+                                                        <i class="fas fa-shield-alt me-1"></i>{{ __('تابعة للتأمين/الضمان') }}
+                                                    </span>
+                                                </div>
                                             </td>
                                             <td>
                                                 <input type="text" 
@@ -1269,7 +1277,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null) {
+    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null, initialCoverage = 'insurance') {
         const idx = addOpIndex++;
 
         if (selectedOpId && !selectedCategory) {
@@ -1297,6 +1305,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const nextNumber = 2 + $('#operationsTableBody .additional-op-row').length;
+        const isCovInsurance = (initialCoverage !== 'cash');
 
         const rowHtml = `
             <tr class="additional-op-row align-middle bg-white" id="add_op_row_${idx}">
@@ -1317,6 +1326,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="input-group input-group-sm">
                         <input type="text" name="additional_operations[${idx}][fee]" class="form-control form-control-sm add-op-fee text-end fw-bold" value="${feeValue}" placeholder="0" inputmode="numeric" required>
                         <span class="input-group-text small px-1 bg-light text-muted" style="font-size: 0.72rem;">{{ __('د.ع') }}</span>
+                    </div>
+                </td>
+                <td>
+                    <div class="d-flex flex-column gap-1">
+                        <select name="additional_operations[${idx}][coverage_type]" class="form-select form-select-sm add-op-coverage fw-bold" style="font-size: 0.78rem;">
+                            <option value="insurance" ${isCovInsurance ? 'selected' : ''}>🛡️ {{ __('تغطية الضمان') }}</option>
+                            <option value="cash" ${!isCovInsurance ? 'selected' : ''}>💵 {{ __('كاش نقدي (100%)') }}</option>
+                        </select>
                     </div>
                 </td>
                 <td>
@@ -1421,6 +1438,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 $existingAdditionalOps[] = [
                     'surgical_operation_id' => (string) $addOp->surgical_operation_id,
                     'fee' => (int) round($addOp->fee),
+                    'coverage_type' => $addOp->coverage_type ?? 'insurance',
                     'notes' => $addOp->notes,
                     'category' => optional($addOp->surgicalOperation)->category,
                 ];
@@ -1431,7 +1449,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (Array.isArray(existingAdditionalOps) && existingAdditionalOps.length > 0) {
         existingAdditionalOps.forEach(function(item) {
             if (item && item.surgical_operation_id) {
-                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, item.category);
+                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, item.category, item.coverage_type || 'insurance');
             }
         });
     }

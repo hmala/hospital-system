@@ -354,6 +354,8 @@ class SurgeryController extends Controller
             'additional_operations' => 'nullable|array',
             'additional_operations.*.surgical_operation_id' => 'nullable|exists:surgical_operations,id',
             'additional_operations.*.fee' => 'nullable',
+            'additional_operations.*.coverage_type' => 'nullable|string|in:insurance,cash',
+            'additional_operations.*.copay_percentage' => 'nullable|numeric|min:0|max:100',
             'additional_operations.*.notes' => 'nullable|string|max:500',
         ]);
 
@@ -471,9 +473,14 @@ class SurgeryController extends Controller
                     $rawFee = $addOp['fee'] ?? 0;
                     $normalizedAddFee = is_numeric($rawFee) ? (float) $rawFee : (float) str_replace([',', ' '], ['', ''], $rawFee);
 
+                    $coverageType = $addOp['coverage_type'] ?? 'insurance';
+                    $addCopay = isset($addOp['copay_percentage']) && $addOp['copay_percentage'] !== '' ? (float) $addOp['copay_percentage'] : ($coverageType === 'cash' ? 100.0 : null);
+
                     $surgery->additionalOperations()->create([
                         'surgical_operation_id' => $addOp['surgical_operation_id'],
                         'fee' => $normalizedAddFee,
+                        'coverage_type' => $coverageType,
+                        'copay_percentage' => $addCopay,
                         'notes' => $addOp['notes'] ?? null,
                         'added_by' => Auth::id(),
                     ]);
@@ -858,6 +865,8 @@ class SurgeryController extends Controller
             'additional_operations' => 'nullable|array',
             'additional_operations.*.surgical_operation_id' => 'nullable|exists:surgical_operations,id',
             'additional_operations.*.fee' => 'nullable',
+            'additional_operations.*.coverage_type' => 'nullable|string|in:insurance,cash',
+            'additional_operations.*.copay_percentage' => 'nullable|numeric|min:0|max:100',
             'additional_operations.*.notes' => 'nullable|string',
         ], [
             'expected_stay_days.required' => 'يرجى تحديد عدد أيام الإقامة المتوقعة.',
@@ -995,9 +1004,14 @@ class SurgeryController extends Controller
                     $rawFee = $addOp['fee'] ?? 0;
                     $normalizedAddFee = is_numeric($rawFee) ? (float) $rawFee : (float) str_replace([',', ' '], ['', ''], $rawFee);
 
+                    $coverageType = $addOp['coverage_type'] ?? 'insurance';
+                    $addCopay = isset($addOp['copay_percentage']) && $addOp['copay_percentage'] !== '' ? (float) $addOp['copay_percentage'] : ($coverageType === 'cash' ? 100.0 : null);
+
                     $surgery->additionalOperations()->create([
                         'surgical_operation_id' => $addOp['surgical_operation_id'],
                         'fee' => $normalizedAddFee,
+                        'coverage_type' => $coverageType,
+                        'copay_percentage' => $addCopay,
                         'notes' => $addOp['notes'] ?? null,
                         'added_by' => Auth::id(),
                     ]);

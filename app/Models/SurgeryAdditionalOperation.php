@@ -12,8 +12,18 @@ class SurgeryAdditionalOperation extends Model
         'surgical_operation_id',
         'notes',
         'fee',
+        'coverage_type',
+        'copay_percentage',
         'added_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'fee' => 'decimal:2',
+            'copay_percentage' => 'decimal:2',
+        ];
+    }
 
     public function surgery(): BelongsTo
     {
