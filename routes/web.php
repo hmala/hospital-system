@@ -853,6 +853,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/surgeries/{surgery}/cancel', [SurgeryController::class, 'cancel'])->name('surgeries.cancel');
     Route::post('/surgeries/{surgery}/reactivate', [SurgeryController::class, 'reactivate'])->name('surgeries.reactivate');
     Route::post('/surgeries/{surgery}/return-to-waiting', [SurgeryController::class, 'returnToWaiting'])->name('surgeries.return-to-waiting');
+    Route::post('/surgeries/{surgery}/return-to-in-progress', [SurgeryController::class, 'returnToInProgress'])->name('surgeries.return-to-in-progress');
     Route::post('/surgeries/theaters/quick-store', [SurgeryController::class, 'quickStoreTheater'])->name('surgeries.theaters.quick-store');
     Route::post('/surgeries/{surgery}/quick-update-schedule', [SurgeryController::class, 'quickUpdateSchedule'])->name('surgeries.quick-update-schedule');
 

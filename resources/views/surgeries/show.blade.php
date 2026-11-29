@@ -566,6 +566,32 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                {{-- تاريخ ووقت موعد العملية --}}
+                <span class="small text-muted fw-bold">{{ __('الموعد:') }}</span>
+                <span class="badge bg-light text-dark border px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5" style="font-size: 0.8rem;">
+                    <i class="fas fa-calendar-alt text-primary"></i>
+                    <span>{{ $surgery->scheduled_date ? $surgery->scheduled_date->format('Y-m-d') : __('اليوم') }}</span>
+                    @if($surgery->scheduled_time)
+                        <span class="text-muted font-monospace">({{ is_string($surgery->scheduled_time) ? substr($surgery->scheduled_time, 11, 5) : $surgery->scheduled_time->format('H:i') }})</span>
+                    @endif
+                    @if($surgery->operationTheater)
+                        <span class="badge bg-info-subtle text-info border border-info-subtle py-0.5 px-1.5 rounded-pill ms-1 font-sans" style="font-size: 0.72rem;">{{ $surgery->operationTheater->name }}</span>
+                    @endif
+                </span>
+                @if(!$surgery->discharged_at && (auth()->user()->hasRole(['admin', 'surgery_staff', 'receptionist', 'doctor', 'resident', 'surgery_coordinator', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries') || auth()->user()->can('manage surgery waiting list')))
+                    <button type="button" 
+                            class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs" 
+                            style="font-size: 0.72rem;" 
+                            data-bs-toggle="modal" 
+                            data-bs-target="#postponeSurgeryModal" 
+                            title="{{ __('تعديل تاريخ ووقت وصالة موعد العملية') }}">
+                        <i class="fas fa-edit"></i>
+                        <span>{{ __('تعديل الموعد') }}</span>
+                    </button>
+                @endif
+
+                <div class="vr mx-1 d-none d-md-block" style="height: 22px; opacity: 0.25;"></div>
+
                 <span class="small text-muted fw-bold">{{ __('الحساب:') }}</span>
                 @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
                     <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5" style="font-size: 0.8rem;">
@@ -911,10 +937,28 @@
 
                                             @if($surgery->status === 'completed' || $isOtCompleted)
                                                 <li>
-                                                    <div class="px-3 py-2 small text-success fw-bold d-flex align-items-center gap-2">
-                                                        <i class="fas fa-lock text-success"></i>
-                                                        <span>{{ __('تم إنهاء العملية وتثبيتها نهائياً (مقفلة)') }}</span>
-                                                    </div>
+                                                    <form action="{{ route('surgeries.return-to-in-progress', $surgery) }}" method="POST" class="surgery-live-action-form mb-0" id="formDropdownReopenSurgery" onsubmit="broadcastSurgeryLiveUpdate()">
+                                                        @csrf
+                                                        <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-primary fw-bold" onclick="return confirm(@js(__('تأكيد إعادة فتح العملية وإرجاع المريض لداخل صالة العمليات (Intra-Op)؟')))">
+                                                            <i class="fas fa-undo-alt text-primary" style="width: 16px;"></i>
+                                                            <span>{{ __('إعادة إدخال للصالة (Intra-Op)') }}</span>
+                                                        </button>
+                                                    </form>
+                                                </li>
+                                                <li>
+                                                    <form action="{{ route('surgeries.return-to-waiting', $surgery) }}" method="POST" class="surgery-live-action-form mb-0" id="formDropdownReturnToWaitingCompleted" onsubmit="broadcastSurgeryLiveUpdate()">
+                                                        @csrf
+                                                        <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-warning fw-semibold" onclick="return confirm(@js(__('تأكيد إرجاع العملية لقائمة الانتظار (Pre-Op)؟')))">
+                                                            <i class="fas fa-clock text-warning" style="width: 16px;"></i>
+                                                            <span class="text-dark">{{ __('إرجاع لقائمة الانتظار (Pre-Op)') }}</span>
+                                                        </button>
+                                                    </form>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 text-info" data-bs-toggle="modal" data-bs-target="#postponeSurgeryModal">
+                                                        <i class="fas fa-calendar-alt text-info" style="width: 16px;"></i>
+                                                        <span class="text-dark fw-semibold">{{ __('تغيير موعد / صالة العملية') }}</span>
+                                                    </button>
                                                 </li>
                                             @endif
 

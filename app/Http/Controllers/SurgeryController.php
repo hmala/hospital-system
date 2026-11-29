@@ -2068,12 +2068,8 @@ class SurgeryController extends Controller
             abort(403, 'غير مصرح لك بإعادة العملية إلى الانتظار');
         }
 
-        if ($surgery->status === 'completed' || ($surgery->operationTheaterStation && $surgery->operationTheaterStation->status === 'completed')) {
-            return redirect()->back()->with('error', 'لا يمكن إرجاع المريض لقائمة الانتظار بعد إنهاء العملية وخروجه من صالة العمليات.');
-        }
-
-        if ($surgery->status !== 'in_progress') {
-            return redirect()->back()->with('error', 'يمكن إرجاع المريض لقائمة الانتظار فقط إذا كان حالياً داخل صالة العمليات.');
+        if ($surgery->discharged_at) {
+            return redirect()->back()->with('error', 'لا يمكن إعادة المريض لقائمة الانتظار بعد تخريجه النهائي من المستشفى.');
         }
 
         $surgery->status = 'waiting';
@@ -2083,12 +2079,60 @@ class SurgeryController extends Controller
         if ($surgery->operationTheaterStation) {
             $surgery->operationTheaterStation->status = 'pending';
             $surgery->operationTheaterStation->started_at = null;
+            $surgery->operationTheaterStation->completed_at = null;
             $surgery->operationTheaterStation->save();
         }
 
         broadcast(new SurgeryUpdated($surgery));
 
         return redirect()->back()->with('success', 'تم إعادة إخراج المريض من الصالة وإرجاعه إلى قائمة الانتظار بنجاح');
+    }
+
+    public function returnToInProgress(Surgery $surgery)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        if (! $isAdmin && (! $user || (! $user->can('manage surgery waiting list') && ! $user->can('control surgeries')))) {
+            abort(403, 'غير مصرح لك بإعادة العملية إلى صالة العمليات');
+        }
+
+        if ($surgery->discharged_at) {
+            return redirect()->back()->with('error', 'لا يمكن إعادة المريض لصالة العمليات بعد تخريجه النهائي من المستشفى.');
+        }
+
+        $surgery->status = 'in_progress';
+        $surgery->end_time = null;
+        if (! $surgery->start_time) {
+            $surgery->start_time = now();
+        }
+        $surgery->save();
+
+        $otStation = $surgery->operationTheaterStation;
+        if (! $otStation) {
+            $otStation = $surgery->operationTheaterStation()->create([
+                'status' => 'in_progress',
+                'started_at' => now(),
+            ]);
+        } else {
+            $otStation->status = 'in_progress';
+            if (! $otStation->started_at) {
+                $otStation->started_at = now();
+            }
+            $otStation->completed_at = null;
+            $otStation->save();
+        }
+
+        \App\Services\UserActivityLogger::log(
+            action: 'surgery_return_to_in_progress',
+            category: 'surgery',
+            description: "تمت إعادة فتح العملية #{$surgery->id} وإرجاع المريض ({$surgery->patient?->user?->name}) إلى داخل صالة العمليات (Intra-Op)",
+            subject: $surgery,
+            isSensitive: false
+        );
+
+        broadcast(new SurgeryUpdated($surgery));
+
+        return redirect()->back()->with('success', 'تمت إعادة العملية إلى داخل الصالة (Intra-Op) بنجاح');
     }
 
     public function updateDetails(Request $request, Surgery $surgery)
