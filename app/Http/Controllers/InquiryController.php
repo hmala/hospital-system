@@ -1572,7 +1572,6 @@ class InquiryController extends Controller
                         'title' => 'ورقة تحويل / مستند عملية: '.($surgery->surgery_type ?? 'عملية جراحية'),
                         'category' => 'surgery_consent',
                         'file_path' => $surgery->referral_letter_path,
-                        'file_name' => basename($surgery->referral_letter_path),
                         'file_type' => 'image/jpeg',
                         'notes' => 'مرفق من حجز العملية #'.$surgery->id,
                         'uploaded_by' => $surgery->created_by ?? null,
@@ -1586,19 +1585,34 @@ class InquiryController extends Controller
                     $q->with(['department', 'doctor.user'])->latest();
                 },
                 'emergencies' => function ($q) {
-                    $q->with(['doctor.user', 'nurse.user'])->latest();
+                    $q->with([
+                        'doctor.user',
+                        'nurse.user',
+                        'labRequests.labTests',
+                        'radiologyRequests.radiologyTypes',
+                    ])->latest();
                 },
                 'surgeries' => function ($q) {
-                    $q->with(['doctor.user', 'room', 'anesthesiologist.user'])->latest();
+                    $q->with([
+                        'doctor.user',
+                        'room',
+                        'anesthesiologist.user',
+                        'labTests.labTest',
+                        'radiologyTests.radiologyType',
+                        'documents',
+                    ])->latest();
                 },
                 'requests' => function ($q) {
-                    $q->with(['visit.doctor.user'])->latest();
+                    $q->with(['visit.doctor.user', 'visit.department'])->latest();
                 },
                 'radiologyRequests' => function ($q) {
                     $q->with(['radiologyType', 'doctor.user', 'performer', 'result'])->latest();
                 },
                 'documents' => function ($q) {
                     $q->with('uploader')->latest();
+                },
+                'surgeryDocuments' => function ($q) {
+                    $q->with(['surgery', 'documentType'])->latest();
                 },
             ]);
         }

@@ -104,6 +104,23 @@
     - اجتياز اختبارات الإلغاء ومعاينة الوليد (`9 passed, 78 assertions`).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
 
+- **المرحلة 340 (2026-11-29 — `main`) — تطوير وتوحيد سجل وأرشيف المريض الشامل لكافة التحاليل والأشعة والمستندات وعارض الوسائط التفاعلي (Patient Comprehensive History & Dossier Modernization, Unified Lab, Radiology & Document Archive with Interactive Multi-Media Viewer)**:
+  * **توحيد سجل الفحوصات والتحاليل المخبرية ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php))**:
+    - تجميع كافة التحاليل المخبرية الصادرة للمريض عبر أقسام المستشفى المختلفة (الاستشارية والعيادات الخارجية `Request`، العمليات والرقود السريري `SurgeryLabTest`، وقسم الطوارئ `EmergencyLabRequest`).
+    - تمييز مصدر كل تحليل بشارة ملونة واضحة (`العيادات والاستشارية`، `العمليات الجراحية`، `الرقود السريري`، `قسم الطوارئ`).
+    - إظهار اسم الفحص الصريح، الطبيب المعالج الطالب، حالة النتيجة، نص النتيجة، زر استعراض المرفق المباشر، وزر طباعة التقرير المخبري المعتمد لكل مصدر.
+  * **توحيد سجل فحوصات الأشعة والسونار والرنين ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php))**:
+    - دمج كافة طلبات وفحوصات الأشعة من الاستشارية والعيادات (`RadiologyRequest`)، العمليات والرقود السريري (`SurgeryRadiologyTest`)، وقسم الطوارئ (`EmergencyRadiologyRequest`).
+    - عرض صور مصغرة (Thumbnails) تفاعلية لكافة الصور الإشعاعية المرفقة، مع دعم المعاينة المباشرة بالنقر، وإظهار التقرير الإشعاعي، وزر الطباعة المباشر.
+  * **الأرشيف الرقمي الشامل وتصفية التصنيفات وعارض المستندات التفاعلي ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php), [InquiryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InquiryController.php))**:
+    - دمج مستندات الأرشيف العام للمريض (`PatientDocument`) مع مستندات وموافقات العمليات الجراحية (`SurgeryDocument`) في أرشيف موحد.
+    - إضافة أزرار تصفية سريعة (Filter Pills) تتيح فرز المستندات لحظياً بحسب النوع: `[ الكل ]`، `[ 🪪 الهويات والضمان ]`، `[ 📋 موافقات العمليات ]`، `[ 🧪 تقارير مخبرية ]`، `[ 🩻 تقارير وصور أشعة ]`، `[ 📁 سكنر ومستندات أخرى ]`.
+    - بناء عارض وسائط شامل متطور (`#mediaPreviewModal`) يدعم معاينة الصور ومستندات الـ PDF (عبر iframe تفاعلي) مع أزرار الفتح في نافذة جديدة والطباعة والتحميل دون مغادرة الصفحة.
+    - تحديث عدادات الإحصائيات العلوية وشارات التبويبات لتعكس إجمالي السجلات الحقيقي من كافة الأقسام.
+  * **ضمان الجودة والاختبارات الآلية ([InquiryPatientHistoryUnifiedTest.php](file:///c:/wamp64/www/hospital-system/tests/Feature/InquiryPatientHistoryUnifiedTest.php))**:
+    - كتابة واجتياز اختبار ميزة شامل يغطي دمج المستندات والتحاليل والأشعة من العيادات والعمليات والطوارئ بنجاح تام (`1 passed, 12 assertions`).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 339 (2026-11-29 — `main`) — توحيد منظومة الرقود السريري وحجز الأسرّة مع العمليات الجراحية، واحتساب شرائح إقامة الضمان الصحي (10% لليلة الأولى للرقود) (Inpatient Bed Reservation & Surgery Infrastructure Unification, Health Insurance Stay Tier Inpatient Copay Support)**:
   * **توحيد بنية الرقود السريري مع العمليات ([Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php), [BedReservation.php](file:///c:/wamp64/www/hospital-system/app/Models/BedReservation.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
     - ترقية نموذج حجز الأسرّة والرقود ليعتمد البنية التحتية المتكاملة للعمليات الجراحية (`Surgery`) مع تمييزها بحقل `is_inpatient = true` ونوع العملية `رقود سريري`.
@@ -262,6 +279,23 @@
     - إضافة مسار وإجراء `reactivate` لإعادة تفعيل العمليات الملغاة ونقلها إلى حالة الانتظار `waiting` مع إعادة تفعيل الفحوصات الطبية المرتبطة.
     - فحص حالة الغرفة السابقة تلقائياً: في حال أصبحت الغرفة مشغولة بمريض آخر يتم تفريغ الغرفة لمنع الازدواج السريري، وفي حال كانت شاغرة تتم استعادتها وحجزها للمريض.
     - اجتياز اختبارات الاستعادة `SurgeryReactivationTest` بنجاح (3 passed, 14 assertions).
+
+- **المرحلة 340 (2026-11-29 — `main`) — تطوير وتوحيد سجل وأرشيف المريض الشامل لكافة التحاليل والأشعة والمستندات وعارض الوسائط التفاعلي (Patient Comprehensive History & Dossier Modernization, Unified Lab, Radiology & Document Archive with Interactive Multi-Media Viewer)**:
+  * **توحيد سجل الفحوصات والتحاليل المخبرية ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php))**:
+    - تجميع كافة التحاليل المخبرية الصادرة للمريض عبر أقسام المستشفى المختلفة (الاستشارية والعيادات الخارجية `Request`، العمليات والرقود السريري `SurgeryLabTest`، وقسم الطوارئ `EmergencyLabRequest`).
+    - تمييز مصدر كل تحليل بشارة ملونة واضحة (`العيادات والاستشارية`، `العمليات الجراحية`، `الرقود السريري`، `قسم الطوارئ`).
+    - إظهار اسم الفحص الصريح، الطبيب المعالج الطالب، حالة النتيجة، نص النتيجة، زر استعراض المرفق المباشر، وزر طباعة التقرير المخبري المعتمد لكل مصدر.
+  * **توحيد سجل فحوصات الأشعة والسونار والرنين ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php))**:
+    - دمج كافة طلبات وفحوصات الأشعة من الاستشارية والعيادات (`RadiologyRequest`)، العمليات والرقود السريري (`SurgeryRadiologyTest`)، وقسم الطوارئ (`EmergencyRadiologyRequest`).
+    - عرض صور مصغرة (Thumbnails) تفاعلية لكافة الصور الإشعاعية المرفقة، مع دعم المعاينة المباشرة بالنقر، وإظهار التقرير الإشعاعي، وزر الطباعة المباشر.
+  * **الأرشيف الرقمي الشامل وتصفية التصنيفات وعارض المستندات التفاعلي ([patient_history.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/patient_history.blade.php), [InquiryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InquiryController.php))**:
+    - دمج مستندات الأرشيف العام للمريض (`PatientDocument`) مع مستندات وموافقات العمليات الجراحية (`SurgeryDocument`) في أرشيف موحد.
+    - إضافة أزرار تصفية سريعة (Filter Pills) تتيح فرز المستندات لحظياً بحسب النوع: `[ الكل ]`، `[ 🪪 الهويات والضمان ]`، `[ 📋 موافقات العمليات ]`، `[ 🧪 تقارير مخبرية ]`، `[ 🩻 تقارير وصور أشعة ]`، `[ 📁 سكنر ومستندات أخرى ]`.
+    - بناء عارض وسائط شامل متطور (`#mediaPreviewModal`) يدعم معاينة الصور ومستندات الـ PDF (عبر iframe تفاعلي) مع أزرار الفتح في نافذة جديدة والطباعة والتحميل دون مغادرة الصفحة.
+    - تحديث عدادات الإحصائيات العلوية وشارات التبويبات لتعكس إجمالي السجلات الحقيقي من كافة الأقسام.
+  * **ضمان الجودة والاختبارات الآلية ([InquiryPatientHistoryUnifiedTest.php](file:///c:/wamp64/www/hospital-system/tests/Feature/InquiryPatientHistoryUnifiedTest.php))**:
+    - كتابة واجتياز اختبار ميزة شامل يغطي دمج المستندات والتحاليل والأشعة من العيادات والعمليات والطوارئ بنجاح تام (`1 passed, 12 assertions`).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
 
 - **المرحلة 339 (2026-11-29 — `main`) — توحيد منظومة الرقود السريري وحجز الأسرّة مع العمليات الجراحية، واحتساب شرائح إقامة الضمان الصحي (10% لليلة الأولى للرقود) (Inpatient Bed Reservation & Surgery Infrastructure Unification, Health Insurance Stay Tier Inpatient Copay Support)**:
   * **توحيد بنية الرقود السريري مع العمليات ([Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php), [BedReservation.php](file:///c:/wamp64/www/hospital-system/app/Models/BedReservation.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
