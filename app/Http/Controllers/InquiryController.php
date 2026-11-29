@@ -1456,9 +1456,7 @@ class InquiryController extends Controller
         $bedReservations = $bedQuery->orderBy('scheduled_date', 'desc')->orderBy('scheduled_time', 'desc')->get();
         $surgeries = $surgeryQuery->orderBy('scheduled_date', 'desc')->get();
         $waitingRoomSurgeries = $waitingRoomQuery->orderBy('scheduled_date')->orderBy('scheduled_time')->get();
-        $availableRooms = \App\Models\Room::where('is_active', true)
-            ->where('room_purpose', 'beds')
-            ->where('status', 'available')
+        $availableRooms = \App\Models\Room::availableBeds()
             ->orderBy('room_type')
             ->orderBy('room_number')
             ->get();

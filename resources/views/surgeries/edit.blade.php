@@ -845,14 +845,23 @@ body {
                                         @foreach($floorRooms as $room)
                                         @php
                                             $isThisRoom = ($selectedRoomId == $room->id);
-                                            $borderHex = match($room->status) {
-                                                'available'   => '#16a34a',
-                                                'occupied'    => ($isThisRoom ? '#0d6efd' : '#dc2626'),
-                                                'maintenance' => '#d97706',
+                                            $activeSurgery = $room->surgeries?->first();
+                                            $activeBed = $room->bedReservations?->first();
+                                            $isOccupied = ! $isThisRoom && (($room->status === 'occupied') || $activeSurgery || $activeBed);
+                                            $occupantName = $activeSurgery?->patient?->name ?? $activeBed?->patient?->name ?? 'مريض آخر';
+
+                                            $borderHex = match(true) {
+                                                $isThisRoom   => '#0d6efd',
+                                                $isOccupied   => '#dc2626',
+                                                $room->status === 'available'   => '#16a34a',
+                                                $room->status === 'maintenance' => '#d97706',
                                                 default       => '#64748b'
                                             };
                                             $typeBg = $room->room_type === 'vvip' ? 'bg-dark bg-opacity-10 border-dark' : ($room->room_type === 'vip' ? 'bg-warning bg-opacity-10' : '');
-                                            $isAvailable = ($room->status === 'available' || $isThisRoom);
+                                            if ($isOccupied) {
+                                                $typeBg .= ' bg-danger bg-opacity-10';
+                                            }
+                                            $isAvailable = ($isThisRoom || (! $isOccupied && $room->status === 'available' && $room->is_active));
                                         @endphp
                                         <div class="room-tile room-selectable {{ $typeBg }} {{ !$room->is_active ? 'opacity-50' : '' }}"
                                              data-room-id="{{ $room->id }}"
@@ -860,21 +869,25 @@ body {
                                              data-room-type="{{ $room->room_type }}"
                                              data-room-number="{{ $room->room_number }}"
                                              data-available="{{ $isAvailable ? '1' : '0' }}"
-                                             data-status-color="{{ $isThisRoom ? '#16a34a' : $borderHex }}"
+                                             data-status-color="{{ $isThisRoom ? '#0d6efd' : ($isOccupied ? '#dc2626' : $borderHex) }}"
                                              data-bs-toggle="tooltip"
-                                             title="غرفة {{ $room->room_number }} ({{ $room->room_type_name }}) - {{ number_format($room->daily_fee) }} د.ع"
-                                             style="border-color: {{ $isThisRoom ? '#0d6efd' : $borderHex }}; border-width: {{ $isThisRoom ? '3px' : '2px' }}; box-shadow: {{ $isThisRoom ? '0 0 0 3px rgba(13,110,253,.25)' : '' }}; {{ !$isAvailable ? 'pointer-events:none; opacity:0.45;' : '' }}">
+                                             title="غرفة {{ $room->room_number }} ({{ $room->room_type_name }}) - {{ $isThisRoom ? 'غرفة العملية الحالية' : ($isOccupied ? 'مشغولة (' . $occupantName . ')' : ($room->status === 'available' ? 'شاغرة ومتاحة' : 'غير متاحة')) }} - {{ number_format($room->daily_fee) }} د.ع"
+                                             style="border-color: {{ $borderHex }}; border-width: {{ $isThisRoom ? '3px' : '2px' }}; box-shadow: {{ $isThisRoom ? '0 0 0 3px rgba(13,110,253,.25)' : '' }}; {{ !$isAvailable ? 'pointer-events:none; cursor:not-allowed;' : 'cursor:pointer;' }}">
 
-                                            <div class="room-number" style="color: {{ $isThisRoom ? '#0d6efd' : $borderHex }};">{{ $room->room_number }}</div>
+                                            <div class="room-number" style="color: {{ $borderHex }}; font-weight: bold;">{{ $room->room_number }}</div>
                                             <div class="room-badges">
-                                                @if($room->room_type === 'vvip')
+                                                @if($isThisRoom)
+                                                    <span class="badge bg-primary text-white" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">الحالية</span>
+                                                @elseif($isOccupied)
+                                                    <span class="badge bg-danger text-white" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">مشغول</span>
+                                                @elseif($room->room_type === 'vvip')
                                                     <span class="badge bg-dark text-white" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">VVIP</span>
                                                 @elseif($room->room_type === 'vip')
                                                     <span class="badge bg-warning text-dark" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">VIP</span>
                                                 @endif
                                             </div>
                                             <div class="room-status">
-                                                <span class="status-dot" style="background-color: {{ $isThisRoom ? '#0d6efd' : $borderHex }};"></span>
+                                                <span class="status-dot" style="background-color: {{ $borderHex }};"></span>
                                             </div>
                                             <div class="room-actions" style="{{ $isThisRoom ? 'display:block;' : 'display:none;' }}">
                                                 <i class="fas fa-check-circle text-primary" style="font-size: 0.7rem;"></i>

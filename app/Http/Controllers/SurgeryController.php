@@ -300,7 +300,46 @@ class SurgeryController extends Controller
         $labTests = LabTest::active()->orderBy('name')->get();
         $radiologyTypes = RadiologyType::active()->orderBy('name')->get();
         $surgicalOperations = \App\Models\SurgicalOperation::where('is_active', true)->orderBy('category')->orderBy('name')->get();
-        $rooms = Room::availableBeds()->orderBy('room_type')->orderBy('room_number')->get();
+
+        // مزامنة حالة إشغال الغرف مع العمليات النشطة وحجوزات الأسرة المؤكدة
+        $occupiedRoomIds = Surgery::whereNotNull('room_id')
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->where('status', '!=', 'cancelled')
+            ->pluck('room_id')
+            ->merge(
+                \App\Models\BedReservation::whereNotNull('room_id')
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->pluck('room_id')
+            )
+            ->filter()
+            ->unique();
+
+        if ($occupiedRoomIds->isNotEmpty()) {
+            Room::whereIn('id', $occupiedRoomIds)
+                ->where('status', 'available')
+                ->update(['status' => 'occupied']);
+        }
+
+        // جلب كافة غرف الإقامة الفندقية والأسرة مع تفاصيل المريض إن كانت مشغولة
+        $rooms = Room::with([
+            'surgeries' => function ($q) {
+                $q->whereNull('discharged_at')
+                    ->whereNull('medical_discharged_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->with('patient.user');
+            },
+            'bedReservations' => function ($q) {
+                $q->whereIn('status', ['pending', 'confirmed'])
+                    ->with('patient.user');
+            },
+        ])
+            ->where('is_active', true)
+            ->where('room_purpose', 'beds')
+            ->orderBy('room_type')
+            ->orderBy('room_number')
+            ->get();
+
         $locations = \App\Models\Location::orderBy('name')->get();
 
         return view('surgeries.create', compact('patients', 'doctors', 'labTests', 'radiologyTypes', 'surgicalOperations', 'rooms', 'locations', 'selectedPatient'));
@@ -779,11 +818,43 @@ class SurgeryController extends Controller
                 return optional($d->user)->name ?? '';
             });
         $surgicalOperations = \App\Models\SurgicalOperation::where('is_active', true)->orderBy('category')->orderBy('name')->get();
-        // إحضار الغرف المتاحة فعلياً مع الغرفة الحالية لنفس العملية فقط
-        $rooms = Room::availableBeds($surgery->id)
-            ->when($surgery->room_id, function ($query) use ($surgery) {
-                $query->orWhere('id', $surgery->room_id);
-            })
+
+        // مزامنة حالة إشغال الغرف مع العمليات النشطة وحجوزات الأسرة المؤكدة
+        $occupiedRoomIds = Surgery::whereNotNull('room_id')
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->where('status', '!=', 'cancelled')
+            ->pluck('room_id')
+            ->merge(
+                \App\Models\BedReservation::whereNotNull('room_id')
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->pluck('room_id')
+            )
+            ->filter()
+            ->unique();
+
+        if ($occupiedRoomIds->isNotEmpty()) {
+            Room::whereIn('id', $occupiedRoomIds)
+                ->where('status', 'available')
+                ->update(['status' => 'occupied']);
+        }
+
+        // جلب كافة غرف الإقامة الفندقية والأسرة مع تفاصيل المريض المقيم
+        $rooms = Room::with([
+            'surgeries' => function ($q) use ($surgery) {
+                $q->where('id', '!=', $surgery->id)
+                    ->whereNull('discharged_at')
+                    ->whereNull('medical_discharged_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->with('patient.user');
+            },
+            'bedReservations' => function ($q) {
+                $q->whereIn('status', ['pending', 'confirmed'])
+                    ->with('patient.user');
+            },
+        ])
+            ->where('is_active', true)
+            ->where('room_purpose', 'beds')
             ->orderBy('room_type')
             ->orderBy('room_number')
             ->get();

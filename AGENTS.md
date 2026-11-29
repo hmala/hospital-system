@@ -56,6 +56,20 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-29 — المرحلة 336: إظهار كافة غرف الطوابق في حجز وتعديل العمليات، تمييز المشغول بالأحمر والمتاح بالأخضر، وتوحيد معيار شغور الغرف مع التمريض والاستعلامات Surgery Floor Room Tiles Overhaul, Red Occupied Tile Indicator & Cross-Station Vacancy Alignment)
+
+### Done
+- **عرض كافة الغرف وتمييز المشغول بصرياً بدلاً من إخفائه ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php), [SurgeryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryController.php))**:
+  * جلب وتمرير كافة غرف الأسرّة النشطة مقسمة حسب الطوابق مع علاقات العمليات النشطة وحجوزات الأسرّة.
+  * عرض الغرف الشاغرة بحدود خضراء (`#16a34a`) قابلة للاختيار.
+  * عرض الغرف المشغولة بحدود حمراء (`#dc2626`) وخلفية حمراء شفافة وشارة `[مشغول]` مع تعطيل النقر (`pointer-events: none`) وإظهار اسم المريض الشاغل في الـ Tooltip.
+  * في شاشة التعديل: تمييز الغرفة الحالية لنفس العملية باللون الأزرق (`#0d6efd`) وشارة `[الحالية]` وإبقائها قابلة للاختيار.
+- **توحيد استعلامات شغور الغرف مع التمريض والاستعلامات ([NursingStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/NursingStationController.php), [InquiryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InquiryController.php))**:
+  * اعتماد `Room::availableBeds()` كمعيار موحد لحساب الغرف الشاغرة في محطة التمريض وشاشة الاستعلامات لإلغاء أي تباين في عدد الغرف المتاحة بين شاشات النظام.
+- **طباعة العمليات وإعادة فتح الحالة وتعديل التاريخ**:
+  * تنظيف تقرير صالة العمليات الرسمي من قسم المستلزمات ما لم يُطلب عمداً بـ `?with_supplies=1`.
+  * إتاحة إعادة فتح العمليات المكتملة إلى قيد الإجراء أو الانتظار وتعديل تاريخ ووقت العملية مباشرة من شاشة العرض.
+
 ## Session log (2026-11-29 — المرحلة 335: بناء وتطوير منظومة محاسبة وتصفية العمليات الجراحية، شيت التوزيع المالي، وفصل مستلزمات الصالة عن الردهة والترحيل المحاسبي Surgery Financial Settlement & Operative Accounting Sheet)
 
 ### Done

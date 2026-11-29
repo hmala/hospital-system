@@ -829,16 +829,26 @@ body {
                                 <div class="d-flex flex-wrap gap-1 p-1 bg-light rounded border">
                                     @foreach($floorRooms as $room)
                                     @php
-                                        $borderHex = match($room->status) {
-                                            'available'   => '#16a34a',
-                                            'occupied'    => '#dc2626',
-                                            'maintenance' => '#d97706',
-                                            default       => '#64748b'
-                                        };
+                                        $activeSurgery = $room->surgeries->first();
+                                        $activeBed = $room->bedReservations->first();
+                                        $isOccupied = ($room->status === 'occupied') || $activeSurgery || $activeBed;
+                                        $isMaintenance = ($room->status === 'maintenance');
+                                        $isAvailable = ! $isOccupied && ! $isMaintenance && ($room->status === 'available');
+
+                                        $borderHex = $isAvailable ? '#16a34a' : ($isMaintenance ? '#d97706' : '#dc2626');
                                         $typeBg = $room->room_type === 'vvip' ? 'bg-dark bg-opacity-10 border-dark' : ($room->room_type === 'vip' ? 'bg-warning bg-opacity-10' : '');
-                                        $isAvailable = $room->status === 'available';
+                                        $occupantName = $activeSurgery?->patient?->user?->name ?? $activeBed?->patient?->user?->name ?? null;
+
+                                        $tooltipText = 'غرفة ' . $room->room_number . ' (' . $room->room_type_name . ') - ' . number_format($room->daily_fee) . ' د.ع';
+                                        if ($isOccupied) {
+                                            $tooltipText .= ' | ' . __('محجوزة') . ($occupantName ? ' للمريض: ' . $occupantName : '');
+                                        } elseif ($isMaintenance) {
+                                            $tooltipText .= ' | ' . __('قيد الصيانة');
+                                        } else {
+                                            $tooltipText .= ' | ' . __('متاحة للحجز');
+                                        }
                                     @endphp
-                                    <div class="room-tile room-selectable {{ $typeBg }} {{ !$room->is_active ? 'opacity-50' : '' }}"
+                                    <div class="room-tile room-selectable {{ $typeBg }} {{ !$room->is_active ? 'opacity-50' : '' }} {{ !$isAvailable ? 'bg-danger bg-opacity-10' : '' }}"
                                          data-room-id="{{ $room->id }}"
                                          data-room-fee="{{ $room->daily_fee }}"
                                          data-room-type="{{ $room->room_type }}"
@@ -846,8 +856,8 @@ body {
                                          data-available="{{ $isAvailable ? '1' : '0' }}"
                                          data-status-color="{{ $borderHex }}"
                                          data-bs-toggle="tooltip"
-                                         title="غرفة {{ $room->room_number }} ({{ $room->room_type_name }}) - {{ number_format($room->daily_fee) }} د.ع"
-                                         style="border-color: {{ $borderHex }}; {{ !$isAvailable ? 'pointer-events:none; opacity:0.45;' : '' }}">
+                                         title="{{ $tooltipText }}"
+                                         style="border-color: {{ $borderHex }}; {{ !$isAvailable ? 'pointer-events:none; cursor:not-allowed;' : '' }}">
 
                                         <div class="room-number" style="color: {{ $borderHex }};">{{ $room->room_number }}</div>
                                         <div class="room-badges">

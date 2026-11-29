@@ -192,6 +192,18 @@
     - فحص حالة الغرفة السابقة تلقائياً: في حال أصبحت الغرفة مشغولة بمريض آخر يتم تفريغ الغرفة لمنع الازدواج السريري، وفي حال كانت شاغرة تتم استعادتها وحجزها للمريض.
     - اجتياز اختبارات الاستعادة `SurgeryReactivationTest` بنجاح (3 passed, 14 assertions).
 
+- **المرحلة 336 (2026-11-29 — `main`) — إظهار كافة غرف الطوابق في حجز وتعديل العمليات، تمييز المشغول بالأحمر والمتاح بالأخضر، وتوحيد معيار شغور الغرف مع التمريض والاستعلامات (Surgery Floor Room Tiles Overhaul, Red Occupied Tile Indicator & Cross-Station Vacancy Alignment)**:
+  * **عرض كافة الغرف وتمييز المشغول بصرياً بدلاً من إخفائه ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php), [SurgeryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryController.php))**:
+    - جلب كافة غرف الأسرّة النشطة مقسمة حسب الطوابق مع علاقات العمليات النشطة وحجوزات الأسرّة.
+    - عرض الغرف الشاغرة بحدود خضراء (`#16a34a`) قابلة للاختيار.
+    - عرض الغرف المشغولة بحدود حمراء (`#dc2626`) وخلفية حمراء شفافة وشارة `[مشغول]` مع تعطيل النقر (`pointer-events: none`) وإظهار اسم المريض الشاغل في الـ Tooltip.
+    - في شاشة التعديل: تمييز الغرفة الحالية لنفس العملية باللون الأزرق (`#0d6efd`) وشارة `[الحالية]` وإبقائها قابلة للاختيار.
+  * **توحيد استعلامات شغور الغرف مع التمريض والاستعلامات ([NursingStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/NursingStationController.php), [InquiryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InquiryController.php))**:
+    - اعتماد `Room::availableBeds()` كمعيار موحد لحساب الغرف الشاغرة في محطة التمريض وشاشة الاستعلامات لإلغاء أي تباين في عدد الغرف المتاحة بين شاشات النظام.
+  * **طباعة العمليات وإعادة فتح الحالة وتعديل التاريخ**:
+    - تنظيف تقرير صالة العمليات الرسمي من قسم المستلزمات ما لم يُطلب عمداً بـ `?with_supplies=1`.
+    - إتاحة إعادة فتح العمليات المكتملة إلى قيد الإجراء أو الانتظار وتعديل تاريخ ووقت العملية مباشرة من شاشة العرض.
+
 - **المرحلة 324 (2026-11-28 — `main`) — بناء الهيكل المالي والمحاسبي المتكامل وفق النظام المحاسبي الموحد العراقي: الصناديق التحليلية، وسيط المقبوضات، مطالبات الضمان، شجرة الإيرادات حسب النشاط، ربط الأقسام والمخازن بمراكز الكلفة، وتوليد القيود اليومية التلقائية من الكاشير (Hospital Financial & Accounting Architecture, Unified Chart of Accounts, Analytical Cash Drawers, Clearing Account, Government Receivables, Cost Centers & Automated Cashier Journal Routing)**:
   * **شجرة الحسابات المحدثة والصناديق النقدية التحليلية بالدينار العراقي ([seed_hospital_chart_of_accounts_branches.php](file:///c:/get/hospital-system/database/migrations/2026_11_27_234000_seed_hospital_chart_of_accounts_branches.php))**:
     - تفريع وتفعيل الصناديق النقدية التحليلية تحت `13411` (نقدية لدى صندوق المركز):

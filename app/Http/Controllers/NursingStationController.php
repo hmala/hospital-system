@@ -222,9 +222,7 @@ class NursingStationController extends Controller
             ['scheduled_time', 'asc'],
         ])->values();
 
-        $availableRooms = Room::where('is_active', true)
-            ->where('room_purpose', 'beds')
-            ->where('status', 'available')
+        $availableRooms = Room::availableBeds()
             ->orderBy('room_type')
             ->orderBy('room_number')
             ->get();
