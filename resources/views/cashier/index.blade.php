@@ -1076,9 +1076,17 @@
                                                                     </td>
                                                                     <td>{{ $request->created_at->format('Y-m-d H:i') }}</td>
                                                                     <td class="text-center">
-                                                                        <a href="{{ route('cashier.request.payment.form', $request->id) }}" class="btn btn-success btn-sm px-3 shadow-sm">
-                                                                            <i class="fas fa-money-bill-wave me-1"></i> {{ $siblingRequests->count() > 1 ? __("تسديد شامل (:count)", ["count" => $siblingRequests->count()]) : __("تسديد الفحوصات") }}
-                                                                        </a>
+                                                                        <div class="d-flex align-items-center justify-content-center gap-1">
+                                                                            <a href="{{ route('cashier.request.payment.form', $request->id) }}" class="btn btn-success btn-sm px-3 shadow-sm">
+                                                                                <i class="fas fa-money-bill-wave me-1"></i> {{ $siblingRequests->count() > 1 ? __("تسديد شامل (:count)", ["count" => $siblingRequests->count()]) : __("تسديد الفحوصات") }}
+                                                                            </a>
+                                                                            <button type="button" 
+                                                                                    class="btn btn-outline-danger btn-sm px-2 shadow-sm" 
+                                                                                    title="{{ __('إلغاء الطلب') }}"
+                                                                                    onclick="openCashierCancelReqModal({{ $request->id }}, '{{ addslashes($reqPatient->name ?? ($request->incubatorReservation?->baby_name ?? __('المريض'))) }}', '{{ addslashes($request->description) }}')">
+                                                                                <i class="fas fa-times"></i>
+                                                                            </button>
+                                                                        </div>
                                                                     </td>
                                                                 </tr>
                                                             @endforeach
@@ -2310,7 +2318,58 @@ if (cashierSearchInput && cashierSearchForm) {
         cashierSearchInput.setSelectionRange(len, len);
     }
 }
+
+function openCashierCancelReqModal(requestId, patientName, description) {
+    const modalEl = document.getElementById('cashierCancelReqModal');
+    const form = document.getElementById('cashierCancelReqForm');
+    const pNameEl = document.getElementById('cashierCancelReqPatientName');
+    const descEl = document.getElementById('cashierCancelReqDesc');
+    
+    if (pNameEl) pNameEl.textContent = patientName || @json(__('المريض'));
+    if (descEl) descEl.textContent = description || ('طلب #' + requestId);
+    if (form) form.action = `{{ url('cashier/request') }}/${requestId}/cancel`;
+    
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        new bootstrap.Modal(modalEl).show();
+    }
+}
 </script>
+
+<!-- مودال إلغاء الطلب غير المسدد من الكاشير -->
+<div class="modal fade" id="cashierCancelReqModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء الطلب") }}
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="cashierCancelReqForm" method="POST">
+                @csrf
+                <div class="modal-body p-4 text-end">
+                    <p class="fs-6 text-dark mb-1">
+                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب الفحص للمريض") }} <strong id="cashierCancelReqPatientName" class="text-danger"></strong>{{ app()->getLocale() === 'en' ? '?' : '؟' }}
+                    </p>
+                    <p class="small text-muted mb-3" id="cashierCancelReqDesc"></p>
+                    <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
+                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور فحص المختبر / الأشعة ومن كاشير التحاليل لتصفية القيود.") }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small text-muted">{{ __("سبب الإلغاء (اختياري):") }}</label>
+                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: عدم رغبة المريض، طلب بالخطأ، مغادرة...") }}" value="{{ __("إلغاء الطلب غير المسدد من الكاشير") }}">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">{{ __("تراجع") }}</button>
+                    <button type="submit" class="btn btn-danger fw-bold px-4">
+                        <i class="fas fa-check me-1"></i> {{ __("نعم، إلغاء الطلب الآن") }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <style>
 @keyframes pulse {

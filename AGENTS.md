@@ -56,6 +56,59 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-29 — المرحلة 337: التحويل الديناميكي لحالات الخدج من كاش إلى ضمان وبالعكس، حظر تغطية الضمان لاستدعاء الطبيب الخارجي 100% كاش، وصلاحية التحويل المخصصة NICU Dynamic Cash-to-Insurance Conversion Hub, External Doctor 100% Cash Enforcement & Spatie Permission)
+
+### Done
+- **التحويل الديناميكي لنوع التأمين في الخدج ومحرك الفوترة ([NicuBillingService.php](file:///c:/get/hospital-system/app/Services/NicuBillingService.php), [NicuController.php](file:///c:/get/hospital-system/app/Http/Controllers/NicuController.php), [convert-insurance-modal.blade.php](file:///c:/get/hospital-system/resources/views/nicu/partials/convert-insurance-modal.blade.php))**:
+  * **الصلاحية المستقلة والتوزيع الإداري (`convert nicu insurance`)**:
+    - تسجيل صلاحية جديدة `convert nicu insurance` في `RolesAndPermissionsSeeder.php` وتثبيتها للأدوار المخولة (`admin`, `hospital_admin`, `nicu_doctor`, `reception`, `accountant`) مع إمكانية توزيعها وتخصيصها من شاشة الصلاحيات.
+    - تقييد المسار `POST /nicu/reservations/{reservation}/convert-insurance` ببوابة التحقق البرمجية `can:convert nicu insurance`.
+  * **إعادة هيكلة شاشات الخدج وحذف الأزرار القديمة المحددة**:
+    - في جدول الحالات النشطة (`resources/views/nicu/reservations/index.blade.php`): حذف الأزرار الثلاثة القديمة في صف الإجراءات السريعة (طباعة إسوار، كارت حاضنة، رابط كاميرا الأهل) كما طلب المستخدم بدقة، واستبدالها بزر مباشر: `[ 🛡️ تحويل للضمان ]` (للحالات النقدية كاش) أو `[ 🛡️ الضمان (E) ]` (للحالات المؤمنة مسبقاً) لفتح نافذة المودال فورياً.
+    - إضافة زر تحويل التأمين في إضبارة الحاضنة (`resources/views/nicu/show.blade.php`) في شريط الإجراءات العلوي وتبويب الخدمات.
+    - إضافة زر التحويل في شاشة كاشير الخدج (`resources/views/cashier/nicu/payment-form.blade.php`) في بطاقة الحساب المالي.
+  * **نافذة المودال التفاعلية الموحدة (`convert-insurance-modal.blade.php`)**:
+    - اختيار نوع التأمين (`hi`, `moi`, `none`).
+    - اختيار فئة الضمان (`policy_category`: A, B, C, D, E, F, G, H, I, J)، رقم بطاقة الضمان، ورقم الموافقة.
+    - تحديد نطاق التحويل: بأثر رجعي شامل (`retroactive`) أو من تاريخ التفعيل المباشر (`from_now`).
+  * **إعادة الحساب المالي التلقائي في الكاشير**:
+    - التبديل الفوري لسعر اليوم للحاضنة بين السعر النقدي (`daily_fee`) وسعر الضمان الفعال (`hi_price`).
+    - تطبيق مصفوفة العمر الحملي الوزارية الرسمية ونسب التغطية (75% / 50% / 25%) والإعفاء التام للفئة A.
+    - تحديث نسب تحمل الفحوصات والتحاليل والأشعة، واحتساب أي فائض في الأمانات كرصيد دائن مسترجع للمريض.
+- **القاعدة الصارمة لاستدعاء الطبيب الخارجي الزائر (100% كاش - خارج الضمان)**:
+  * التطبيق الإلزامي الصارم لقاعدة: **استدعاء طبيب خارجي لا يدخل ضمن تغطية الضمان إطلاقاً وإن كان الطفل مسجلاً على الضمان الصحي** (`ماتدخل ضمان وان كان الداخل ضمان`).
+  * في `NicuBillingService::calculateStayDetails`: أي استشارة من نوع `external` تُحتسب بنسبة 100% نقداً على المريض (`patient_share = fee`، `insurance_share = 0.0`) مع شارة تحذيرية `طبيب زائر خارجي (كاش 100% - خارج الضمان)`.
+  * وضع تنبيهات بصرية تحذيرية صريحة في مودال طلب الاستشارة، جدول الاستشارات بإضبارة الحاضنة، وكشف حساب الكاشير.
+- **ضمان الجودة والاختبارات الآلية ([NicuInsuranceConversionAndExternalConsultationTest.php](file:///c:/get/hospital-system/tests/Feature/NicuInsuranceConversionAndExternalConsultationTest.php))**:
+  * بناء واجتياز 4 اختبارات ميزة تغطي دورة التحويل، حظر غير المخولين، التحويل العكسي، وحظر التحويل للمخرّجين (4 passed, 20 assertions).
+  * اجتياز اختبارات الإلغاء ومعاينة الوليد (9 passed, 78 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
+## Session log (2026-11-29 — المرحلة 336: المزامنة الثلاثية الصارمة لإلغاء طلبات المختبر والأشعة بين الخدج والمختبر والأشعة والكاشير، وساعة وقت الولادة الدائرية التفاعلية مع صباحاً/مساءً Medical Request 3-Way Cancellation Sync Across NICU, Central Diagnostic Stations & Cashier, and Interactive Circular Clock Picker for Delivery Time)
+
+### Done
+- **المزامنة الثلاثية المتكاملة لإلغاء طلبات الفحوصات والتحاليل الطبية ([NicuController.php](file:///c:/get/hospital-system/app/Http/Controllers/NicuController.php), [LabStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/LabStaffController.php), [RadiologyStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/RadiologyStaffController.php), [CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * **إلغاء الطلب من الخدج (`nicu.requests.cancel`)**:
+    - إضافة زر ومودال `[ ❌ إلغاء الطلب ]` في بطاقات التحاليل والأشعة داخل إضبارة الحاضنة (`resources/views/nicu/show.blade.php`).
+    - تسجيل سبب الإلغاء، هوية الموظف ووقت الإلغاء بدقة، وتمييز البطاقة بشارة واضحة `[ ❌ ملغي ]` مع إبقائها في سجل الطفل للتدقيق الطبي.
+    - تحويل حالة الطلب إلى `status = 'cancelled'` و `payment_status = 'cancelled'` مما يؤدي إلى اختفائه فورياً من طابور المختبر المركزي، طابور الأشعة، وقائمة انتظار الكاشير منعاً لتكدس القيود الوهمية.
+  * **إلغاء الطلب من المختبر أو الأشعة (`LabStaffController@cancel` و `RadiologyStaffController@cancel`)**:
+    - فك الحظر القديم الذي كان يحصر الإلغاء بالطلبات الخارجية فقط، مما مكن كوادر المختبر والأشعة من إلغاء أي فحص داخلي طالما لم تدخل له نتائج بعد.
+    - حذف مسودات النتائج الفارغة ومزامنة طلب الخدج التابع له `NicuMedicalOrder` آلياً لحالة ملغي.
+  * **إلغاء الطلب من الكاشير (`CashierController@cancelRequest`)**:
+    - إضافة إمكانية إلغاء الطلبات المعلقة غير المسددة من جدول الكاشير (`resources/views/cashier/index.blade.php`)، ومزامنة طلب الخدج واختفاء الطلب من طوابير الأقسام.
+  * **الحماية السريرية والمالية**:
+    - منع إلغاء أي طلب صدرت له نتيجة معتمدة بالفعل من أي جهة (`completed` أو لديه تقرير أشعة / نتيجة مختبر).
+- **ساعة وقت الولادة الدائرية التفاعلية بنظام صباحاً / مساءً ([clock-picker-modal.blade.php](file:///c:/get/hospital-system/resources/views/nicu/observations/partials/clock-picker-modal.blade.php), [observations/show.blade.php](file:///c:/get/hospital-system/resources/views/nicu/observations/show.blade.php), [observations/index.blade.php](file:///c:/get/hospital-system/resources/views/nicu/observations/index.blade.php))**:
+  * بناء مكوّن مودال تفاعلي مستقل بدون أي مكتبات خارجية، يحاكي الساعات الذكية بقرص دائري 360 درجة وعقرب ساعة تفاعلي.
+  * دعم التبديل التلقائي بين اختيار الساعات (1-12) والدقائق (00-55)، مع عرض توقيت رقمي حي (HH:MM).
+  * وضع زري اختيار الفترة `☀️ صباحاً (AM)` و `🌙 مساءً (PM)` أفقياً مباشرة بجانب القرص الدائري للساعة (`بصف الساعة الدائرية صباحا لو مسائا`) كما طلب المستخدم بدقة.
+  * توفير زر سريع لضبط "الوقت الحالي" وزر تأكيد مباشر يحقن القيمة بصيغة `HH:MM:SS` في حقل `delivery_time` مع تحديث نص الزر التفاعلي فورياً.
+- **ضمان الجودة والاختبارات الآلية ([MedicalRequestCancellationAndSyncTest.php](file:///c:/get/hospital-system/tests/Feature/MedicalRequestCancellationAndSyncTest.php), [NicuDeliveryObservationTest.php](file:///c:/get/hospital-system/tests/Feature/NicuDeliveryObservationTest.php))**:
+  * كتابة واجتياز 4 اختبارات ميزة تغطي دورة الإلغاء الثلاثية بين الخدج والمختبر والكاشير ومنع إلغاء الفحوصات المكتملة (4 passed, 21 assertions).
+  * اجتياز اختبارات معاينة الوليد الحية ومساراتها (5 passed, 57 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-29 — المرحلة 336: إظهار كافة غرف الطوابق في حجز وتعديل العمليات، تمييز المشغول بالأحمر والمتاح بالأخضر، وتوحيد معيار شغور الغرف مع التمريض والاستعلامات Surgery Floor Room Tiles Overhaul, Red Occupied Tile Indicator & Cross-Station Vacancy Alignment)
 
 ### Done

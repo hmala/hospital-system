@@ -161,9 +161,9 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            @if($request->isDirectExternal() && !in_array($request->status, ['completed', 'cancelled']))
+            @if(!in_array($request->status, ['completed', 'cancelled']))
                 <button type="button" class="btn btn-outline-danger px-3 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#cancelExternalRadModal">
-                    <i class="fas fa-ban me-1"></i> {{ __("إلغاء الطلب الخارجي") }}
+                    <i class="fas fa-ban me-1"></i> {{ __("إلغاء الطلب") }}
                 </button>
             @endif
             <a href="{{ route('radiology-staff.print', $request) }}" target="_blank" class="btn {{ $hasResult ? 'btn-outline-success' : 'btn-outline-primary' }} px-3 py-2 fw-semibold">
@@ -767,13 +767,13 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- مودال إلغاء الطلب الخارجي المباشر للأشعة -->
+<!-- مودال إلغاء طلب الأشعة والتصوير -->
 <div class="modal fade" id="cancelExternalRadModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-danger text-white">
                 <h5 class="modal-title fw-bold">
-                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب الأشعة والتصوير الخارجي") }}
+                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب الأشعة والتصوير") }}
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -781,14 +781,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 @csrf
                 <div class="modal-body p-4 text-end">
                     <p class="fs-6 text-dark mb-2">
-                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب الأشعة والتصوير الخارجي للمريض") }} <strong class="text-danger">{{ $pName }}</strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
+                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب الأشعة والتصوير للمريض") }} <strong class="text-danger">{{ $pName }}</strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
                     </p>
                     <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
-                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور الفحص والمناداة. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
+                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور الفحص والمناداة والكاشير. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-muted">{{ __("سبب الإلغاء (اختياري):") }}</label>
-                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب الخارجي بطلب من المريض") }}">
+                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب بطلب من المريض أو الطبيب") }}">
                     </div>
                 </div>
                 <div class="modal-footer bg-light justify-content-between">

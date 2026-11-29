@@ -665,10 +665,10 @@
                                                 <i class="fas fa-play me-1"></i> {{ __("بدء الفحص") }}
                                             </a>
                                         @endif
-                                        @if($req->isDirectExternal() && !in_array($req->status, ['completed', 'cancelled']))
+                                        @if(!in_array($req->status, ['completed', 'cancelled']))
                                             <button type="button" 
                                                     class="action-btn btn-outline-danger" 
-                                                    title="{{ __("إلغاء الطلب الخارجي") }}"
+                                                    title="{{ __("إلغاء الطلب") }}"
                                                     onclick="openCancelRadiologyModal({{ $req->id }}, '{{ addslashes($pName) }}')">
                                                 <i class="fas fa-ban"></i>
                                             </button>
@@ -777,10 +777,10 @@
                                         <a href="{{ route('radiology-staff.show', $req) }}" class="action-btn btn-outline-primary" title="{{ __("معاينة وبدء الفحص") }}">
                                             <i class="fas fa-eye"></i> {{ __("عرض") }}
                                         </a>
-                                        @if($req->isDirectExternal() && !in_array($req->status, ['completed', 'cancelled']))
+                                        @if(!in_array($req->status, ['completed', 'cancelled']))
                                             <button type="button" 
                                                     class="action-btn btn-outline-danger" 
-                                                    title="{{ __("إلغاء الطلب الخارجي") }}"
+                                                    title="{{ __("إلغاء الطلب") }}"
                                                     onclick="openCancelRadiologyModal({{ $req->id }}, '{{ addslashes($pName) }}')">
                                                 <i class="fas fa-ban"></i> {{ __("إلغاء") }}
                                             </button>
@@ -1051,10 +1051,10 @@
                                         <a href="{{ route('radiology-staff.show', $req) }}" class="action-btn btn-primary fw-bold shadow-xs" title="{{ __("بدء أو استكمال الفحص") }}">
                                             <i class="fas fa-play me-1"></i> {{ __("بدء / متابعة الفحص") }}
                                         </a>
-                                        @if($req->isDirectExternal() && !in_array($req->status, ['completed', 'cancelled']))
+                                        @if(!in_array($req->status, ['completed', 'cancelled']))
                                             <button type="button" 
                                                     class="action-btn btn-outline-danger" 
-                                                    title="{{ __("إلغاء الطلب الخارجي") }}"
+                                                    title="{{ __("إلغاء الطلب") }}"
                                                     onclick="openCancelRadiologyModal({{ $req->id }}, '{{ addslashes($pName) }}')">
                                                 <i class="fas fa-ban"></i>
                                             </button>
@@ -1480,11 +1480,11 @@
                                     <a href="{{ route('radiology-staff.show', $req) }}" class="action-btn btn-outline-primary">
                                         <i class="fas fa-eye"></i> {{ __("عرض") }}
                                     </a>
-                                    @if($req->isDirectExternal() && !in_array($req->status, ['completed', 'cancelled']))
+                                    @if(!in_array($req->status, ['completed', 'cancelled']))
                                         <button type="button" 
                                                 class="action-btn btn-outline-danger" 
-                                                title="{{ __("إلغاء الطلب الخارجي") }}"
-                                                onclick="openCancelRadiologyModal({{ $req->id }}, '{{ addslashes($req->visit?->patient?->name ?? __('المريض')) }}')">
+                                                title="{{ __("إلغاء الطلب") }}"
+                                                onclick="openCancelRadiologyModal({{ $req->id }}, '{{ addslashes($req->visit?->patient?->name ?? ($req->incubatorReservation?->baby_name ?? __('المريض'))) }}')">
                                             <i class="fas fa-ban"></i>
                                         </button>
                                     @endif
@@ -1949,7 +1949,7 @@ function openCancelRadiologyModal(requestId, patientName) {
     const patientNameEl = document.getElementById('cancelRadModalPatientName');
     
     if (patientNameEl) patientNameEl.textContent = patientName;
-    if (form) form.action = `/radiology-staff/requests/${requestId}/cancel`;
+    if (form) form.action = `{{ url('radiology-staff/requests') }}/${requestId}/cancel`;
     
     const modal = new bootstrap.Modal(modalEl);
     modal.show();
@@ -1962,13 +1962,13 @@ syncRadiologyQueue();
 @endif
 </script>
 
-<!-- مودال إلغاء الطلب الخارجي المباشر للأشعة -->
+<!-- مودال إلغاء طلب الأشعة والتصوير -->
 <div class="modal fade" id="cancelRadiologyModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-danger text-white">
                 <h5 class="modal-title fw-bold">
-                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب الأشعة والتصوير الخارجي") }}
+                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب الأشعة والتصوير") }}
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1976,14 +1976,14 @@ syncRadiologyQueue();
                 @csrf
                 <div class="modal-body p-4 text-end">
                     <p class="fs-6 text-dark mb-2">
-                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب الأشعة والتصوير الخارجي للمريض") }} <strong id="cancelRadModalPatientName" class="text-danger"></strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
+                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب الأشعة والتصوير للمريض") }} <strong id="cancelRadModalPatientName" class="text-danger"></strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
                     </p>
                     <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
-                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور الفحص والمناداة. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
+                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور الفحص والمناداة والكاشير. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-muted">{{ __("سبب الإلغاء (اختياري):") }}</label>
-                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب الخارجي بطلب من المريض") }}">
+                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب بطلب من المريض أو الطبيب") }}">
                     </div>
                 </div>
                 <div class="modal-footer bg-light justify-content-between">

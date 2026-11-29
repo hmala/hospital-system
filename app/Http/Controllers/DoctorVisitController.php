@@ -1456,10 +1456,15 @@ class DoctorVisitController extends Controller
             'result' => 'nullable|string|max:1000',
         ]);
 
-        $request->update([
+        $updateData = [
             'status' => $httpRequest->status,
             'result' => $httpRequest->result,
-        ]);
+        ];
+        if ($httpRequest->status === 'cancelled') {
+            $updateData['payment_status'] = 'cancelled';
+        }
+
+        $request->update($updateData);
 
         \Illuminate\Support\Facades\Log::info('updateRequestStatus - SUCCESS', [
             'request_id' => $request->id,

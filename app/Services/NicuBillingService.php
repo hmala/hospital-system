@@ -46,7 +46,7 @@ class NicuBillingService
 
         $isInsured = $reservation->is_insured;
         $gestationalWeeks = $reservation->gestational_weeks;
-        $policyCategory = $isInsured ? 'E' : ($reservation->policy_category ?? 'E');
+        $policyCategory = $reservation->policy_category ?: ($reservation->patient?->healthInsuranceCategory?->code ?: 'E');
 
         $serviceBreakdown = [];
         $totalServiceCost = 0.0;
@@ -63,13 +63,19 @@ class NicuBillingService
             foreach ($serviceLogs as $log) {
                 // إذا كان السجل مفتوحاً (قيد الرقود)، يُحتسب عدد الأيام الحية تلقائياً حتى اليوم الفندقي الحالي
                 $days = $log->end_time === null ? $activeOpenDays : max(1, (int) $log->days_count);
-                $fee = (float) $log->daily_fee;
+
+                // احتساب الأجرة الفعالة بناءً على حالة التأمين الحالية (كاش مقابل تسعيرة الضمان hi_price)
+                $effectiveFee = $log->nicuService
+                    ? (float) $log->nicuService->getEffectiveFee($reservation->insurance_type ?? 'none')
+                    : (float) $log->daily_fee;
+                $fee = $effectiveFee > 0 ? $effectiveFee : (float) $log->daily_fee;
                 $cost = (float) ($days * $fee);
                 $totalServiceCost += $cost;
 
-                // تحديث السجل المفتوح في قاعدة البيانات بالمدة المحتسبة الحية
-                if ($log->end_time === null && ($log->days_count != $days || $log->total_cost != $cost)) {
+                // تحديث السجل المفتوح في قاعدة البيانات بالمدة والأجرة المحتسبة الحية
+                if ($log->end_time === null && ($log->days_count != $days || $log->total_cost != $cost || $log->daily_fee != $fee)) {
                     $log->updateQuietly([
+                        'daily_fee' => $fee,
                         'days_count' => $days,
                         'total_cost' => $cost,
                     ]);
@@ -196,21 +202,24 @@ class NicuBillingService
             $totalConsultationsCost += $fee;
 
             if ($isInsured && $con->consultation_type === 'internal') {
-                // استشارة داخلية: مشمولة بالضمان وفق الفئة E (10% مريض / 90% ضمان)
-                $patShare = round($fee * 0.10, 2);
-                $insShare = round($fee * 0.90, 2);
+                // استشارة داخلية: مشمولة بالضمان وفق الفئة A (معفاة 100%) أو الفئات الاعتيادية (10% مريض / 90% ضمان)
+                $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
+                $patShare = $isCategoryA ? 0.0 : round($fee * 0.10, 2);
+                $insShare = $isCategoryA ? $fee : round($fee * 0.90, 2);
                 $isCovered = true;
-                $covPercent = 90.0;
-                $statusText = 'مشمولة بالضمان (90%)';
+                $covPercent = $isCategoryA ? 100.0 : 90.0;
+                $statusText = $isCategoryA ? 'مشمولة بالضمان (100% إعفاء تام)' : 'مشمولة بالضمان (90%)';
                 $badgeClass = 'bg-success text-white';
             } else {
-                // استشارة خارجية أو غير مضمون: 100% كاش على المريض
+                // استشارة خارجية أو غير مضمون: 100% كاش على المريض دائماً حتى وإن كان الطفل مشمولاً بالضمان
                 $patShare = $fee;
                 $insShare = 0.0;
                 $isCovered = false;
                 $covPercent = 0.0;
-                $statusText = $isInsured ? 'خارجية - غير مشمولة (كاش 100%)' : 'نقدي (كاش)';
-                $badgeClass = $isInsured ? 'bg-secondary text-white' : 'bg-light text-dark border';
+                $statusText = $con->consultation_type === 'external'
+                    ? 'طبيب زائر خارجي (كاش 100% - خارج الضمان)'
+                    : ($isInsured ? 'غير مشمولة (كاش 100%)' : 'نقدي (كاش)');
+                $badgeClass = $con->consultation_type === 'external' ? 'bg-danger text-white' : ($isInsured ? 'bg-secondary text-white' : 'bg-light text-dark border');
             }
 
             $con->is_covered = $isCovered;
@@ -256,16 +265,17 @@ class NicuBillingService
             $badgeClass = 'bg-secondary text-white';
 
             if ($isInsured) {
+                $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
                 if ($ord->order_type === 'lab') {
                     // فحص مختبر: إذا كان مشمولاً وفعالاً بالضمان
                     $test = $ord->labTest;
                     if ($test && $test->is_hi_active && (float) $test->hi_price > 0) {
                         $isCovered = true;
-                        $covPercent = 75.0; // فئة E استقطاع 25% مريض / 75% ضمان
+                        $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
                         $approvedPrice = (float) $test->hi_price;
-                        $insShare = round($approvedPrice * 0.75, 2);
-                        $patShare = round($approvedPrice * 0.25, 2);
-                        $statusText = 'مشمول بالضمان (75%)';
+                        $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
+                        $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
+                        $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
                         $badgeClass = 'bg-success text-white';
                     }
                 } elseif ($ord->order_type === 'radiology') {
@@ -273,11 +283,11 @@ class NicuBillingService
                     $rad = $ord->radiologyType;
                     if ($rad && $rad->is_hi_active && (float) $rad->hi_price > 0) {
                         $isCovered = true;
-                        $covPercent = 75.0; // فئة E استقطاع 25% مريض / 75% ضمان
+                        $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
                         $approvedPrice = (float) $rad->hi_price;
-                        $insShare = round($approvedPrice * 0.75, 2);
-                        $patShare = round($approvedPrice * 0.25, 2);
-                        $statusText = 'مشمول بالضمان (75%)';
+                        $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
+                        $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
+                        $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
                         $badgeClass = 'bg-info text-white';
                     }
                 }
@@ -775,5 +785,112 @@ class NicuBillingService
         $this->calculateStayDetails($reservation);
 
         return $newLog;
+    }
+
+    /**
+     * تحويل أو تعديل نوع التأمين والضمان الصحي لحجز الخدج مع المزامنة المالية الفورية
+     */
+    public function convertInsurance(
+        IncubatorReservation $reservation,
+        string $insuranceType,
+        ?string $policyCategory = null,
+        ?string $insuranceCardNo = null,
+        ?string $encounterNumber = null,
+        string $scope = 'retroactive',
+        ?string $notes = null,
+        ?int $userId = null
+    ): array {
+        $oldInsuranceType = $reservation->insurance_type ?? 'none';
+        $normalizedType = in_array(strtolower($insuranceType), ['hi', 'moi', 'health_insurance'], true) ? strtolower($insuranceType) : 'none';
+        $isInsured = in_array($normalizedType, ['hi', 'moi', 'health_insurance'], true);
+
+        $policyCategory = $isInsured
+            ? ($policyCategory ?: ($reservation->policy_category ?: 'E'))
+            : null;
+
+        $insuranceCardNo = $isInsured
+            ? ($insuranceCardNo ?: $reservation->insurance_card_no)
+            : null;
+
+        // 1. تحديث بيانات الحجز الأساسية
+        $reservation->insurance_type = $normalizedType;
+        $reservation->policy_category = $policyCategory;
+        $reservation->insurance_card_no = $insuranceCardNo;
+        $reservation->encounter_number = $encounterNumber ?: $reservation->encounter_number;
+        $reservation->saveQuietly();
+
+        // 2. تحديث سجل المريض إن وجد لتوثيق رقم البطاقة ونوع التأمين
+        if ($reservation->patient) {
+            $reservation->patient->updateQuietly([
+                'insurance_type' => $normalizedType,
+                'insurance_card_no' => $insuranceCardNo ?: $reservation->patient->insurance_card_no,
+            ]);
+        }
+
+        // 3. معالجة سجلات الخدمات الفندقية والسريرية بناءً على نطاق التطبيق (scope)
+        if ($scope === 'from_now' && $reservation->serviceLogs()->exists()) {
+            $lastOpenLog = $reservation->serviceLogs()->whereNull('end_time')->latest('start_time')->first();
+            if ($lastOpenLog) {
+                $now = now();
+                $lastOpenLog->update([
+                    'end_time' => $now,
+                    'notes' => trim(($lastOpenLog->notes ? $lastOpenLog->notes.' | ' : '').'تم إغلاق الباقة عند تحويل التأمين بتاريخ: '.$now->format('Y-m-d H:i')),
+                ]);
+
+                $service = $reservation->nicuService ?? $lastOpenLog->nicuService;
+                if ($service) {
+                    $newFee = (float) $service->getEffectiveFee($normalizedType);
+                    NicuServiceLog::create([
+                        'reservation_id' => $reservation->id,
+                        'nicu_service_id' => $service->id,
+                        'daily_fee' => $newFee,
+                        'start_time' => $now,
+                        'days_count' => 1,
+                        'total_cost' => $newFee,
+                        'reason_for_switch' => 'تحويل نوع التأمين إلى: '.($isInsured ? 'ضمان صحي' : 'نقدي كاش'),
+                        'switched_by' => $userId,
+                        'notes' => $notes ?: 'تحويل التأمين من تاريخ التفعيل المباشر.',
+                    ]);
+                }
+            }
+        } elseif ($scope === 'retroactive' && $reservation->serviceLogs()->exists()) {
+            // بأثر رجعي كامل: تحديث تسعيرة اليوم الفندقي لجميع سجلات الخدمة إلى التسعيرة الفعالة
+            foreach ($reservation->serviceLogs as $sLog) {
+                if ($sLog->nicuService) {
+                    $newFee = (float) $sLog->nicuService->getEffectiveFee($normalizedType);
+                    $days = max(1, (int) ($sLog->days_count ?: 1));
+                    $sLog->updateQuietly([
+                        'daily_fee' => $newFee,
+                        'total_cost' => $days * $newFee,
+                    ]);
+                }
+            }
+        }
+
+        // 4. إعادة احتساب كشف الحساب والمدفوعات والمطالبات السريرية فورياً
+        $stayDetails = $this->calculateStayDetails($reservation);
+
+        // 5. توثيق العملية في سجل التدقيق والأنشطة
+        if (class_exists(\App\Services\UserActivityLogger::class)) {
+            $actingUser = $userId ? \App\Models\User::find($userId) : null;
+            \App\Services\UserActivityLogger::log(
+                'nicu_insurance_converted',
+                'nicu',
+                "تم تحويل نوع تأمين الخدج للحجز #{$reservation->id} من [{$oldInsuranceType}] إلى [{$normalizedType}] بنطاق [{$scope}] - فئة [{$policyCategory}]",
+                $reservation,
+                true,
+                [
+                    'old_type' => $oldInsuranceType,
+                    'new_type' => $normalizedType,
+                    'category' => $policyCategory,
+                    'card_no' => $insuranceCardNo,
+                    'scope' => $scope,
+                    'notes' => $notes,
+                ],
+                $actingUser
+            );
+        }
+
+        return $stayDetails;
     }
 }

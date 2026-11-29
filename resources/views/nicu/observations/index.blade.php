@@ -350,8 +350,28 @@
                             <input type="date" name="delivery_date" class="form-control" value="{{ now()->format('Y-m-d') }}">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold">وقت الولادة</label>
-                            <input type="text" name="delivery_time" class="form-control" value="{{ now()->format('h:i a') }}">
+                            <label class="form-label small fw-bold d-flex align-items-center justify-content-between">
+                                <span>وقت الولادة</span>
+                                <span class="badge bg-light text-primary border" style="cursor: pointer;" onclick="openCircularClockPicker('#modalDeliveryTimeInput')">
+                                    <i class="far fa-clock me-1"></i> اختيار بالساعة
+                                </span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white text-primary border-end-0" style="cursor: pointer;" onclick="openCircularClockPicker('#modalDeliveryTimeInput')">
+                                    <i class="far fa-clock"></i>
+                                </span>
+                                <input type="text" 
+                                       name="delivery_time" 
+                                       id="modalDeliveryTimeInput" 
+                                       class="form-control border-start-0 ps-0 fw-bold font-monospace" 
+                                       value="{{ now()->format('h:i a') }}"
+                                       readonly
+                                       style="cursor: pointer; background-color: #fff;"
+                                       onclick="openCircularClockPicker(this)">
+                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="openCircularClockPicker('#modalDeliveryTimeInput')" title="فتح الساعة الدائرية">
+                                    <i class="fas fa-clock"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">عدد المواليد</label>
@@ -428,4 +448,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 </script>
+
+@include('nicu.observations.partials.clock-picker-modal')
 @endsection

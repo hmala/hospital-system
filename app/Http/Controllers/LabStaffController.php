@@ -754,19 +754,9 @@ class LabStaffController extends Controller
             abort(403, 'غير مصرح لك بإلغاء هذا الطلب');
         }
 
-        // 1. فحص هل الطلب صادر من طبيب استشاري داخل العيادات
-        if (! $request->isDirectExternal()) {
-            $msg = 'عذراً، هذا الطلب صادر عن طبيب استشاري داخل العيادات ولا يمكن إلغاؤه من المختبر. الإلغاء يتم حصراً من شاشة الطبيب المعالج.';
-            if ($httpRequest->expectsJson()) {
-                return response()->json(['success' => false, 'message' => $msg], 422);
-            }
-
-            return redirect()->back()->with('error', $msg);
-        }
-
-        // 2. فحص هل الفحص مكتمل ومعتمد بالفعل
-        if ($request->status === 'completed') {
-            $msg = 'لا يمكن إلغاء الطلب لأنه مكتمل ومعتمد بالنتائج المخبرية بالفعل.';
+        // 1. فحص هل الفحص مكتمل ومعتمد بالفعل أو تم إدخال نتائج
+        if ($request->status === 'completed' || $request->labResults()->whereNotNull('value')->where('value', '!=', '')->exists()) {
+            $msg = 'لا يمكن إلغاء الطلب لأنه مكتمل أو تم إدخال نتائجه المخبرية بالفعل.';
             if ($httpRequest->expectsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
@@ -785,8 +775,8 @@ class LabStaffController extends Controller
 
         $wasPaid = ($request->payment_status === 'paid');
 
-        // 3. تنفيذ الإلغاء
-        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب المباشر من قسم المختبر بطلب من المريض'));
+        // 2. تنفيذ الإلغاء
+        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب من قسم المختبر'));
 
         $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
         $details['cancelled_at'] = now()->toDateTimeString();
@@ -809,6 +799,15 @@ class LabStaffController extends Controller
         $request->details = $details;
         $request->save();
 
+        // حذف أي مسودات نتائج غير معتمدة
+        \App\Models\LabResult::where('request_id', $request->id)->delete();
+
+        // تحديث أي طلبات تابعة للخدج nicu_medical_orders
+        \App\Models\NicuMedicalOrder::where('order_group_id', 'REQ-'.$request->id)
+            ->update([
+                'status' => \App\Models\NicuMedicalOrder::STATUS_CANCELLED,
+            ]);
+
         // تحديث زيارة الاستعلامات المباشرة إذا لم يتبق أي طلبات نشطة أخرى
         if ($request->visit && $request->isDirectExternal()) {
             $activeCount = $request->visit->requests()
@@ -822,12 +821,12 @@ class LabStaffController extends Controller
         }
 
         // تسجيل النشاط
-        $patientName = $request->visit?->patient?->name ?? 'مريض';
+        $patientName = $request->visit?->patient?->name ?? ($request->incubatorReservation?->baby_name ?? ($request->patient?->name ?? 'مريض'));
         $paidNote = $wasPaid ? ' (مسدد مالياً - مستحق استرجاع في الكاشير)' : '';
         \App\Services\UserActivityLogger::log(
-            action: 'cancel_external_lab_request',
+            action: 'cancel_lab_request',
             category: 'lab',
-            description: "إلغاء طلب المختبر الخارجي للمريض: {$patientName} - طلب #{$request->id}{$paidNote} (السبب: {$cancelReason})",
+            description: "إلغاء طلب المختبر للمريض: {$patientName} - طلب #{$request->id}{$paidNote} (السبب: {$cancelReason})",
             subject: $request,
             isSensitive: false,
             properties: [
@@ -837,9 +836,9 @@ class LabStaffController extends Controller
         );
 
         if ($wasPaid) {
-            $successMsg = "تم إلغاء الطلب الخارجي #{$request->id} بنجاح. ⚠️ يرجى توجيه المريض إلى الكاشير لاسترداد المبلغ المسدد.";
+            $successMsg = "تم إلغاء الطلب #{$request->id} بنجاح. ⚠️ يرجى توجيه المريض إلى الكاشير لاسترداد المبلغ المسدد.";
         } else {
-            $successMsg = "تم إلغاء الطلب الخارجي #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.";
+            $successMsg = "تم إلغاء طلب المختبر #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.";
         }
 
         if ($httpRequest->expectsJson()) {

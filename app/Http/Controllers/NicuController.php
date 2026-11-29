@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Doctor;
+use App\Models\HealthInsuranceCategory;
 use App\Models\Hospital;
 use App\Models\Incubator;
 use App\Models\IncubatorReservation;
@@ -248,8 +249,9 @@ class NicuController extends Controller
         ];
 
         $services = NicuService::active()->orderBy('name')->get();
+        $healthInsuranceCategories = HealthInsuranceCategory::where('is_active', true)->orderBy('sort_order')->get();
 
-        return view('nicu.reservations.index', compact('reservations', 'kpis', 'services', 'currentView'));
+        return view('nicu.reservations.index', compact('reservations', 'kpis', 'services', 'currentView', 'healthInsuranceCategories'));
     }
 
     /**
@@ -371,6 +373,8 @@ class NicuController extends Controller
                 ->get();
         }
 
+        $healthInsuranceCategories = HealthInsuranceCategory::where('is_active', true)->orderBy('sort_order')->get();
+
         return view('nicu.show', compact(
             'reservation',
             'stayDetails',
@@ -384,7 +388,8 @@ class NicuController extends Controller
             'nicuCustomMedicines',
             'nicuMedicineGroups',
             'nicuStoreLocation',
-            'nicuStockBatches'
+            'nicuStockBatches',
+            'healthInsuranceCategories'
         ));
     }
 
@@ -468,6 +473,48 @@ class NicuController extends Controller
 
         return $this->redirectBackWithActiveState($request, 'servicePane')
             ->with('success', 'تم حفظ وتوثيق معلومات الدخول والتاريخ المرضي بنجاح.');
+    }
+
+    /**
+     * تحويل أو تعديل نوع التأمين والضمان لحجز الخدج
+     */
+    public function convertInsurance(Request $request, IncubatorReservation $reservation)
+    {
+        $this->authorizeNicuAction(
+            ['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'],
+            ['admin', 'hospital_admin', 'nicu_doctor', 'reception', 'cashier', 'accountant']
+        );
+
+        if ($reservation->status === IncubatorReservation::STATUS_DISCHARGED) {
+            return $this->redirectBackWithActiveState($request, 'servicePane')
+                ->with('error', '⛔ تم تسجيل خروج الطفل وأرشفة إضبارته. لا يمكن تعديل بيانات التأمين.');
+        }
+
+        $validated = $request->validate([
+            'insurance_type' => 'required|in:none,hi,moi,health_insurance',
+            'policy_category' => 'nullable|string|max:50',
+            'insurance_card_no' => 'nullable|string|max:100',
+            'encounter_number' => 'nullable|string|max:100',
+            'conversion_scope' => 'required|in:retroactive,from_now',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $this->billingService->convertInsurance(
+            $reservation,
+            $validated['insurance_type'],
+            $validated['policy_category'] ?? null,
+            $validated['insurance_card_no'] ?? null,
+            $validated['encounter_number'] ?? null,
+            $validated['conversion_scope'],
+            $validated['notes'] ?? null,
+            Auth::id()
+        );
+
+        $msg = $validated['insurance_type'] === 'none'
+            ? 'تم تحويل حالة الطفل إلى نقدي (كاش) بنجاح وتحديث كشف الحساب والكاشير.'
+            : 'تم تحويل حالة الطفل إلى الضمان الصحي بنجاح وتحديث أسعار الباقات وحصة المريض في الكاشير.';
+
+        return $this->redirectBackWithActiveState($request, 'servicePane')->with('success', $msg);
     }
 
     /**
@@ -1066,6 +1113,77 @@ class NicuController extends Controller
         }
 
         return $this->redirectBackWithActiveState($request, 'radiologyPane')->with('success', 'تم إرسال طلب الفحص الشعاعي ('.count($radNames)." فحص) لقسم الأشعة والتصوير الطبي بنجاح (طلب #{$medReq->id}).");
+    }
+
+    /**
+     * إلغاء طلب فحص مخبري أو شعاعي من قسم الخدج
+     */
+    public function cancelRequest(Request $httpRequest, IncubatorReservation $reservation, MedicalRequest $request)
+    {
+        $this->authorizeNicuAction(['manage nicu clinical', 'order nicu lab tests', 'order nicu radiology'], ['nicu_doctor', 'doctor', 'nicu_nurse']);
+
+        $activePane = $request->type === 'radiology' ? 'radiologyPane' : 'labPane';
+
+        if ($request->incubator_reservation_id !== $reservation->id) {
+            abort(404, 'الطلب المطلوب لا يخص هذا الحجز.');
+        }
+
+        // فحص هل الفحص مكتمل أو تم إدخال نتائج/تقرير
+        $hasLabResults = $request->labResults()->whereNotNull('value')->where('value', '!=', '')->exists();
+        $hasRadResults = ! empty($request->result) && $request->result !== '[]' && $request->result !== '{}';
+        if ($request->status === 'completed' || $hasLabResults || $hasRadResults) {
+            return $this->redirectBackWithActiveState($httpRequest, $activePane)
+                ->with('error', '⛔ لا يمكن إلغاء الطلب لأنه مكتمل أو تم إدخال نتائجه بالفعل.');
+        }
+
+        if ($request->status === 'cancelled') {
+            return $this->redirectBackWithActiveState($httpRequest, $activePane)
+                ->with('info', 'الطلب ملغي بالفعل.');
+        }
+
+        $user = Auth::user();
+        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب من قسم الخدج'));
+        $wasPaid = ($request->payment_status === 'paid');
+
+        $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
+        $details['cancelled_at'] = now()->toDateTimeString();
+        $details['cancelled_by'] = $user->id;
+        $details['cancelled_by_name'] = $user->name;
+        $details['cancel_reason'] = $cancelReason;
+        $details['cancelled_from'] = 'nicu';
+        $details['cancelled_after_payment'] = $wasPaid;
+
+        $request->status = 'cancelled';
+        $request->payment_status = 'cancelled';
+        $request->details = $details;
+        $request->save();
+
+        // حذف أي مسودات نتائج غير معتمدة
+        \App\Models\LabResult::where('request_id', $request->id)->delete();
+
+        // تحديث أي طلبات تابعة للخدج nicu_medical_orders
+        \App\Models\NicuMedicalOrder::where('order_group_id', 'REQ-'.$request->id)
+            ->update([
+                'status' => \App\Models\NicuMedicalOrder::STATUS_CANCELLED,
+            ]);
+
+        // تسجيل النشاط
+        \App\Services\UserActivityLogger::log(
+            action: 'cancel_nicu_medical_request',
+            category: 'nicu',
+            description: "إلغاء طلب {$request->type_text} للطفل: {$reservation->baby_name} - طلب #{$request->id} (السبب: {$cancelReason})",
+            subject: $request,
+            isSensitive: false,
+            properties: [
+                'cancel_reason' => $cancelReason,
+                'was_paid' => $wasPaid,
+            ]
+        );
+
+        $typeLabel = $request->type === 'radiology' ? 'الأشعة والتصوير' : 'التحاليل المخبرية';
+
+        return $this->redirectBackWithActiveState($httpRequest, $activePane)
+            ->with('success', "تم إلغاء طلب {$typeLabel} #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.");
     }
 
     /**

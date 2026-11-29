@@ -109,6 +109,40 @@
                             <i class="fas fa-print me-1"></i> مسح/رفع التعهد (اختياري)
                         </button>
                     @endif
+
+                    @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                        @if(!$isDischarged)
+                            @if($reservation->is_insured)
+                                <button type="button" 
+                                        class="btn btn-sm btn-success shadow-sm fw-bold" 
+                                        onclick="openConvertInsuranceModal({{ json_encode([
+                                            'id' => $reservation->id,
+                                            'baby_title' => $reservation->baby_title,
+                                            'insurance_type' => $reservation->insurance_type,
+                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                            'encounter_number' => $reservation->encounter_number,
+                                            'is_insured' => true,
+                                        ]) }})">
+                                    <i class="fas fa-shield-alt me-1"></i> {{ __('تعديل بيانات الضمان') }} ({{ $reservation->policy_category ?: 'E' }})
+                                </button>
+                            @else
+                                <button type="button" 
+                                        class="btn btn-sm btn-warning text-dark shadow-sm fw-bold" 
+                                        onclick="openConvertInsuranceModal({{ json_encode([
+                                            'id' => $reservation->id,
+                                            'baby_title' => $reservation->baby_title,
+                                            'insurance_type' => 'hi',
+                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                            'encounter_number' => $reservation->encounter_number,
+                                            'is_insured' => false,
+                                        ]) }})">
+                                    <i class="fas fa-shield-alt me-1"></i> {{ __('تحويل إلى الضمان الصحي') }}
+                                </button>
+                            @endif
+                        @endif
+                    @endcanany
                 </div>
                 <div>
                     @if($reservation->status === 'admitted')
@@ -381,9 +415,57 @@
                                 </div>
 
                                 @if($reservation->is_insured)
-                                    <div class="mt-2 p-2 bg-info bg-opacity-10 rounded border border-info small text-info-emphasis d-flex align-items-center gap-2">
-                                        <i class="fas fa-shield-alt"></i>
-                                        <span><strong>تطبيق شرائح الضمان:</strong> {{ $reservation->gestational_weeks ? 'مربوط آلياً بمصفوفة الضمان المعتمدة لعمر (' . $reservation->gestational_weeks . ' أسبوعاً)' : 'يرجى تسجيل عمر الحمل لتفعيل شرائح التحمل المعتمدة' }}.</span>
+                                    <div class="mt-2 p-2 bg-info bg-opacity-10 rounded border border-info small text-info-emphasis d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-shield-alt text-primary fa-lg"></i>
+                                            <div>
+                                                <strong>{{ __('تغطية الضمان الصحي:') }}</strong>
+                                                <span>{{ __('الفئة') }} ({{ $reservation->policy_category ?: 'E' }}) - {{ $reservation->insurance_card_no ? __('بطاقة رقم: ') . $reservation->insurance_card_no : __('بطاقة قيد التوثيق') }}</span>
+                                                <small class="text-muted d-block">{{ $reservation->gestational_weeks ? __('مربوط آلياً بمصفوفة الضمان لعمر: ') . $reservation->gestational_weeks . __(' أسبوعاً') : __('يرجى توثيق عمر الحمل لتفعيل شرائح التحمل') }}</small>
+                                            </div>
+                                        </div>
+                                        @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                            @if(!$isDischarged)
+                                                <button type="button" class="btn btn-sm btn-outline-primary px-3 shadow-xs" 
+                                                        onclick="openConvertInsuranceModal({{ json_encode([
+                                                            'id' => $reservation->id,
+                                                            'baby_title' => $reservation->baby_title,
+                                                            'insurance_type' => $reservation->insurance_type,
+                                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                                            'encounter_number' => $reservation->encounter_number,
+                                                            'is_insured' => true,
+                                                        ]) }})">
+                                                    <i class="fas fa-edit me-1"></i> {{ __('تعديل بيانات الضمان') }}
+                                                </button>
+                                            @endif
+                                        @endcanany
+                                    </div>
+                                @else
+                                    <div class="mt-2 p-2 bg-light rounded border small text-muted d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-money-bill-wave text-success fa-lg"></i>
+                                            <div>
+                                                <strong class="text-dark">{{ __('الحالة المالية الحالية:') }}</strong>
+                                                <span>{{ __('نقدي كامل (كاش) - الحساب على نفقة الأهل 100%') }}</span>
+                                            </div>
+                                        </div>
+                                        @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                            @if(!$isDischarged)
+                                                <button type="button" class="btn btn-sm btn-outline-primary px-3 shadow-xs fw-bold" 
+                                                        onclick="openConvertInsuranceModal({{ json_encode([
+                                                            'id' => $reservation->id,
+                                                            'baby_title' => $reservation->baby_title,
+                                                            'insurance_type' => 'hi',
+                                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                                            'encounter_number' => $reservation->encounter_number,
+                                                            'is_insured' => false,
+                                                        ]) }})">
+                                                    <i class="fas fa-shield-alt me-1"></i> {{ __('تحويل إلى الضمان الصحي') }}
+                                                </button>
+                                            @endif
+                                        @endcanany
                                     </div>
                                 @endif
                             </div>
@@ -1421,6 +1503,12 @@
                                         <input type="text" name="specialty" id="specialtyInput" class="form-control form-control-sm" placeholder="مثال: جراحة أطفال، قلب أطفال، عيون خدج..." value="{{ old('specialty') }}">
                                     </div>
 
+                                    <!-- تنبيه مالي خاص بالطبيب الخارجي الزائر -->
+                                    <div id="externalDoctorNotice" class="alert alert-warning py-2 px-3 small border-warning d-none mb-3" style="border-radius: 8px;">
+                                        <i class="fas fa-exclamation-triangle text-warning me-1"></i>
+                                        <strong>تنبيه مالي:</strong> أجور استدعاء الطبيب الزائر الخارجي غير مشمولة بالضمان الصحي، وتُحسب نقداً (كاش 100%) على ذمة المريض دائماً حتى وإن كان الطفل مشمولاً بالضمان.
+                                    </div>
+
                                     <div class="mb-3">
                                         <label class="form-label small fw-bold">أجرة الاستشارة (د.ع):</label>
                                         <input type="number" step="1000" name="fee" class="form-control form-control-sm" value="35000" required>
@@ -1469,15 +1557,27 @@
                                         @forelse($reservation->consultations as $c)
                                             <tr>
                                                 <td>
-                                                    <span class="badge bg-{{ $c->consultation_type == 'internal' ? 'primary' : 'warning text-dark' }}">
-                                                        {{ $c->consultation_type == 'internal' ? 'داخلي' : 'خارجي' }}
-                                                    </span>
+                                                    @if($c->consultation_type == 'external')
+                                                        <span class="badge bg-danger text-white">
+                                                            <i class="fas fa-user-md me-1"></i> خارجي
+                                                        </span>
+                                                        <small class="text-danger d-block fw-bold" style="font-size: 10px;">(كاش 100% خارج الضمان)</small>
+                                                    @else
+                                                        <span class="badge bg-primary text-white">
+                                                            <i class="fas fa-hospital me-1"></i> داخلي
+                                                        </span>
+                                                    @endif
                                                 </td>
                                                 <td>
                                                     <strong>{{ $c->doctor_display_name }}</strong>
                                                     <small class="text-muted d-block">{{ $c->specialty }}</small>
                                                 </td>
-                                                <td class="text-success fw-bold">{{ number_format($c->fee) }} د.ع</td>
+                                                <td>
+                                                    <div class="text-success fw-bold">{{ number_format($c->fee) }} د.ع</div>
+                                                    @if($c->consultation_type == 'external')
+                                                        <small class="text-danger d-block" style="font-size: 10px;">(نقدي كامل)</small>
+                                                    @endif
+                                                </td>
                                                 <td class="text-muted">{{ $c->reason }}</td>
                                                 <td>
                                                     @if($c->findings)
@@ -1822,6 +1922,7 @@
                                     $reqDetails = is_string($medRequest->details) ? json_decode($medRequest->details, true) : ($medRequest->details ?? []);
                                     $isCompleted = ($medRequest->status === 'completed');
                                     $isInProgress = ($medRequest->status === 'in_progress');
+                                    $isCancelled = ($medRequest->status === 'cancelled' || $medRequest->payment_status === 'cancelled');
                                     $isPaid = true; // الخدج: الحساب موحد وتراكمي لدى كاشير الخدج
                                     $priority = $medRequest->priority ?? ($reqDetails['priority'] ?? 'normal');
                                     $doctorNotes = $reqDetails['doctor_notes'] ?? null;
@@ -1847,11 +1948,11 @@
                                     $testAttachments = $reqDetails['test_attachments'] ?? [];
                                 @endphp
 
-                                <div class="card border rounded-3 mb-3 shadow-xs overflow-hidden">
+                                <div class="card border {{ $isCancelled ? 'border-danger-subtle bg-light bg-opacity-50' : '' }} rounded-3 mb-3 shadow-xs overflow-hidden">
                                     <!-- رأس الطلب -->
                                     <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div class="d-flex align-items-center gap-2">
-                                            <span class="badge bg-primary text-white font-monospace">طلب #{{ $medRequest->id }}</span>
+                                            <span class="badge {{ $isCancelled ? 'bg-secondary' : 'bg-primary' }} text-white font-monospace">طلب #{{ $medRequest->id }}</span>
                                             <span class="text-muted small">
                                                 <i class="fas fa-clock me-1"></i>{{ $medRequest->created_at->format('Y-m-d H:i') }}
                                             </span>
@@ -1869,7 +1970,9 @@
                                                 <i class="fas fa-check-circle me-1"></i>حساب الحاضنة
                                             </span>
 
-                                            @if($isCompleted)
+                                            @if($isCancelled)
+                                                <span class="badge bg-danger text-white"><i class="fas fa-times-circle me-1"></i>ملغي</span>
+                                            @elseif($isCompleted)
                                                 <span class="badge bg-success text-white"><i class="fas fa-check-double me-1"></i>مكتمل ومعتمد</span>
                                             @elseif($isInProgress)
                                                 <span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin me-1"></i>قيد التحليل</span>
@@ -1957,7 +2060,9 @@
                                                                 <i class="fas fa-vial text-primary me-1 opacity-75"></i> {{ $lItem }}
                                                             </td>
                                                             <td class="text-center py-1 px-2">
-                                                                @if($isCompleted)
+                                                                @if($isCancelled)
+                                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;">ملغي</span>
+                                                                @elseif($isCompleted)
                                                                     <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">مكتمل</span>
                                                                 @elseif($isInProgress)
                                                                     <span class="badge bg-info-subtle text-primary border border-info-subtle" style="font-size: 0.68rem;">قيد التحليل</span>
@@ -1970,6 +2075,17 @@
                                                 </tbody>
                                             </table>
                                         </div>
+
+                                        @if($isCancelled)
+                                            <div class="alert alert-danger py-2 px-3 small border-0 mb-2">
+                                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+                                                    <span><i class="fas fa-ban me-1"></i> <strong>الطلب ملغي:</strong> {{ $reqDetails['cancel_reason'] ?? 'تم إلغاء طلب التحاليل' }}</span>
+                                                    <span class="text-muted" style="font-size: 0.72rem;">
+                                                        بواسطة: {{ $reqDetails['cancelled_by_name'] ?? 'المستخدم' }} • {{ $reqDetails['cancelled_at'] ?? '' }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        @endif
 
                                         @if($doctorNotes)
                                             <div class="small text-muted bg-light p-2 rounded mb-2 border">
@@ -2079,15 +2195,33 @@
                                                     </span>
                                                 @endif
                                             </div>
+                                        @elseif($isCancelled)
+                                            <!-- شريط الحالة عند الإلغاء -->
+                                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top flex-wrap gap-2 text-danger">
+                                                <span class="small fw-semibold">
+                                                    <i class="fas fa-ban me-1"></i> أُلغي هذا الطلب وأُزيل نهائياً من طابور فحص المختبر ومطالبات الكاشير.
+                                                </span>
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">ملغي</span>
+                                            </div>
                                         @else
                                             <!-- شريط الحالة أثناء الانتظار -->
                                             <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top flex-wrap gap-2">
                                                 <span class="text-muted small">
                                                     <i class="fas fa-clock me-1 text-warning"></i> الطلب مرسل وبانتظار سحب العينات والتحليل في المختبر المركزي
                                                 </span>
-                                                <a href="{{ route('lab.show', $medRequest->id) }}" class="btn btn-xs btn-outline-primary py-1 px-2.5 shadow-xs" style="font-size: 0.75rem;">
-                                                    <i class="fas fa-microscope me-1"></i> فتح محطة إدخال نتائج المختبر ↗
-                                                </a>
+                                                <div class="d-flex align-items-center gap-1.5">
+                                                    <a href="{{ route('lab.show', $medRequest->id) }}" class="btn btn-xs btn-outline-primary py-1 px-2.5 shadow-xs" style="font-size: 0.75rem;">
+                                                        <i class="fas fa-microscope me-1"></i> فتح محطة إدخال نتائج المختبر ↗
+                                                    </a>
+                                                    @if(! $isDischarged)
+                                                        <button type="button" 
+                                                                class="btn btn-xs btn-outline-danger py-1 px-2 shadow-xs fw-semibold" 
+                                                                style="font-size: 0.75rem;"
+                                                                onclick="openCancelNicuReqModal({{ $medRequest->id }}, '{{ addslashes($medRequest->description) }}')">
+                                                            <i class="fas fa-times me-1"></i> إلغاء الطلب
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </div>
                                         @endif
                                     </div>
@@ -2456,6 +2590,7 @@
                                     $reqDetails = is_string($medRequest->details) ? json_decode($medRequest->details, true) : ($medRequest->details ?? []);
                                     $isCompleted = ($medRequest->status === 'completed');
                                     $isInProgress = ($medRequest->status === 'in_progress');
+                                    $isCancelled = ($medRequest->status === 'cancelled' || $medRequest->payment_status === 'cancelled');
                                     $priority = $medRequest->priority ?? ($reqDetails['priority'] ?? 'normal');
                                     $doctorNotes = $reqDetails['doctor_notes'] ?? null;
                                     
@@ -2481,11 +2616,11 @@
                                     $radReportedAt = $radResult['reported_at'] ?? null;
                                 @endphp
 
-                                <div class="card border rounded-3 mb-3 shadow-xs overflow-hidden">
+                                <div class="card border {{ $isCancelled ? 'border-danger-subtle bg-light bg-opacity-50' : '' }} rounded-3 mb-3 shadow-xs overflow-hidden">
                                     <!-- رأس الطلب -->
                                     <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div class="d-flex align-items-center gap-2">
-                                            <span class="badge bg-info text-white font-monospace">طلب #{{ $medRequest->id }}</span>
+                                            <span class="badge {{ $isCancelled ? 'bg-secondary' : 'bg-info' }} text-white font-monospace">طلب #{{ $medRequest->id }}</span>
                                             <span class="badge bg-light text-dark border">{{ $medRequest->type_text }} ({{ $medRequest->subtype ?? 'عام' }})</span>
                                             <span class="text-muted small">
                                                 <i class="fas fa-clock me-1"></i>{{ $medRequest->created_at->format('Y-m-d H:i') }}
@@ -2504,7 +2639,9 @@
                                                 <i class="fas fa-check-circle me-1"></i>حساب الحاضنة
                                             </span>
 
-                                            @if($isCompleted)
+                                            @if($isCancelled)
+                                                <span class="badge bg-danger text-white"><i class="fas fa-times-circle me-1"></i>ملغي</span>
+                                            @elseif($isCompleted)
                                                 <span class="badge bg-success text-white"><i class="fas fa-check-double me-1"></i>مكتمل ومعتمد</span>
                                             @elseif($isInProgress)
                                                 <span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin me-1"></i>قيد الفحص</span>
@@ -2592,7 +2729,9 @@
                                                                 <i class="fas fa-x-ray text-info me-1 opacity-75"></i> {{ $rItem }}
                                                             </td>
                                                             <td class="text-center py-1 px-2">
-                                                                @if($isCompleted)
+                                                                @if($isCancelled)
+                                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;">ملغي</span>
+                                                                @elseif($isCompleted)
                                                                     <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">مكتمل</span>
                                                                 @elseif($isInProgress)
                                                                     <span class="badge bg-info-subtle text-dark border border-info-subtle" style="font-size: 0.68rem;">قيد التصوير</span>
@@ -2605,6 +2744,17 @@
                                                 </tbody>
                                             </table>
                                         </div>
+
+                                        @if($isCancelled)
+                                            <div class="alert alert-danger py-2 px-3 small border-0 mb-2">
+                                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+                                                    <span><i class="fas fa-ban me-1"></i> <strong>الطلب ملغي:</strong> {{ $reqDetails['cancel_reason'] ?? 'تم إلغاء طلب الأشعة' }}</span>
+                                                    <span class="text-muted" style="font-size: 0.72rem;">
+                                                        بواسطة: {{ $reqDetails['cancelled_by_name'] ?? 'المستخدم' }} • {{ $reqDetails['cancelled_at'] ?? '' }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        @endif
 
                                         @if($doctorNotes)
                                             <div class="small text-muted bg-light p-2 rounded mb-2 border">
@@ -2707,15 +2857,33 @@
                                                     <i class="fas fa-print me-1"></i> طباعة التقرير
                                                 </a>
                                             </div>
+                                        @elseif($isCancelled)
+                                            <!-- شريط الحالة عند الإلغاء -->
+                                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top flex-wrap gap-2 text-danger">
+                                                <span class="small fw-semibold">
+                                                    <i class="fas fa-ban me-1"></i> أُلغي هذا الطلب وأُزيل نهائياً من طابور فحص الأشعة ومطالبات الكاشير.
+                                                </span>
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">ملغي</span>
+                                            </div>
                                         @else
                                             <!-- شريط الحالة أثناء الانتظار -->
                                             <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top flex-wrap gap-2">
                                                 <span class="text-muted small">
                                                     <i class="fas fa-clock me-1 text-warning"></i> الطلب مرسل وبانتظار إجراء الفحص وكتابة التقرير في قسم الأشعة والسونار
                                                 </span>
-                                                <a href="{{ route('radiology-staff.show', $medRequest->id) }}" class="btn btn-xs btn-outline-info py-1 px-2.5 shadow-xs" style="font-size: 0.75rem;">
-                                                    <i class="fas fa-x-ray me-1"></i> فتح محطة التقرير الشعاعي ↗
-                                                </a>
+                                                <div class="d-flex align-items-center gap-1.5">
+                                                    <a href="{{ route('radiology-staff.show', $medRequest->id) }}" class="btn btn-xs btn-outline-info py-1 px-2.5 shadow-xs" style="font-size: 0.75rem;">
+                                                        <i class="fas fa-x-ray me-1"></i> فتح محطة التقرير الشعاعي ↗
+                                                    </a>
+                                                    @if(! $isDischarged)
+                                                        <button type="button" 
+                                                                class="btn btn-xs btn-outline-danger py-1 px-2 shadow-xs fw-semibold" 
+                                                                style="font-size: 0.75rem;"
+                                                                onclick="openCancelNicuReqModal({{ $medRequest->id }}, '{{ addslashes($medRequest->description) }}')">
+                                                            <i class="fas fa-times me-1"></i> إلغاء الطلب
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </div>
                                         @endif
                                     </div>
@@ -4158,11 +4326,13 @@ function toggleDoctorField(val) {
     const specialtyDiv = document.getElementById('specialtyDiv');
     const specialtyInput = document.getElementById('specialtyInput');
     const externalDoctorNameInput = document.getElementById('externalDoctorNameInput');
+    const externalNotice = document.getElementById('externalDoctorNotice');
 
     if(val === 'internal') {
         if (internalDiv) internalDiv.classList.remove('d-none');
         if (externalDiv) externalDiv.classList.add('d-none');
         if (specialtyDiv) specialtyDiv.classList.add('d-none');
+        if (externalNotice) externalNotice.classList.add('d-none');
         if (specialtyInput) {
             specialtyInput.removeAttribute('required');
         }
@@ -4173,6 +4343,7 @@ function toggleDoctorField(val) {
         if (internalDiv) internalDiv.classList.add('d-none');
         if (externalDiv) externalDiv.classList.remove('d-none');
         if (specialtyDiv) specialtyDiv.classList.remove('d-none');
+        if (externalNotice) externalNotice.classList.remove('d-none');
         if (specialtyInput) {
             specialtyInput.setAttribute('required', 'required');
         }
@@ -5866,6 +6037,19 @@ window.clearNicuScan = function(targetKey) {
     if (imgEl) imgEl.src = '';
 };
 
+window.openCancelNicuReqModal = function(reqId, description) {
+    const modalEl = document.getElementById('cancelNicuReqModal');
+    const form = document.getElementById('cancelNicuReqForm');
+    const descEl = document.getElementById('cancelNicuReqDesc');
+    
+    if (descEl) descEl.textContent = description || ('طلب #' + reqId);
+    if (form) form.action = `{{ url('nicu/reservations/' . $reservation->id . '/requests') }}/${reqId}/cancel`;
+    
+    if (typeof bootstrap !== 'undefined' && modalEl) {
+        new bootstrap.Modal(modalEl).show();
+    }
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     const modalGuardianInput = document.getElementById('modalGuardianNameInput');
     const modalPrintLink = document.getElementById('modalPrintConsentLink');
@@ -5892,4 +6076,41 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 @endpush
+
+<!-- مودال إلغاء طلب الفحص في الخدج -->
+<div class="modal fade" id="cancelNicuReqModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب الفحص") }}
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="cancelNicuReqForm" method="POST">
+                @csrf
+                <div class="modal-body p-4 text-end">
+                    <p class="fs-6 text-dark mb-2">
+                        {{ __("هل أنت متأكد من رغبتك في إلغاء الطلب:") }} <strong id="cancelNicuReqDesc" class="text-danger"></strong>{{ app()->getLocale() === 'en' ? '?' : '؟' }}
+                    </p>
+                    <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
+                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم وسم الطلب كـ [ملغي] داخل إضبارة الطفل، وإزالته فوراً وتلقائياً من طابور الفحص في المختبر / الأشعة ومن كاشير التحاليل لمنع تكرار القيود.") }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small text-muted">{{ __("سبب الإلغاء (اختياري):") }}</label>
+                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: تحسن حالة الطفل، طلب الطبيب، عدم الحاجة...") }}" value="{{ __("إلغاء الطلب من قسم الخدج") }}">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">{{ __("تراجع") }}</button>
+                    <button type="submit" class="btn btn-danger fw-bold px-4">
+                        <i class="fas fa-check me-1"></i> {{ __("نعم، إلغاء الطلب الآن") }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@include('nicu.partials.convert-insurance-modal')
 @endsection

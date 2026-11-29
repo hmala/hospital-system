@@ -448,33 +448,42 @@
                                                 <i class="fas fa-file-invoice-dollar"></i>
                                             </a>
 
-                                            <!-- قائمة الإجراءات الإضافية -->
-                                            <div class="dropdown">
-                                                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                                    <i class="fas fa-ellipsis-v"></i>
-                                                </button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
-                                                    <li>
-                                                        <a class="dropdown-item py-2" href="{{ route('nicu.print.wristband', $reservation) }}" target="_blank">
-                                                            <i class="fas fa-id-badge text-primary me-2"></i> طباعة أسورة المعصم
-                                                        </a>
-                                                    </li>
-                                                    <li>
-                                                        <a class="dropdown-item py-2" href="{{ route('nicu.print.crib-card', $reservation) }}" target="_blank">
-                                                            <i class="fas fa-id-card text-success me-2"></i> طباعة كارت الحاضنة
-                                                        </a>
-                                                    </li>
-                                                    @if($isAdmitted)
-                                                        <li><hr class="dropdown-divider"></li>
-                                                        <li>
-                                                            <button class="dropdown-item py-2 text-success" type="button" 
-                                                                    onclick="sendBabyCamLink('{{ $reservation->id }}', '{{ optional($reservation->patient?->user)->phone }}')">
-                                                                <i class="fab fa-whatsapp me-2"></i> رابط كاميرا الطفل للأهل
-                                                            </button>
-                                                        </li>
+                                            <!-- زر تحويل أو تعديل الضمان الصحي -->
+                                            @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                                @if(!$isDischarged)
+                                                    @if($reservation->is_insured)
+                                                        <button type="button" 
+                                                                class="btn btn-sm btn-outline-success fw-bold px-2 shadow-xs" 
+                                                                onclick="openConvertInsuranceModal({{ json_encode([
+                                                                    'id' => $reservation->id,
+                                                                    'baby_title' => $reservation->baby_title,
+                                                                    'insurance_type' => $reservation->insurance_type,
+                                                                    'policy_category' => $reservation->policy_category ?: 'E',
+                                                                    'insurance_card_no' => $reservation->insurance_card_no,
+                                                                    'encounter_number' => $reservation->encounter_number,
+                                                                    'is_insured' => true,
+                                                                ]) }})"
+                                                                title="{{ __('تعديل بيانات الضمان الصحي') }}">
+                                                            <i class="fas fa-shield-alt text-success me-1"></i> <span class="d-none d-lg-inline">{{ __('الضمان') }} ({{ $reservation->policy_category ?: 'E' }})</span>
+                                                        </button>
+                                                    @else
+                                                        <button type="button" 
+                                                                class="btn btn-sm btn-outline-primary fw-bold px-2 shadow-xs" 
+                                                                onclick="openConvertInsuranceModal({{ json_encode([
+                                                                    'id' => $reservation->id,
+                                                                    'baby_title' => $reservation->baby_title,
+                                                                    'insurance_type' => 'hi',
+                                                                    'policy_category' => $reservation->policy_category ?: 'E',
+                                                                    'insurance_card_no' => $reservation->insurance_card_no,
+                                                                    'encounter_number' => $reservation->encounter_number,
+                                                                    'is_insured' => false,
+                                                                ]) }})"
+                                                                title="{{ __('تحويل الطفل من كاش إلى الضمان الصحي') }}">
+                                                            <i class="fas fa-shield-alt me-1"></i> <span class="d-none d-lg-inline">{{ __('تحويل للضمان') }}</span>
+                                                        </button>
                                                     @endif
-                                                </ul>
-                                            </div>
+                                                @endif
+                                            @endcanany
                                         </div>
                                     </td>
                                 </tr>
@@ -541,6 +550,8 @@
         </div>
     </div>
 </div>
+
+@include('nicu.partials.convert-insurance-modal')
 
 @push('scripts')
 <script>

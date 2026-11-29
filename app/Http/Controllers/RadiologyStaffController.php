@@ -1279,19 +1279,10 @@ class RadiologyStaffController extends Controller
 
         $this->authorizeMedicalRequestForUser($request, $user);
 
-        // 1. فحص هل الطلب صادر من طبيب استشاري داخل العيادات
-        if (! $request->isDirectExternal()) {
-            $msg = 'عذراً، هذا الطلب صادر عن طبيب استشاري داخل العيادات ولا يمكن إلغاؤه من قسم الأشعة. الإلغاء يتم حصراً من شاشة الطبيب المعالج.';
-            if ($httpRequest->expectsJson()) {
-                return response()->json(['success' => false, 'message' => $msg], 422);
-            }
-
-            return redirect()->back()->with('error', $msg);
-        }
-
-        // 2. فحص هل الفحص مكتمل ومعتمد بالفعل
-        if ($request->status === 'completed') {
-            $msg = 'لا يمكن إلغاء الطلب لأنه مكتمل ومعتمد بتقرير الأشعة بالفعل.';
+        // 1. فحص هل الفحص مكتمل ومعتمد بالفعل بتقرير
+        $hasResult = ! empty($request->result) && $request->result !== '[]' && $request->result !== '{}';
+        if ($request->status === 'completed' || $hasResult) {
+            $msg = 'لا يمكن إلغاء الطلب لأنه مكتمل أو تم إدخال تقرير الأشعة بالفعل.';
             if ($httpRequest->expectsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
@@ -1310,8 +1301,8 @@ class RadiologyStaffController extends Controller
 
         $wasPaid = ($request->payment_status === 'paid');
 
-        // 3. تنفيذ الإلغاء
-        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب المباشر من قسم الأشعة والتصوير بطلب من المريض'));
+        // 2. تنفيذ الإلغاء
+        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب من قسم الأشعة والتصوير'));
 
         $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
         $details['cancelled_at'] = now()->toDateTimeString();
@@ -1341,6 +1332,12 @@ class RadiologyStaffController extends Controller
                 ->update(['status' => 'cancelled']);
         }
 
+        // تحديث أي طلبات تابعة للخدج nicu_medical_orders
+        \App\Models\NicuMedicalOrder::where('order_group_id', 'REQ-'.$request->id)
+            ->update([
+                'status' => \App\Models\NicuMedicalOrder::STATUS_CANCELLED,
+            ]);
+
         // تحديث زيارة الاستعلامات المباشرة إذا لم يتبق أي طلبات نشطة أخرى
         if ($request->visit && $request->isDirectExternal()) {
             $activeCount = $request->visit->requests()
@@ -1354,12 +1351,12 @@ class RadiologyStaffController extends Controller
         }
 
         // تسجيل النشاط
-        $patientName = $request->visit?->patient?->name ?? 'مريض';
+        $patientName = $request->visit?->patient?->name ?? ($request->incubatorReservation?->baby_name ?? ($request->patient?->name ?? 'مريض'));
         $paidNote = $wasPaid ? ' (مسدد مالياً - مستحق استرجاع في الكاشير)' : '';
         \App\Services\UserActivityLogger::log(
-            action: 'cancel_external_radiology_request',
+            action: 'cancel_radiology_request',
             category: 'radiology',
-            description: "إلغاء طلب الأشعة والتصوير الخارجي للمريض: {$patientName} - طلب #{$request->id}{$paidNote} (السبب: {$cancelReason})",
+            description: "إلغاء طلب الأشعة والتصوير للمريض: {$patientName} - طلب #{$request->id}{$paidNote} (السبب: {$cancelReason})",
             subject: $request,
             isSensitive: false,
             properties: [
@@ -1369,9 +1366,9 @@ class RadiologyStaffController extends Controller
         );
 
         if ($wasPaid) {
-            $successMsg = "تم إلغاء الطلب الخارجي #{$request->id} بنجاح. ⚠️ يرجى توجيه المريض إلى الكاشير لاسترداد المبلغ المسدد.";
+            $successMsg = "تم إلغاء الطلب #{$request->id} بنجاح. ⚠️ يرجى توجيه المريض إلى الكاشير لاسترداد المبلغ المسدد.";
         } else {
-            $successMsg = "تم إلغاء الطلب الخارجي #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.";
+            $successMsg = "تم إلغاء طلب الأشعة #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.";
         }
 
         if ($httpRequest->expectsJson()) {

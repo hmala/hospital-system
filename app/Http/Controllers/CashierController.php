@@ -1034,7 +1034,9 @@ class CashierController extends Controller
             ? HospitalExtraService::active()->forNicu()->orderBy('name')->get()
             : collect();
 
-        return view('cashier.nicu.payment-form', compact('reservation', 'stayDetails', 'availableExtraServices'));
+        $healthInsuranceCategories = \App\Models\HealthInsuranceCategory::where('is_active', true)->orderBy('sort_order')->get();
+
+        return view('cashier.nicu.payment-form', compact('reservation', 'stayDetails', 'availableExtraServices', 'healthInsuranceCategories'));
     }
 
     /**
@@ -2697,6 +2699,80 @@ class CashierController extends Controller
     }
 
     /**
+     * إلغاء طلب الفحوصات غير المسدد من الكاشير
+     */
+    public function cancelRequest(Request $httpRequest, MedicalRequest $request)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        if (! $isAdmin && (! $user || (! $user->can('process medical requests payments') && ! $user->can('process payments') && ! $user->hasRole('cashier')))) {
+            abort(403, 'غير مصرح لك بإلغاء هذا الطلب');
+        }
+
+        if ($request->payment_status === 'paid') {
+            return redirect()->back()->with('error', 'الطلب مسدد مالياً بالفعل، يرجى استخدام إجراء الاسترجاع أو إبطال الوصل.');
+        }
+
+        if ($request->status === 'completed') {
+            return redirect()->back()->with('error', 'لا يمكن إلغاء الطلب لأنه مكتمل بالنتائج المخبرية / الشعاعية بالفعل.');
+        }
+
+        if ($request->status === 'cancelled') {
+            return redirect()->back()->with('info', 'الطلب ملغي بالفعل.');
+        }
+
+        $cancelReason = trim($httpRequest->input('cancel_reason', 'إلغاء الطلب غير المسدد من الكاشير'));
+
+        $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
+        $details['cancelled_at'] = now()->toDateTimeString();
+        $details['cancelled_by'] = $user->id;
+        $details['cancelled_by_name'] = $user->name;
+        $details['cancel_reason'] = $cancelReason;
+        $details['cancelled_from'] = 'cashier';
+
+        $request->status = 'cancelled';
+        $request->payment_status = 'cancelled';
+        $request->details = $details;
+        $request->save();
+
+        // حذف أي مسودات نتائج غير معتمدة
+        \App\Models\LabResult::where('request_id', $request->id)->delete();
+
+        // تحديث أي طلبات تابعة للخدج nicu_medical_orders
+        \App\Models\NicuMedicalOrder::where('order_group_id', 'REQ-'.$request->id)
+            ->update([
+                'status' => \App\Models\NicuMedicalOrder::STATUS_CANCELLED,
+            ]);
+
+        // تحديث جدول radiology_requests إن وجد
+        if ($request->visit_id) {
+            \App\Models\RadiologyRequest::where('visit_id', $request->visit_id)
+                ->where('status', '!=', 'completed')
+                ->update(['status' => 'cancelled']);
+        }
+
+        // تسجيل النشاط
+        $patientName = $request->visit?->patient?->name ?? ($request->incubatorReservation?->baby_name ?? ($request->patient?->name ?? 'مريض'));
+        \App\Services\UserActivityLogger::log(
+            action: 'cancel_cashier_request',
+            category: 'cashier',
+            description: "إلغاء طلب {$request->type_text} غير المسدد للمريض: {$patientName} - طلب #{$request->id} (السبب: {$cancelReason})",
+            subject: $request,
+            isSensitive: false,
+            properties: [
+                'cancel_reason' => $cancelReason,
+            ]
+        );
+
+        $msg = "تم إلغاء الطلب #{$request->id} بنجاح وإزالته من طابور الفحص والكاشير.";
+        if ($httpRequest->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
      * معالجة استرجاع مبالغ الفحوصات الطبية الملغاة (مختبر / أشعة / سونار / رنين / مفراس / إيكو)
      */
     public function processRequestRefund(Request $httpRequest, MedicalRequest $request)
@@ -4149,7 +4225,7 @@ class CashierController extends Controller
         $availableExtraServices = HospitalExtraService::active()
             ->where(function ($q) {
                 $q->whereIn('department', ['general', 'all'])
-                  ->orWhereNull('department');
+                    ->orWhereNull('department');
             })
             ->orderBy('category')
             ->orderBy('name')
@@ -4475,13 +4551,13 @@ class CashierController extends Controller
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => 'تم حفظ وتثبيت نسبة استقطاع العملية بنجاح إلى ' . $newCopay . '%',
+                'message' => 'تم حفظ وتثبيت نسبة استقطاع العملية بنجاح إلى '.$newCopay.'%',
                 'copay_percentage' => $newCopay,
             ]);
         }
 
         return redirect()->route('cashier.surgeries.payment.form', $surgery)
-            ->with('success', 'تم حفظ وتثبيت نسبة استقطاع العملية بنجاح إلى ' . $newCopay . '% وسيتمكن موظف الكاشير من التسديد بموجبها فوراً.');
+            ->with('success', 'تم حفظ وتثبيت نسبة استقطاع العملية بنجاح إلى '.$newCopay.'% وسيتمكن موظف الكاشير من التسديد بموجبها فوراً.');
     }
 
     /**
@@ -4643,7 +4719,9 @@ class CashierController extends Controller
 
                     foreach ($surgery->additionalOperations as $addOp) {
                         $addFee = (float) ($addOp->fee ?? 0);
-                        if ($addFee <= 0) continue;
+                        if ($addFee <= 0) {
+                            continue;
+                        }
 
                         $isAddCash = ($addOp->coverage_type === 'cash');
                         $addPct = $isAddCash ? 100.0 : ($addOp->copay_percentage !== null ? (float) $addOp->copay_percentage : $surgeryCopay);

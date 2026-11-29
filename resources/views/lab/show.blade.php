@@ -226,9 +226,9 @@ $age = $nicuRes ? ($nicuRes->days_count . ' ' . __('يوم (حاضنة)')) : ($p
                         </a>
                     @endif
 
-                    @if($request->isDirectExternal() && !in_array($request->status, ['completed', 'cancelled']))
+                    @if(!in_array($request->status, ['completed', 'cancelled']))
                         <button type="button" class="btn btn-outline-danger fw-bold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#cancelExternalLabModal">
-                            <i class="fas fa-ban me-1"></i> {{ __("إلغاء الطلب الخارجي") }}
+                            <i class="fas fa-ban me-1"></i> {{ __("إلغاء الطلب") }}
                         </button>
                     @endif
 
@@ -1640,13 +1640,13 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- مودال إلغاء الطلب الخارجي المباشر -->
+<!-- مودال إلغاء طلب المختبر -->
 <div class="modal fade" id="cancelExternalLabModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-danger text-white">
                 <h5 class="modal-title fw-bold">
-                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء الطلب الخارجي") }}
+                    <i class="fas fa-exclamation-triangle me-2"></i> {{ __("تأكيد إلغاء طلب المختبر") }}
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1654,14 +1654,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 @csrf
                 <div class="modal-body p-4 text-end">
                     <p class="fs-6 text-dark mb-2">
-                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب المختبر الخارجي للمريض") }} <strong class="text-danger">{{ $patientUser?->name ?? __("المريض") }}</strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
+                        {{ __("هل أنت متأكد من رغبتك في إلغاء طلب المختبر للمريض") }} <strong class="text-danger">{{ $patientUser?->name ?? ($request->incubatorReservation?->baby_name ?? __("المريض")) }}</strong>{{ app()->getLocale() === "en" ? "?" : "؟" }}
                     </p>
                     <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
-                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور المختبر. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
+                        <i class="fas fa-info-circle me-1"></i> {{ __("سيتم إلغاء الطلب فوراً وإزالته من طابور المختبر والكاشير. في حال كان الطلب مسدداً مالياً، سيتم توجيه المريض للكاشير لاسترداد المبلغ.") }}
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-muted">{{ __("سبب الإلغاء (اختياري):") }}</label>
-                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، عدم توفر المادة، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب الخارجي بطلب من المريض") }}">
+                        <input type="text" name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __("مثال: رغبة المريض، عدم توفر المادة، مغادرة المستشفى...") }}" value="{{ __("إلغاء الطلب بطلب من المريض أو الطبيب") }}">
                     </div>
                 </div>
                 <div class="modal-footer bg-light justify-content-between">

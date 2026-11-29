@@ -232,8 +232,29 @@
                                 <input type="date" name="delivery_date" class="form-control" value="{{ old('delivery_date', $observation->delivery_date?->format('Y-m-d')) }}">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold">وقت الولادة (Delivery Time)</label>
-                                <input type="text" name="delivery_time" class="form-control" value="{{ old('delivery_time', $observation->delivery_time) }}" placeholder="11:45 am">
+                                <label class="form-label small fw-bold d-flex align-items-center justify-content-between">
+                                    <span>وقت الولادة (Delivery Time)</span>
+                                    <span class="badge bg-light text-primary border" style="cursor: pointer;" onclick="openCircularClockPicker('#deliveryTimeInput')">
+                                        <i class="far fa-clock me-1"></i> اختيار بالساعة
+                                    </span>
+                                </label>
+                                <div class="input-group shadow-2xs">
+                                    <span class="input-group-text bg-white text-primary border-end-0" style="cursor: pointer;" onclick="openCircularClockPicker('#deliveryTimeInput')">
+                                        <i class="far fa-clock"></i>
+                                    </span>
+                                    <input type="text" 
+                                           name="delivery_time" 
+                                           id="deliveryTimeInput" 
+                                           class="form-control border-start-0 ps-0 fw-bold font-monospace" 
+                                           value="{{ old('delivery_time', $observation->delivery_time) }}" 
+                                           placeholder="11:45 am"
+                                           readonly
+                                           style="cursor: pointer; background-color: #fff;"
+                                           onclick="openCircularClockPicker(this)">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="openCircularClockPicker('#deliveryTimeInput')" title="فتح الساعة الدائرية">
+                                        <i class="fas fa-clock"></i>
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="col-md-3">
@@ -604,4 +625,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 </script>
+
+@include('nicu.observations.partials.clock-picker-modal')
 @endsection

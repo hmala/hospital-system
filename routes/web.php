@@ -483,6 +483,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/payment/{appointment}', [\App\Http\Controllers\CashierController::class, 'processPayment'])->name('payment.process');
         Route::get('/request-payment/{request}', [\App\Http\Controllers\CashierController::class, 'showRequestPaymentForm'])->name('request.payment.form');
         Route::post('/request-payment/{request}', [\App\Http\Controllers\CashierController::class, 'processRequestPayment'])->name('request.payment.process');
+        Route::post('/request/{request}/cancel', [\App\Http\Controllers\CashierController::class, 'cancelRequest'])->name('request.cancel');
         Route::post('/request-payment/{request}/extra-services', [\App\Http\Controllers\CashierController::class, 'addRequestExtraService'])->name('request.extra-services.add');
         Route::delete('/request-payment/{request}/extra-services/{extraService}', [\App\Http\Controllers\CashierController::class, 'removeRequestExtraService'])->name('request.extra-services.remove');
         Route::post('/request-refund/{request}', [\App\Http\Controllers\CashierController::class, 'processRequestRefund'])->name('request.refund.process');
@@ -1003,6 +1004,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/reservations/{reservation}', [\App\Http\Controllers\NicuController::class, 'show'])->name('show');
         Route::post('/reservations/{reservation}/clinical-profile', [\App\Http\Controllers\NicuController::class, 'updateClinicalProfile'])->name('clinical-profile.update');
         Route::post('/reservations/{reservation}/admission-history', [\App\Http\Controllers\NicuController::class, 'updateAdmissionHistory'])->name('admission-history.update');
+        Route::post('/reservations/{reservation}/convert-insurance', [\App\Http\Controllers\NicuController::class, 'convertInsurance'])->name('reservations.convert-insurance');
         Route::post('/reservations/{reservation}/switch-service', [\App\Http\Controllers\NicuController::class, 'switchService'])->name('switch-service');
         Route::put('/reservations/{reservation}/service-logs/{serviceLog}', [\App\Http\Controllers\NicuController::class, 'updateServiceLog'])->name('service-logs.update');
         Route::delete('/reservations/{reservation}/service-logs/{serviceLog}', [\App\Http\Controllers\NicuController::class, 'destroyServiceLog'])->name('service-logs.destroy');
@@ -1012,6 +1014,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/reservations/{reservation}/orders', [\App\Http\Controllers\NicuController::class, 'storeMedicalOrder'])->name('orders.store');
         Route::post('/reservations/{reservation}/lab-orders', [\App\Http\Controllers\NicuController::class, 'storeLabOrder'])->name('lab-orders.store');
         Route::post('/reservations/{reservation}/radiology-orders', [\App\Http\Controllers\NicuController::class, 'storeRadiologyOrder'])->name('radiology-orders.store');
+        Route::post('/reservations/{reservation}/requests/{request}/cancel', [\App\Http\Controllers\NicuController::class, 'cancelRequest'])->name('requests.cancel');
         Route::post('/reservations/{reservation}/prescriptions', [\App\Http\Controllers\NicuController::class, 'storePrescription'])->name('prescriptions.store');
         Route::post('/orders/{order}/stop', [\App\Http\Controllers\NicuController::class, 'stopMedicalOrder'])->name('orders.stop');
         Route::post('/reservations/{reservation}/store-dispense', [\App\Http\Controllers\NicuController::class, 'dispenseStoreItem'])->name('store-dispense.store');

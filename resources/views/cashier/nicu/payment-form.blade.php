@@ -310,6 +310,40 @@
                                         <span class="badge bg-light text-dark border">{{ __('دفع نقدي كامل (خارج مظلة الضمان)') }}</span>
                                     </div>
                                 @endif
+
+                                @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                    <div class="mt-3 pt-2 border-top text-center">
+                                        @if($isInsured)
+                                            <button type="button" 
+                                                    class="btn btn-sm btn-outline-success fw-bold w-100 shadow-xs" 
+                                                    onclick="openConvertInsuranceModal({{ json_encode([
+                                                        'id' => $reservation->id,
+                                                        'baby_title' => $reservation->baby_title,
+                                                        'insurance_type' => $reservation->insurance_type,
+                                                        'policy_category' => $reservation->policy_category ?: 'E',
+                                                        'insurance_card_no' => $reservation->insurance_card_no,
+                                                        'encounter_number' => $reservation->encounter_number,
+                                                        'is_insured' => true,
+                                                    ]) }})">
+                                                <i class="fas fa-shield-alt me-1"></i> {{ __('تعديل بيانات الضمان أو التحويل لكاش') }}
+                                            </button>
+                                        @else
+                                            <button type="button" 
+                                                    class="btn btn-sm btn-outline-primary fw-bold w-100 shadow-xs" 
+                                                    onclick="openConvertInsuranceModal({{ json_encode([
+                                                        'id' => $reservation->id,
+                                                        'baby_title' => $reservation->baby_title,
+                                                        'insurance_type' => 'hi',
+                                                        'policy_category' => $reservation->policy_category ?: 'E',
+                                                        'insurance_card_no' => $reservation->insurance_card_no,
+                                                        'encounter_number' => $reservation->encounter_number,
+                                                        'is_insured' => false,
+                                                    ]) }})">
+                                                <i class="fas fa-shield-alt me-1"></i> {{ __('🛡️ تحويل حالة الطفل إلى الضمان الصحي') }}
+                                            </button>
+                                        @endif
+                                    </div>
+                                @endcanany
                             </div>
                         </div>
                     </div>
@@ -1416,4 +1450,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+
+@include('nicu.partials.convert-insurance-modal')
 @endsection
