@@ -263,6 +263,15 @@
                                         <i class="fas fa-check"></i>
                                     </button>
                                     @endif
+                                    @if($test->payment_status !== 'paid')
+                                    <form action="{{ route('staff.surgery-radiology-tests.destroy', $test) }}" method="POST" class="d-inline ms-1" onsubmit="return confirm('{{ __('هل أنت متأكد من حذف هذا الفحص الإشعاعي للعملية؟') }}');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ __('حذف الفحص') }}">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

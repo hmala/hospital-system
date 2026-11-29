@@ -1775,6 +1775,75 @@ class StaffRequestController extends Controller
     }
 
     /**
+     * حذف أو إلغاء طلب أشعة للعملية الجراحية (من قائمة الاختيار أو الطلبات غير المسددة)
+     */
+    public function destroySurgeryRadiologyTest(HttpRequest $request, \App\Models\SurgeryRadiologyTest $test)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'radiology_staff', 'doctor'])) {
+            abort(403, 'غير مصرح لك بحذف هذا الطلب.');
+        }
+
+        if ($user->hasRole('doctor') && $user->doctor && $user->doctor->type === 'consultant') {
+            abort(403, 'الأطباء الاستشاريين غير مصرح لهم بهذه العملية.');
+        }
+
+        if ($test->payment_status === 'paid') {
+            return redirect()->back()->with('error', 'لا يمكن حذف طلب أشعة تم سداده مسبقاً في الكاشير.');
+        }
+
+        $surgery = $test->surgery;
+        $radName = $test->radiologyType?->name ?? 'طلب الأشعة';
+
+        // حذف ملف النتيجة المرفق إن وجد
+        if ($test->result_file && \Illuminate\Support\Facades\Storage::disk('public')->exists($test->result_file)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($test->result_file);
+        }
+
+        $test->delete();
+
+        if ($surgery) {
+            $surgery->syncPaymentStatus();
+        }
+
+        return redirect()->back()->with('success', "تم حذف {$radName} للعملية بنجاح.");
+    }
+
+    /**
+     * إلغاء أو تفريغ حاجة العملية للأشعة من شاشة الاختيار
+     */
+    public function cancelSurgeryRadiologySelection(HttpRequest $request, Surgery $surgery)
+    {
+        $user = Auth::user();
+
+        if (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'radiology_staff', 'doctor'])) {
+            abort(403, 'غير مصرح لك بهذا الإجراء.');
+        }
+
+        if ($user->hasRole('doctor') && $user->doctor && $user->doctor->type === 'consultant') {
+            abort(403, 'الأطباء الاستشاريين غير مصرح لهم بهذه العملية.');
+        }
+
+        // حذف أي طلبات أشعة عامة معلقة غير محددة النوع لهذه العملية
+        $deletedCount = $surgery->radiologyTests()
+            ->whereNull('radiology_type_id')
+            ->where('payment_status', '!=', 'paid')
+            ->delete();
+
+        // وضع علامة أو إلغاء أي طلبات أشعة لم تسدد بعد إن وُجدت
+        $surgery->radiologyTests()
+            ->where('payment_status', '!=', 'paid')
+            ->where('status', 'pending')
+            ->delete();
+
+        $surgery->syncPaymentStatus();
+
+        return redirect()->route('staff.surgery-radiology-tests.selection')
+            ->with('success', "تم حذف وإلغاء طلب الأشعة لعملية المريض (" . ($surgery->patient?->user?->name ?? 'المريض') . ") بنجاح.");
+    }
+
+    /**
      * عرض تفاصيل طلب أشعة الطوارئ (نفس تدفق طلب الأشعة العادي)
      */
     public function showEmergencyRadiology(

@@ -84,7 +84,7 @@
                             <th>{{ __("نوع العملية") }}</th>
                             <th>{{ __("تاريخ العملية") }}</th>
                             <th class="text-center">{{ __("الحالة") }}</th>
-                            <th class="text-center" style="width: 170px;">{{ __("الإجراءات") }}</th>
+                            <th class="text-center" style="width: 220px;">{{ __("الإجراءات") }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -107,12 +107,21 @@
                                 </span>
                             </td>
                             <td class="text-center">
-                                <form action="{{ route('staff.surgery-radiology-tests.create-selection', $surgery) }}" method="POST" class="d-inline">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-primary">
-                                        <i class="fas fa-check-square me-1"></i>{{ __("اختر الأشعة") }}
-                                    </button>
-                                </form>
+                                <div class="d-inline-flex align-items-center gap-1.5">
+                                    <form action="{{ route('staff.surgery-radiology-tests.create-selection', $surgery) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs">
+                                            <i class="fas fa-check-square me-1"></i>{{ __("اختر الأشعة") }}
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('staff.surgery-radiology-tests.cancel-selection', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من حذف أو إلغاء طلب الأشعة لهذه العملية؟') }}');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 fw-semibold shadow-2xs" title="{{ __('حذف وإلغاء طلب الأشعة') }}">
+                                            <i class="fas fa-trash-alt me-1"></i>{{ __("حذف") }}
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         @endforeach
