@@ -66,21 +66,21 @@
         .or-table-shell {
             border: 1px solid var(--or-border);
             border-radius: 16px;
-            overflow: hidden;
             background: #ffffff;
         }
         .or-master-table {
             border-collapse: collapse;
             width: 100%;
             margin-bottom: 0;
+            table-layout: fixed;
         }
         .or-master-table thead th {
             background: #f1f5f9;
             color: #1e293b;
             font-weight: 800;
-            font-size: 1.05rem;
+            font-size: 0.95rem;
             letter-spacing: 0.2px;
-            padding: 14px 16px;
+            padding: 12px 10px;
             border-bottom: 2px solid var(--or-border);
             white-space: nowrap;
         }
@@ -95,23 +95,34 @@
             background-color: #f8fafc;
         }
         .or-master-table tbody td {
-            padding: 16px 16px;
+            padding: 12px 10px;
             vertical-align: middle;
-            font-size: 1.05rem;
-            white-space: nowrap;
+            font-size: 0.95rem;
             line-height: 1.4;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         /* Patient Name Typography */
         .or-patient-title {
-            font-size: 1.35rem !important;
-            font-weight: 900 !important;
+            font-size: 1.15rem !important;
+            font-weight: 800 !important;
             color: #0f172a !important;
-            letter-spacing: -0.3px;
+            letter-spacing: -0.2px;
+            line-height: 1.35;
             display: inline-block;
+            word-break: break-word;
+        }
+        .or-doctor-title {
+            font-size: 0.95rem !important;
+            font-weight: 700 !important;
+            color: #1e293b !important;
+            line-height: 1.3;
+            display: inline-block;
+            word-break: break-word;
         }
         .or-patient-meta {
-            font-size: 0.95rem;
+            font-size: 0.85rem;
             font-weight: 700;
         }
 
@@ -376,13 +387,12 @@
                             <table class="or-master-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th class="text-center" style="width: 10%;" title="{{ __('حالة المريض في الصالة') }}">{{ __('الحالة') }}</th>
-                                        <th style="width: 23%;">{{ __('المريض') }}</th>
-                                        <th class="text-center" style="width: 9%;">{{ __('العمر') }}</th>
-                                        <th class="text-center" style="width: 8%;">{{ __('الجنس') }}</th>
-                                        <th style="width: 22%;">{{ __('نوع العملية') }}</th>
+                                        <th class="text-center" style="width: 11%;" title="{{ __('حالة المريض في الصالة') }}">{{ __('الحالة') }}</th>
+                                        <th style="width: 25%;">{{ __('المريض') }}</th>
+                                        <th class="text-center" style="width: 14%;">{{ __('العمر / الجنس') }}</th>
+                                        <th style="width: 23%;">{{ __('نوع العملية') }}</th>
                                         <th style="width: 15%;">{{ __('الطبيب الجراح') }}</th>
-                                        <th style="width: 13%;">{{ __('رقم الغرفة') }}</th>
+                                        <th class="text-center" style="width: 12%;">{{ __('الغرفة') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -407,50 +417,50 @@
                                         $rowStyle = 'background-color: rgba(245, 158, 11, 0.05); border-right: 4px solid #f59e0b;';
                                         $patientIcon = 'fas fa-user-clock text-warning';
                                         $patientColor = 'text-dark';
-                                        $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.72rem; letter-spacing: 0.2px;" title="Pre-Op (بالانتظار)"><i class="fas fa-clock me-1 text-warning" style="font-size: 0.65rem;"></i>Pre-Op</span>';
+                                        $badgeHtml = '<span class="badge py-1 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.72rem; letter-spacing: 0.2px;" title="Pre-Op (بالانتظار)"><i class="fas fa-clock me-1 text-warning" style="font-size: 0.65rem;"></i>Pre-Op</span>';
                                     @endphp
                                     <tr class="surgery-row {{ $rowTheme }}" style="{{ $rowStyle }}" data-search="{{ $searchData }}" data-status="waiting" id="surgeryRow-{{ $surgery->id }}">
                                         <td class="text-center">
                                             {!! $badgeHtml !!}
                                         </td>
                                         <td>
-                                            <a href="{{ route('surgeries.show', $surgery) }}" class="d-inline-flex align-items-center gap-2 fw-bold text-decoration-none text-nowrap" title="{{ __('فتح ملف وتفاصيل العملية') }}">
-                                                <i class="{{ $patientIcon }} fs-4"></i>
+                                            <a href="{{ route('surgeries.show', $surgery) }}" class="d-inline-flex align-items-center gap-1.5 fw-bold text-decoration-none" title="{{ __('فتح ملف وتفاصيل العملية') }}" style="max-width: 100%;">
+                                                <i class="{{ $patientIcon }} fs-5 flex-shrink-0"></i>
                                                 <span class="or-patient-title">{{ $patientName }}</span>
                                             </a>
                                         </td>
                                         <td class="text-center">
-                                            @if($surgery->patient && $surgery->patient->age)
-                                                <span class="badge bg-white text-dark border px-2.5 py-1.5 fw-bold shadow-xs text-nowrap" style="font-size: 0.95rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                            @else
-                                                <span class="text-muted small">-</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center">
-                                            @if($surgery->patient && $surgery->patient->gender)
-                                                <span class="badge bg-light text-secondary border px-2.5 py-1.5 fw-bold shadow-xs text-nowrap" style="font-size: 0.95rem;">
-                                                    {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                                </span>
-                                            @else
-                                                <span class="text-muted small">-</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <div class="d-inline-flex align-items-center gap-2 text-nowrap">
-                                                <span class="fw-bold text-dark text-truncate" style="max-width: 220px; font-size: 1.05rem;" title="{{ $surgery->surgery_type }}">
-                                                    {{ $surgery->surgery_type }}
-                                                </span>
-                                                @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                                    <span class="badge bg-success-subtle text-success border py-1 px-2 rounded-pill text-nowrap fw-bold" style="font-size: 0.8rem;">{{ __('ضمان') }}</span>
+                                            <div class="d-inline-flex flex-column align-items-center gap-1">
+                                                @if($surgery->patient && $surgery->patient->age)
+                                                    <span class="badge bg-white text-dark border px-2 py-0.5 fw-bold shadow-xs" style="font-size: 0.85rem;">{{ $surgery->patient->age }} س</span>
                                                 @else
-                                                    <span class="badge bg-light text-secondary border py-1 px-2 rounded-pill text-nowrap fw-bold" style="font-size: 0.8rem;">{{ __('كاش') }}</span>
+                                                    <span class="text-muted small">-</span>
+                                                @endif
+                                                @if($surgery->patient && $surgery->patient->gender)
+                                                    <span class="badge bg-light text-secondary border px-2 py-0.5 fw-semibold" style="font-size: 0.75rem;">
+                                                        {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
+                                                    </span>
                                                 @endif
                                             </div>
                                         </td>
                                         <td>
-                                            <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                                <i class="fas fa-user-md text-success fs-5"></i>
-                                                <span class="fw-bold text-truncate" style="max-width: 170px; font-size: 1rem; color: #1e293b;">
+                                            <div class="d-flex flex-column gap-1">
+                                                <span class="fw-bold text-dark" style="font-size: 0.95rem; line-height: 1.3;" title="{{ $surgery->surgery_type }}">
+                                                    {{ $surgery->surgery_type }}
+                                                </span>
+                                                <div>
+                                                    @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
+                                                        <span class="badge bg-success-subtle text-success border py-0.5 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">{{ __('ضمان') }}</span>
+                                                    @else
+                                                        <span class="badge bg-light text-secondary border py-0.5 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">{{ __('كاش') }}</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="d-inline-flex align-items-center gap-1.5" style="max-width: 100%;">
+                                                <i class="fas fa-user-md text-success fs-5 flex-shrink-0"></i>
+                                                <span class="or-doctor-title">
                                                     @if($surgery->doctor && $surgery->doctor->user)
                                                         {{ __('د.') }} {{ $surgery->doctor->user->name }}
                                                     @elseif($surgery->surgeon_name)
@@ -461,9 +471,9 @@
                                                 </span>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td class="text-center">
                                             @if($room)
-                                                <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}" style="font-size: 0.95rem; padding: 6px 12px; font-weight: 800;">
+                                                <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}" style="font-size: 0.88rem; padding: 4px 8px; font-weight: 800;">
                                                     @if($rtype === 'vvip')
                                                         <i class="fas fa-gem text-warning"></i> VVIP {{ $room->room_number }}
                                                     @elseif($rtype === 'vip')
@@ -473,13 +483,13 @@
                                                     @endif
                                                 </span>
                                             @else
-                                                <span class="badge bg-warning-subtle text-dark border border-warning px-2.5 py-1.5 fw-bold" style="font-size: 0.88rem;"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('انتظار الغرفة') }}</span>
+                                                <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1 fw-bold" style="font-size: 0.78rem;"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('انتظار الغرفة') }}</span>
                                             @endif
                                         </td>
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="7" class="text-center py-5 text-muted">
+                                        <td colspan="6" class="text-center py-5 text-muted">
                                             <div class="py-3">
                                                 <i class="fas fa-check-circle fa-2x mb-2 text-warning opacity-50 d-block"></i>
                                                 <div class="fw-bold fs-6 text-dark">{{ __('لا يوجد مرضى بانتظار الدخول حالياً') }}</div>
@@ -518,13 +528,12 @@
                             <table class="or-master-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th class="text-center" style="width: 10%;" title="{{ __('حالة المريض في الصالة') }}">{{ __('الحالة') }}</th>
-                                        <th style="width: 23%;">{{ __('المريض') }}</th>
-                                        <th class="text-center" style="width: 9%;">{{ __('العمر') }}</th>
-                                        <th class="text-center" style="width: 8%;">{{ __('الجنس') }}</th>
-                                        <th style="width: 22%;">{{ __('نوع العملية') }}</th>
+                                        <th class="text-center" style="width: 11%;" title="{{ __('حالة المريض في الصالة') }}">{{ __('الحالة') }}</th>
+                                        <th style="width: 25%;">{{ __('المريض') }}</th>
+                                        <th class="text-center" style="width: 14%;">{{ __('العمر / الجنس') }}</th>
+                                        <th style="width: 23%;">{{ __('نوع العملية') }}</th>
                                         <th style="width: 15%;">{{ __('الطبيب الجراح') }}</th>
-                                        <th style="width: 13%;">{{ __('رقم الغرفة') }}</th>
+                                        <th class="text-center" style="width: 12%;">{{ __('الغرفة') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -549,57 +558,59 @@
                                         $rowStyle = 'background-color: rgba(2, 132, 199, 0.05); border-right: 4px solid #0284c7;';
                                         $patientIcon = 'fas fa-procedures text-primary';
                                         $patientColor = 'text-primary';
-                                        $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.72rem; letter-spacing: 0.2px;" title="Intra-Op (داخل الصالة)"><span class="sg-pulse-dot me-1" style="width: 5px; height: 5px;"></span>Intra-Op</span>';
+                                        $badgeHtml = '<span class="badge py-1 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.72rem; letter-spacing: 0.2px;" title="Intra-Op (داخل الصالة)"><span class="sg-pulse-dot me-1" style="width: 5px; height: 5px;"></span>Intra-Op</span>';
                                     @endphp
                                     <tr class="surgery-row {{ $rowTheme }}" style="{{ $rowStyle }}" data-search="{{ $searchData }}" data-status="in_progress" id="surgeryRow-{{ $surgery->id }}">
                                         <td class="text-center">
                                             {!! $badgeHtml !!}
                                         </td>
                                         <td>
-                                            <div class="d-inline-flex align-items-center gap-2 text-nowrap">
-                                                <a href="{{ route('surgeries.show', $surgery) }}" class="d-inline-flex align-items-center gap-2 fw-bold text-decoration-none text-nowrap" title="{{ __('فتح ملف وتفاصيل العملية') }}">
-                                                    <i class="{{ $patientIcon }} fs-4"></i>
+                                            <div class="d-flex flex-column gap-1">
+                                                <a href="{{ route('surgeries.show', $surgery) }}" class="d-inline-flex align-items-center gap-1.5 fw-bold text-decoration-none" title="{{ __('فتح ملف وتفاصيل العملية') }}" style="max-width: 100%;">
+                                                    <i class="{{ $patientIcon }} fs-5 flex-shrink-0"></i>
                                                     <span class="or-patient-title">{{ $patientName }}</span>
                                                 </a>
                                                 @if($surgery->operationTheater)
-                                                    <span class="badge bg-info-subtle text-info border py-1 px-2.5 rounded-pill text-nowrap fw-bold" style="font-size: 0.82rem;" title="{{ $surgery->operationTheater->name }}">
-                                                        <i class="fas fa-door-closed me-0.5"></i>{{ $surgery->operationTheater->name }}
+                                                    <div>
+                                                        <span class="badge bg-info-subtle text-info border py-0.5 px-2 rounded-pill fw-bold" style="font-size: 0.75rem;" title="{{ $surgery->operationTheater->name }}">
+                                                            <i class="fas fa-door-closed me-0.5"></i>{{ $surgery->operationTheater->name }}
+                                                        </span>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="d-inline-flex flex-column align-items-center gap-1">
+                                                @if($surgery->patient && $surgery->patient->age)
+                                                    <span class="badge bg-white text-dark border px-2 py-0.5 fw-bold shadow-xs" style="font-size: 0.85rem;">{{ $surgery->patient->age }} س</span>
+                                                @else
+                                                    <span class="text-muted small">-</span>
+                                                @endif
+                                                @if($surgery->patient && $surgery->patient->gender)
+                                                    <span class="badge bg-light text-secondary border px-2 py-0.5 fw-semibold" style="font-size: 0.75rem;">
+                                                        {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
                                                     </span>
                                                 @endif
                                             </div>
                                         </td>
-                                        <td class="text-center">
-                                            @if($surgery->patient && $surgery->patient->age)
-                                                <span class="badge bg-white text-dark border px-2.5 py-1.5 fw-bold shadow-xs text-nowrap" style="font-size: 0.95rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                            @else
-                                                <span class="text-muted small">-</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center">
-                                            @if($surgery->patient && $surgery->patient->gender)
-                                                <span class="badge bg-light text-secondary border px-2.5 py-1.5 fw-bold shadow-xs text-nowrap" style="font-size: 0.95rem;">
-                                                    {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                                </span>
-                                            @else
-                                                <span class="text-muted small">-</span>
-                                            @endif
-                                        </td>
                                         <td>
-                                            <div class="d-inline-flex align-items-center gap-2 text-nowrap">
-                                                <span class="fw-bold text-dark text-truncate" style="max-width: 220px; font-size: 1.05rem;" title="{{ $surgery->surgery_type }}">
+                                            <div class="d-flex flex-column gap-1">
+                                                <span class="fw-bold text-dark" style="font-size: 0.95rem; line-height: 1.3;" title="{{ $surgery->surgery_type }}">
                                                     {{ $surgery->surgery_type }}
                                                 </span>
-                                                @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                                    <span class="badge bg-success-subtle text-success border py-1 px-2 rounded-pill text-nowrap fw-bold" style="font-size: 0.8rem;">{{ __('ضمان') }}</span>
-                                                @else
-                                                    <span class="badge bg-light text-secondary border py-1 px-2 rounded-pill text-nowrap fw-bold" style="font-size: 0.8rem;">{{ __('كاش') }}</span>
-                                                @endif
+                                                <div>
+                                                    @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
+                                                        <span class="badge bg-success-subtle text-success border py-0.5 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">{{ __('ضمان') }}</span>
+                                                    @else
+                                                        <span class="badge bg-light text-secondary border py-0.5 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">{{ __('كاش') }}</span>
+                                                    @endif
+                                                </div>
                                             </div>
                                         </td>
                                         <td>
-                                            <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                                <i class="fas fa-user-md text-success fs-5"></i>
-                                                <span class="fw-bold text-truncate" style="max-width: 170px; font-size: 1rem; color: #1e293b;">
+                                            <div class="d-inline-flex align-items-center gap-1.5" style="max-width: 100%;">
+                                                <i class="fas fa-user-md text-success fs-5 flex-shrink-0"></i>
+                                                <span class="or-doctor-title">
                                                     @if($surgery->doctor && $surgery->doctor->user)
                                                         {{ __('د.') }} {{ $surgery->doctor->user->name }}
                                                     @elseif($surgery->surgeon_name)
@@ -610,9 +621,9 @@
                                                 </span>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td class="text-center">
                                             @if($room)
-                                                <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}" style="font-size: 0.95rem; padding: 6px 12px; font-weight: 800;">
+                                                <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}" style="font-size: 0.88rem; padding: 4px 8px; font-weight: 800;">
                                                     @if($rtype === 'vvip')
                                                         <i class="fas fa-gem text-warning"></i> VVIP {{ $room->room_number }}
                                                     @elseif($rtype === 'vip')
@@ -622,13 +633,13 @@
                                                     @endif
                                                 </span>
                                             @else
-                                                <span class="badge bg-warning-subtle text-dark border border-warning px-2.5 py-1.5 fw-bold" style="font-size: 0.88rem;"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('انتظار الغرفة') }}</span>
+                                                <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1 fw-bold" style="font-size: 0.78rem;"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('انتظار الغرفة') }}</span>
                                             @endif
                                         </td>
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="7" class="text-center py-5 text-muted">
+                                        <td colspan="6" class="text-center py-5 text-muted">
                                             <div class="py-3">
                                                 <i class="fas fa-procedures fa-2x mb-2 text-primary opacity-50 d-block"></i>
                                                 <div class="fw-bold fs-6 text-dark">{{ __('لا توجد عمليات جارية داخل الصالة حالياً') }}</div>
