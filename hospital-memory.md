@@ -120,10 +120,14 @@
     - تحديث جدول إدارة نسب الضمان الصحي ليعرض عمودي "تحمل العمليات" و"تحمل الرقود"، مع إتاحة التعديل من المودال لمدير النظام.
   * **إدراج الواجهة في القائمة الجانبية وإحكام الصلاحيات ([app.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/layouts/app.blade.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
     - إضافة رابط وعنصر قائمة مباشر في القائمة الجانبية (Sidebar) ضمن قسم المرضى والاستعلامات: `[ 🛏️ حجز وسجل الرقود السريري ]`.
-    - تقييد الوصول والعرض بمسارات وصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations`) مع إمكانية إدارتها وتخصيصها لأي دور من لوحة الصلاحيات.
+    - تقييد الوصول والعرض بمسارات وصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations` و `edit bed reservations` و `delete bed reservations`).
+  * **تطوير ميزات التعديل والحذف المتطابقة بالكامل ([edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/edit.blade.php), [index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/index.blade.php))**:
+    - بناء واجهة تعديل حجز الرقود `bed-reservations/{id}/edit` بتصميم وشاشات وبيانات مطابقة تماماً لواجهة الإنشاء.
+    - دعم نقل المريض لغرفة أخرى شاغرة مع تحرير الغرفة السابقة تلقائياً في النظام.
+    - دعم حذف وإلغاء حجز الرقود وتحرير الغرفة فورياً في حال عدم وجود مدفوعات مسددة.
   * **ضمان الجودة والتنسيق**:
-    - اجتياز اختبارات ميزة حجز الرقود السريري بالكامل (`tests/Feature/BedReservationOverhaulTest.php` -> 3 passed, 22 assertions).
-    - فحص وتنسيق الأكواد بنجاح بأداة `Laravel Pint` (PASS 11 files).
+    - اجتياز اختبارات ميزة حجز وتعديل وحذف الرقود السريري بالكامل (`tests/Feature/BedReservationOverhaulTest.php` -> 5 passed, 34 assertions).
+    - فحص وتنسيق الأكواد بنجاح بأداة `Laravel Pint` (PASS 5 files).
 
 - **المرحلة 338 (2026-11-29 — `main`) — تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن (Cashier Report True Refund Strict Isolation & Rebill Exclusion)**:
   * تصحيح استعلام المسترجعات المالية في `CashierController::paymentsReport`: حصر الاستعلام بـ `where('void_type', 'refund')` وإلغاء شمول وصولات إعادة الفتح للتصحيح (`void_type = 'rebill'`).
@@ -275,10 +279,14 @@
     - تحديث جدول إدارة نسب الضمان الصحي ليعرض عمودي "تحمل العمليات" و"تحمل الرقود"، مع إتاحة التعديل من المودال لمدير النظام.
   * **إدراج الواجهة في القائمة الجانبية وإحكام الصلاحيات ([app.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/layouts/app.blade.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
     - إضافة رابط وعنصر قائمة مباشر في القائمة الجانبية (Sidebar) ضمن قسم المرضى والاستعلامات: `[ 🛏️ حجز وسجل الرقود السريري ]`.
-    - تقييد الوصول والعرض بمسارات وصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations`) مع إمكانية إدارتها وتخصيصها لأي دور من لوحة الصلاحيات.
+    - تقييد الوصول والعرض بمسارات وصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations` و `edit bed reservations` و `delete bed reservations`).
+  * **تطوير ميزات التعديل والحذف المتطابقة بالكامل ([edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/edit.blade.php), [index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/index.blade.php))**:
+    - بناء واجهة تعديل حجز الرقود `bed-reservations/{id}/edit` بتصميم وشاشات وبيانات مطابقة تماماً لواجهة الإنشاء.
+    - دعم نقل المريض لغرفة أخرى شاغرة مع تحرير الغرفة السابقة تلقائياً في النظام.
+    - دعم حذف وإلغاء حجز الرقود وتحرير الغرفة فورياً في حال عدم وجود مدفوعات مسددة.
   * **ضمان الجودة والتنسيق**:
-    - اجتياز اختبارات ميزة حجز الرقود السريري بالكامل (`tests/Feature/BedReservationOverhaulTest.php` -> 3 passed, 22 assertions).
-    - فحص وتنسيق الأكواد بنجاح بأداة `Laravel Pint` (PASS 11 files).
+    - اجتياز اختبارات ميزة حجز وتعديل وحذف الرقود السريري بالكامل (`tests/Feature/BedReservationOverhaulTest.php` -> 5 passed, 34 assertions).
+    - فحص وتنسيق الأكواد بنجاح بأداة `Laravel Pint` (PASS 5 files).
 
 - **المرحلة 338 (2026-11-29 — `main`) — تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن (Cashier Report True Refund Strict Isolation & Rebill Exclusion)**:
   * تصحيح استعلام المسترجعات المالية في `CashierController::paymentsReport`: حصر الاستعلام بـ `where('void_type', 'refund')` وإلغاء شمول وصولات إعادة الفتح للتصحيح (`void_type = 'rebill'`).

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BedReservation;
 use App\Models\Department;
 use App\Models\Doctor;
 use App\Models\Hospital;
@@ -225,5 +226,127 @@ class BedReservationOverhaulTest extends TestCase
             'room_waiting_mode' => true,
             'daily_fee' => 0.00,
         ]);
+    }
+
+    public function test_can_edit_and_update_bed_reservation_and_transfer_room()
+    {
+        $patient = $this->createPatient();
+        $department = Department::create([
+            'hospital_id' => $this->hospital->id,
+            'name' => 'الرقود العام',
+            'type' => 'other',
+            'room_number' => 'GEN-1',
+            'consultation_fee' => 0,
+            'working_hours_start' => '08:00:00',
+            'working_hours_end' => '16:00:00',
+            'is_active' => true,
+        ]);
+        $doctor = $this->createDoctor($department, 'جراحة عامة');
+
+        $room1 = Room::create([
+            'hospital_id' => $this->hospital->id,
+            'department_id' => $department->id,
+            'room_number' => '101',
+            'room_type' => 'regular',
+            'capacity' => 1,
+            'daily_fee' => 50000.00,
+            'floor' => 1,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        $room2 = Room::create([
+            'hospital_id' => $this->hospital->id,
+            'department_id' => $department->id,
+            'room_number' => '102',
+            'room_type' => 'vip',
+            'capacity' => 1,
+            'daily_fee' => 90000.00,
+            'floor' => 1,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        // حجز المريض في غرفة 101
+        $this->actingAs($this->adminUser)->post(route('bed-reservations.store'), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:00',
+            'room_id' => $room1->id,
+            'admission_reason' => 'مراقبة سريرية',
+        ]);
+
+        $reservation = BedReservation::where('patient_id', $patient->id)->firstOrFail();
+        $this->assertEquals($room1->id, $reservation->room_id);
+
+        // فتح شاشة التعديل
+        $editResp = $this->actingAs($this->adminUser)->get(route('bed-reservations.edit', $reservation));
+        $editResp->assertStatus(200);
+        $editResp->assertSee('تعديل حجز الرقود السريري');
+        $editResp->assertSee('تعديل حجز رقود سريري');
+
+        // تحديث الحجز ونقله لغرفة 102
+        $updateResp = $this->actingAs($this->adminUser)->put(route('bed-reservations.update', $reservation), [
+            'doctor_id' => $doctor->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '11:30',
+            'room_id' => $room2->id,
+            'admission_reason' => 'تم نقل المريض لغرفة VIP',
+        ]);
+
+        $updateResp->assertRedirect(route('bed-reservations.index'));
+
+        $this->assertEquals($room2->id, $reservation->fresh()->room_id);
+        $this->assertEquals('available', $room1->fresh()->status);
+    }
+
+    public function test_can_delete_bed_reservation_and_free_room()
+    {
+        $patient = $this->createPatient();
+        $department = Department::create([
+            'hospital_id' => $this->hospital->id,
+            'name' => 'الباطنية',
+            'type' => 'other',
+            'room_number' => 'MED-1',
+            'consultation_fee' => 0,
+            'working_hours_start' => '08:00:00',
+            'working_hours_end' => '16:00:00',
+            'is_active' => true,
+        ]);
+        $doctor = $this->createDoctor($department, 'باطنية');
+
+        $room = Room::create([
+            'hospital_id' => $this->hospital->id,
+            'department_id' => $department->id,
+            'room_number' => '205',
+            'room_type' => 'regular',
+            'capacity' => 1,
+            'daily_fee' => 45000.00,
+            'floor' => 2,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->adminUser)->post(route('bed-reservations.store'), [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '14:00',
+            'room_id' => $room->id,
+            'admission_reason' => 'حجز تجريبي للحذف',
+        ]);
+
+        $reservation = BedReservation::where('patient_id', $patient->id)->firstOrFail();
+        $surgeryId = $reservation->surgery_id;
+
+        $deleteResp = $this->actingAs($this->adminUser)->delete(route('bed-reservations.destroy', $reservation));
+        $deleteResp->assertRedirect(route('bed-reservations.index'));
+
+        $this->assertDatabaseMissing('bed_reservations', ['id' => $reservation->id]);
+        if ($surgeryId) {
+            $this->assertDatabaseMissing('surgeries', ['id' => $surgeryId]);
+        }
+        $this->assertEquals('available', $room->fresh()->status);
     }
 }

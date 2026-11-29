@@ -339,8 +339,8 @@ Route::middleware(['auth'])->group(function () {
     // إدارة المواعيد
     Route::resource('appointments', AppointmentController::class);
 
-    // حجز رقود مبدئي مستقل
-    Route::resource('bed-reservations', \App\Http\Controllers\BedReservationController::class)->only(['index', 'create', 'store']);
+    // حجز رقود مبدئي مستقل (عرض، إنشاء، حفظ، تعديل، تحديث، حذف)
+    Route::resource('bed-reservations', \App\Http\Controllers\BedReservationController::class)->except(['show']);
     // علامة دخول المريض للغرفة
     Route::post('bed-reservations/{reservation}/confirm', [\App\Http\Controllers\BedReservationController::class, 'confirm'])
         ->name('bed-reservations.confirm');

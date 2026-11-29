@@ -108,6 +108,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'assign surgery room',
             'view bed reservations',
             'create bed reservations',
+            'edit bed reservations',
+            'delete bed reservations',
             // صلاحيات قسم الخدج والحاضنات (NICU)
             'view incubator reservations',
             'create incubator reservations',
@@ -361,6 +363,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'assign surgery room',
             'view bed reservations',
             'create bed reservations',
+            'edit bed reservations',
+            'delete bed reservations',
             // صلاحيات حجز واستقبال الخدج (الاستعلامات)
             'view incubator reservations',
             'create incubator reservations',

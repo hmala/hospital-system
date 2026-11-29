@@ -535,6 +535,8 @@ class RoleManagementController extends Controller
             'create emergencies' => ['label' => 'حجز واستقبال حالة طوارئ جديدة / طوارئ الضمان', 'action' => 'حجز', 'badge' => 'danger'],
             'view bed reservations' => ['label' => 'عرض سجل وقائمة حجوزات الأسرّة والرقود', 'action' => 'عرض', 'badge' => 'info'],
             'create bed reservations' => ['label' => 'حجز وتسكين سرير أو رقود مبدئي لمريض', 'action' => 'حجز', 'badge' => 'success'],
+            'edit bed reservations' => ['label' => 'تعديل حجز السرير أو نقل المريض لغرفة أخرى', 'action' => 'تعديل', 'badge' => 'warning'],
+            'delete bed reservations' => ['label' => 'حذف أو إلغاء حجز السرير وتحرير الغرفة', 'action' => 'حذف', 'badge' => 'danger'],
             'view incubator reservations' => ['label' => 'عرض سجل وقائمة حجوزات حاضنات الخُدّج', 'action' => 'عرض', 'badge' => 'info'],
             'create incubator reservations' => ['label' => 'حجز وتسكين حاضنة خُدّج جديدة (NICU)', 'action' => 'حجز', 'badge' => 'pink'],
             'manage incubator reservations' => ['label' => 'إدارة وإجراءات الدخول والخروج للحاضنات', 'action' => 'إدارة', 'badge' => 'primary'],
@@ -793,7 +795,7 @@ class RoleManagementController extends Controller
             'view patient history', 'view occupancy',
             'view patients', 'create patients', 'edit patients', 'delete patients',
             'create emergencies',
-            'view bed reservations', 'create bed reservations',
+            'view bed reservations', 'create bed reservations', 'edit bed reservations', 'delete bed reservations',
         ])) {
             return 'inquiry';
         }

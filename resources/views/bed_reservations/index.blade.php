@@ -156,10 +156,26 @@ body {
                                         <form action="{{ route('bed-reservations.confirm', $r) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من تأكيد دخول المريض للغرفة؟');">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1" title="{{ __('تأكيد دخول الغرفة') }}">
-                                                <i class="fas fa-check me-1"></i> {{ __('تأكيد الدخول') }}
+                                                <i class="fas fa-check me-1"></i> {{ __('دخول') }}
                                             </button>
                                         </form>
                                     @endif
+
+                                    @canany(['edit bed reservations', 'manage rooms'])
+                                        <a href="{{ route('bed-reservations.edit', $r) }}" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1" title="{{ __('تعديل الحجز ونقل الغرفة') }}">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                    @endcanany
+
+                                    @canany(['delete bed reservations', 'manage rooms'])
+                                        <form action="{{ route('bed-reservations.destroy', $r) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من رغبتك في حذف/إلغاء حجز السرير هذا وتحرير الغرفة؟');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="{{ __('حذف / إلغاء الحجز') }}">
+                                                <i class="fas fa-trash-alt"></i>
+                                            </button>
+                                        </form>
+                                    @endcanany
 
                                     @if($p)
                                         <a href="{{ route('inquiry.patients.dossier.print', $p->id) }}" target="_blank" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1" title="{{ __('طباعة الإضبارة') }}">

@@ -74,9 +74,13 @@ Consult these files before making changes or proposing fixes:
   * إظهار عمودي تحمل العمليات والرقود وإتاحة تعديلهما من مودال الشريحة في لوحة التحكم.
 - **إدراج الواجهة في القائمة الجانبية وإحكام الصلاحيات ([app.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/layouts/app.blade.php), [BedReservationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/BedReservationController.php))**:
   * إضافة عنصر قائمة مباشر في السايدبار بقسم المرضى والاستعلامات: `[ 🛏️ حجز وسجل الرقود السريري ]` ينقل فورياً إلى `/bed-reservations`.
-  * حماية المسارات برمجياً بصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations`) مع إمكانية منحها للأدوار المطلوبة.
+  * حماية المسارات برمجياً بصلاحيات Spatie المعيارية (`view bed reservations` و `create bed reservations` و `edit bed reservations` و `delete bed reservations`).
+- **تطوير ميزات التعديل والحذف المتطابقة بالكامل ([edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/edit.blade.php), [index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/bed_reservations/index.blade.php))**:
+  * بناء واجهة تعديل حجز الرقود `bed-reservations/{id}/edit` بتصميم وشاشات وبيانات مطابقة تماماً لواجهة الإنشاء.
+  * دعم نقل المريض لغرفة أخرى شاغرة مع تحرير الغرفة السابقة تلقائياً في النظام.
+  * دعم حذف وإلغاء حجز الرقود وتحرير الغرفة فورياً في حال عدم وجود مدفوعات مسددة.
 - **ضمان الجودة**:
-  * اجتياز اختبارات الميزة (`BedReservationOverhaulTest.php` -> 3 passed, 22 assertions).
+  * اجتياز اختبارات الميزة (`BedReservationOverhaulTest.php` -> 5 passed, 34 assertions).
   * تنسيق الأكواد بأداة `Laravel Pint` (PASS).
 
 ## Session log (2026-11-29 — المرحلة 338: تصحيح حصر استعلام المسترجعات النقدية في تقرير الكاشير على الاسترداد الفعلي للمواطن Cashier Report True Refund Strict Isolation & Rebill Exclusion)
