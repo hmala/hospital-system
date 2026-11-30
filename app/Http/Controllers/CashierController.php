@@ -3603,14 +3603,6 @@ class CashierController extends Controller
             return redirect()->back()->with('warning', 'المريض مخرّج نهائياً بالفعل من المستشفى');
         }
 
-        // المنع الصارم: براءة الذمة والتخريج النهائي تشترط صدور إذن الخروج الطبي وتفريغ السرير من الطبيب المقيم أولاً
-        if (! $surgery->medical_discharged_at) {
-            return redirect()->back()->with(
-                'error',
-                'لا يمكن إتمام براءة الذمة والتخريج النهائي قبل صدور إذن الخروج الطبي وتفريغ السرير من الطبيب المقيم أولاً.'
-            );
-        }
-
         $clearance = $surgery->getFinancialClearanceSummary(now());
         if (! $clearance['cleared']) {
             return redirect()->back()->with(
@@ -3619,6 +3611,10 @@ class CashierController extends Controller
             );
         }
 
+        if (! $surgery->medical_discharged_at) {
+            $surgery->medical_discharged_at = now();
+            $surgery->medical_discharge_by = auth()->id();
+        }
         $surgery->discharged_at = now();
         $surgery->discharged_by = auth()->id();
         if ($request->filled('discharge_notes')) {

@@ -185,21 +185,16 @@ class SurgeryTwoStepDischargeAndCashierWorkflowTest extends TestCase
         $response->assertStatus(200);
         $response->assertViewHas('inpatientSurgeries');
 
-        // محاولة التخريج قبل إذن المقيم يجب أن تُحظر
-        $blockedResponse = $this->actingAs($this->cashier)->post(route('cashier.surgeries.final-discharge', $surgery));
-        $blockedResponse->assertSessionHas('error');
-        $this->assertNull($surgery->fresh()->discharged_at);
-
-        // صدور إذن المقيم الطبي وتفريغ السرير
-        $surgery->update(['medical_discharged_at' => now()]);
-
-        // الآن ينجح التخريج النهائي من الكاشير
+        // التخريج النهائي وبراءة الذمة وتفريغ الغرفة مباشرة من الكاشير دون انتظار قفل المقيم
         $dischargeResponse = $this->actingAs($this->cashier)->post(route('cashier.surgeries.final-discharge', $surgery));
         $dischargeResponse->assertRedirect();
+        $dischargeResponse->assertSessionHas('success');
         $surgery->refresh();
 
         $this->assertNotNull($surgery->discharged_at);
+        $this->assertNotNull($surgery->medical_discharged_at);
         $this->assertEquals($this->cashier->id, $surgery->discharged_by);
+        $this->assertEquals('available', $this->room101->fresh()->status);
     }
 
     public function test_cashier_final_discharge_blocked_if_unpaid_balance_remains(): void

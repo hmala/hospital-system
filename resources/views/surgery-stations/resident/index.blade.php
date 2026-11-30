@@ -251,13 +251,6 @@
                                                         <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle rounded-pill px-2.5 py-1.5 fw-bold" title="{{ __('تم منح إذن الخروج الطبي وتفريغ السرير') }}">
                                                             <i class="fas fa-stethoscope me-1"></i> {{ __('إذن طبي صادر') }}
                                                         </span>
-                                                    @elseif($surgery->room_id && !$surgery->discharged_at)
-                                                        <form action="{{ route('resident-station.room-checkout', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد منح إذن الخروج الطبي للمريض وتفريغ السرير؟ سيتم تحرير الغرفة فوراً لاستقبال حالات جديدة ونقل المريض للكاشير لتصفية الحساب.') }}')">
-                                                            @csrf
-                                                            <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-1.5 shadow-sm fw-bold" title="{{ __('إذن خروج طبي وتفريغ السرير (صلاحية الطبيب المقيم)') }}">
-                                                                <i class="fas fa-stethoscope me-1"></i> {{ __('إذن خروج وتفريغ') }}
-                                                            </button>
-                                                        </form>
                                                     @endif
                                                 </div>
                                             </td>

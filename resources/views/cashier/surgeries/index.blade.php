@@ -771,26 +771,16 @@
                                                 <span>{{ __('إضافة خدمة') }}</span>
                                             </a>
 
-                                            {{-- زر التخريج النهائي وبراءة الذمة من الكاشير (مشروط بصدور إذن الخروج الطبي وتفريغ السرير من المقيم) --}}
-                                            @if($inpatient->medical_discharged_at)
-                                                <form action="{{ route('cashier.surgeries.final-discharge', $inpatient->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للمريض (:name) وإغلاق ملف العملية مالياً؟', ['name' => $inpPatientName]) }}');">
-                                                    @csrf
-                                                    <button type="submit" 
-                                                            class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
-                                                            title="{{ __('إتمام براءة الذمة وتخريج المريض نهائياً من المستشفى وأرشفة العملية') }}">
-                                                        <i class="fas fa-sign-out-alt"></i>
-                                                        <span>{{ __('تخريج وبراءة ذمة') }}</span>
-                                                    </button>
-                                                </form>
-                                            @else
-                                                <button type="button" 
-                                                        class="btn btn-sm btn-secondary rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 opacity-60" 
-                                                        disabled
-                                                        title="{{ __('غير متاح: بانتظار قيام الطبيب المقيم بإعطاء إذن الخروج الطبي وتفريغ السرير أولاً') }}">
-                                                    <i class="fas fa-lock text-warning"></i>
+                                            {{-- زر التخريج النهائي وبراءة الذمة وتفريغ الغرفة من الكاشير مباشرة --}}
+                                            <form action="{{ route('cashier.surgeries.final-discharge', $inpatient->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للمريض (:name) وتفريغ الغرفة وإغلاق ملف العملية مالياً؟', ['name' => $inpPatientName]) }}');">
+                                                @csrf
+                                                <button type="submit" 
+                                                        class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
+                                                        title="{{ __('إتمام براءة الذمة وتفريغ الغرفة وتخريج المريض نهائياً من المستشفى') }}">
+                                                    <i class="fas fa-sign-out-alt"></i>
                                                     <span>{{ __('تخريج وبراءة ذمة') }}</span>
                                                 </button>
-                                            @endif
+                                            </form>
                                         </div>
                                     </td>
                                 </tr>
@@ -1001,14 +991,12 @@
                                             <a href="{{ route('cashier.surgeries.payment.form', $adm->id) }}" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold">
                                                 <i class="fas fa-cash-register me-1"></i> {{ __('محاسبة وتصفية') }}
                                             </a>
-                                            @if($adm->medical_discharged_at)
-                                                <form action="{{ route('cashier.surgeries.final-discharge', $adm->id) }}" method="POST" class="d-inline">
-                                                    @csrf
-                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold">
-                                                        <i class="fas fa-sign-out-alt"></i>
-                                                    </button>
-                                                </form>
-                                            @endif
+                                            <form action="{{ route('cashier.surgeries.final-discharge', $adm->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد تخريج المريض وتفريغ الغرفة؟') }}');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold" title="{{ __('تخريج وبراءة ذمة وتفريغ الغرفة') }}">
+                                                    <i class="fas fa-sign-out-alt"></i>
+                                                </button>
+                                            </form>
                                         </div>
                                     </td>
                                 </tr>
