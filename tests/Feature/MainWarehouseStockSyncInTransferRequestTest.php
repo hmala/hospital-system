@@ -90,9 +90,8 @@ class MainWarehouseStockSyncInTransferRequestTest extends TestCase
         $response->assertSee('المتوفر بالمخزن الرئيسي');
         $response->assertSee('شاش جراحي معقم');
         $response->assertSee('100'); // ProdA available in main
-        $response->assertSee('30');  // ProdC available in main (including null location batch)
-        $response->assertSee('+50 بأقسام أخرى'); // ProdB available in Floor 4
-        $response->assertSee('غير متوفر بالمخزن الرئيسي'); // ProdB status
+        $response->assertDontSee('بأقسام أخرى');
+        $response->assertSee('غير متوفر بالمخزن الرئيسي'); // ProdB & ProdC not in main location
     }
 
     public function test_store_request_automatically_enforces_main_warehouse_as_source()

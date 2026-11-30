@@ -276,10 +276,8 @@
                                                 $pid = (int) $item['product_id'];
                                                 $requestedQty = (int) ($item['original_qty'] ?? $item['qty']);
                                                 $availableInMain = (int) ($fromLocationQuantities[$pid] ?? 0);
-                                                $hospitalStock = (int) ($hospitalTotalQuantities[$pid] ?? $availableInMain);
                                                 $isShortage = $requestedQty > $availableInMain;
                                                 $suggestedApprovedQty = min($requestedQty, $availableInMain);
-                                                $otherLocationsStock = max(0, $hospitalStock - $availableInMain);
                                             @endphp
                                             <tr class="{{ $isShortage ? 'table-warning-subtle' : '' }}">
                                                 <td class="text-center text-muted fw-bold">{{ $index + 1 }}</td>
@@ -304,23 +302,12 @@
                                                     <span class="badge {{ $availableInMain > 0 ? 'bg-info-subtle text-info-emphasis border border-info' : 'bg-danger-subtle text-danger border border-danger' }} fs-6 px-3 py-1.5 fw-bold d-inline-block">
                                                         {{ $availableInMain }}
                                                     </span>
-                                                    @if($otherLocationsStock > 0)
-                                                        <div class="mt-1">
-                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small" 
-                                                                  title="{{ implode(' | ', $hospitalLocationBreakdown[$pid] ?? []) }}" style="cursor: help;">
-                                                                <i class="fas fa-boxes me-1"></i> +{{ $otherLocationsStock }} بأقسام أخرى
-                                                            </span>
-                                                        </div>
-                                                    @endif
                                                 </td>
                                                 <td class="text-center">
                                                     @if($availableInMain == 0)
                                                         <span class="badge bg-danger text-white rounded-pill px-2.5 py-1.5 small shadow-xs d-inline-flex align-items-center gap-1">
                                                             <i class="fas fa-times-circle"></i> غير متوفر بالمخزن الرئيسي
                                                         </span>
-                                                        @if($otherLocationsStock > 0)
-                                                            <small class="text-muted d-block mt-1">توجد كميات بأقسام أخرى بالمستشفى</small>
-                                                        @endif
                                                     @elseif($isShortage)
                                                         <span class="badge bg-danger text-white rounded-pill px-2.5 py-1.5 small shadow-xs d-inline-flex align-items-center gap-1">
                                                             <i class="fas fa-exclamation-triangle"></i> المطلوب أكثر من المتوفر (عجز {{ $requestedQty - $availableInMain }})

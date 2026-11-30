@@ -636,12 +636,7 @@ class StockTransferController extends Controller
             ->where('current_qty', '>', 0);
 
         if ($effectiveFromLocationId) {
-            $fromLocationBatchesQuery->where(function ($q) use ($effectiveFromLocationId, $isMain) {
-                $q->where('location_id', $effectiveFromLocationId);
-                if ($isMain) {
-                    $q->orWhereNull('location_id');
-                }
-            });
+            $fromLocationBatchesQuery->where('location_id', $effectiveFromLocationId);
         }
         $fromLocationBatches = $fromLocationBatchesQuery->get();
 
@@ -650,34 +645,12 @@ class StockTransferController extends Controller
             $fromLocationQuantities[$pid] = (int) $fromLocationBatches->where('product_id', $pid)->sum('current_qty');
         }
 
-        // إجمالي المتوفر الفعلي في كافة مخازن وأقسام المستشفى مع تفصيل أماكن التواجد
-        $allHospitalBatches = StockBatch::with('location')
-            ->whereIn('product_id', $productIds)
-            ->where('current_qty', '>', 0)
-            ->get();
-
-        $hospitalTotalQuantities = [];
-        $hospitalLocationBreakdown = [];
-        foreach ($productIds as $pid) {
-            $pBatches = $allHospitalBatches->where('product_id', $pid);
-            $hospitalTotalQuantities[$pid] = (int) $pBatches->sum('current_qty');
-
-            $breakdown = $pBatches->groupBy('location_id')->map(function ($bGroup) {
-                $locName = $bGroup->first()->location?->name ?? 'المخزن الرئيسي (عام)';
-
-                return $locName.': '.$bGroup->sum('current_qty');
-            })->values()->all();
-            $hospitalLocationBreakdown[$pid] = $breakdown;
-        }
-
         $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
 
         return view('stock-transfers.requests.show', compact(
             'stockTransferRequest',
             'subLocationBatches',
             'fromLocationQuantities',
-            'hospitalTotalQuantities',
-            'hospitalLocationBreakdown',
             'products',
             'isAdmin'
         ));
@@ -752,12 +725,7 @@ class StockTransferController extends Controller
                 $specifiedBatchId = $item['batch_id'] ?? null;
 
                 $batchQuery = StockBatch::where('product_id', $productId)
-                    ->where(function ($q) use ($fromLocationId, $isMain) {
-                        $q->where('location_id', $fromLocationId);
-                        if ($isMain) {
-                            $q->orWhereNull('location_id');
-                        }
-                    })
+                    ->where('location_id', $fromLocationId)
                     ->where('current_qty', '>', 0);
 
                 if ($specifiedBatchId) {
