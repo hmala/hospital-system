@@ -79,6 +79,30 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 350 (2026-11-30 — `main`) — تخصيص مسار التغطية ونسب التحمل للعمليات الإضافية وفق مظلة قوى الأمن الداخلي والضمان، واحتساب تفصيل المطالبة ديناميكياً لكافة العمليات (Tailored MOI & Insurance Coverage Paths for Additional Operations, Dynamic Patient/Claim Share Calculation Across All Operations)**:
+  * **تخصيص مسار التغطية وفق مظلة قوى الأمن الداخلي والضمان ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php))**:
+    - توليد خيارات مسار التغطية (`getCoverageOptionsHtml`) ديناميكياً بحسب مظلة التأمين المطبقة للمريض:
+      * في حالات قوى الأمن الداخلي (`moi`):
+        1. `🛡️ حسب تغطية قوى الأمن الداخلي (العملية الأولى)` (ترث نسبة العملية الأولى تلقائياً 15% أو 0%).
+        2. `🛡️ نسبة 15% (القياسية للداخلية - مطالبة 85%)`.
+        3. `🛡️ إعفاء 0% (شهداء وجرحى الداخلية - مطالبة 100%)`.
+        4. `💵 كاش نقدي 100% (خارج تغطية الداخلية)`.
+        5. `✍️ نسبة مخصصة...` (تفتح حقل النسبة المخصصة).
+      * في حالات الضمان الصحي الوطني (`hi`):
+        1. `🛡️ مشمولة بالضمان الصحي الوطني (HI)`.
+        2. `💵 كاش نقدي 100% (خارج تغطية الضمان)`.
+        3. `✍️ نسبة مخصصة...`.
+      * في الحالات النقدية (`cash`):
+        1. `💵 حساب خاص نقدي (Cash 100%)`.
+    - ربط تحديث التغطيات دالة `refreshAdditionalOpsCoverageOptions()` بأي تغيير في نوع التأمين أو تفعيل خيار التأمين.
+  * **توسيع حاسبة ومربع تفصيل الداخلية (`updateMoiCalculations`)**:
+    - دمج أجور ونسب العمليات الإضافية مع العملية الأساسية لحساب إجمالي أجور العمليات (`totalMoiGross`)، ومجموع تحمل المريض (`totalMoiPatientShare`)، وصافي مطالبة وزارة الداخلية (`totalMoiClaimShare`).
+    - حساب نسبة التحمل الفعلية ديناميكياً وعرضها بوضوح (سواء إعفاء كامل 0%، أو 15%، أو نسبة مختلطة ناتجة عن عمليات فرعية مختلفة).
+  * **ضمان الجودة والاختبارات**:
+    - تحديث واجتياز اختبار الميزة `tests/Feature/SurgeryAdditionalOperationRowTest.php` (1 passed, 36 assertions).
+    - اجتياز اختبار `tests/Feature/SurgeryCreateModernWorkspaceTest.php` (1 passed, 20 assertions).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 349 (2026-11-30 — `main`) — إدراج ضمان قوى الأمن الداخلي (الداخلية - MOI) في قسم الخدج وتسعيرة الخدمات، نسب الاستقطاع المخصصة وتوحيد أسعار الضمان الصحي، المسار الثنائي للتخريج وتجميد العداد المالي، تصفية طباعة الوصفة، وصلاحيات طباعة التحاليل (NICU MOI Insurance Pricing & Copay, Custom Health Insurance Copay & Parity, Two-Step Discharge Workflow with Financial Stay Freezing, Prescription Print Filtering & Lab Results Print Authorization)**:
   * **المحور الأول: تسعيرة وتغطية ضمان قوى الأمن الداخلي (الداخلية - MOI) في الخدج**:
     - ترقية جدول خدمات الخدج (`nicu_services`) بإضافة حقل تسعيرة ضمان الداخلية `moi_price` وحالة التفعيل `is_moi_active`. في حال عدم تحديد سعر للداخلية، يعتمد النظام تلقائياً سعر الكاش اليومي للمستشفى (`daily_fee`).
@@ -104,6 +128,7 @@
     - حل مشكلة الخطأ 403 Forbidden عند محاولة طباعة نتائج التحاليل من إضبارة الخديج: منح صلاحية `view lab tests` و `view radiology` لأدوار `nicu_doctor` و `nicu_nurse` في `RolesAndPermissionsSeeder` وتحديث شروط التحقق في `LabStaffController` و `RadiologyStaffController`.
   * **ضمان الجودة**:
     - كتابة حزمة اختبارات ميزة متكاملة `tests/Feature/NicuMoiInsuranceAndTwoStepDischargeTest.php` واجتياز كافة الاختبارات الـ 7 بنجاح تام (7 passed, 36 assertions).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
 
 - **المرحلة 348 (2026-11-30) — إصلاح وتطوير اختيار العمليات الإضافية في شاشة حجز وتعديل العمليات الجراحية، دعم البحث الذكي للصنف والعملية بـ Select2، حل انحصار القوائم داخل الجدول، والمزامنة الثنائية الآمنة (Robust Additional Operation Row Select2 Sync, Table Dropdown Boundary Fix & Auto-Selection in Surgery Booking and Edit)**:

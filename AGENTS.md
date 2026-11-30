@@ -56,6 +56,33 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 350: تخصيص مسار التغطية ونسب التحمل للعمليات الإضافية وفق مظلة قوى الأمن الداخلي والضمان، واحتساب تفصيل المطالبة ديناميكياً لكافة العمليات Tailored MOI & Insurance Coverage Paths for Additional Operations, Dynamic Patient/Claim Share Calculation Across All Operations)
+
+### Done
+- **تخصيص مسار التغطية وفق مظلة قوى الأمن الداخلي والضمان ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php))**:
+  * بناء دالة `getCoverageOptionsHtml` لإنشاء خيارات مسار التغطية ديناميكياً بناءً على نوع التأمين المعتمد لحجز العملية:
+    - لعمليات قوى الأمن الداخلي (`moi`):
+      1. `🛡️ حسب تغطية قوى الأمن الداخلي (العملية الأولى)` (ترث نسبة العملية الأولى تلقائياً 15% أو 0%).
+      2. `🛡️ نسبة 15% (القياسية للداخلية - مطالبة 85%)`.
+      3. `🛡️ إعفاء 0% (شهداء وجرحى الداخلية - مطالبة 100%)`.
+      4. `💵 كاش نقدي 100% (خارج تغطية الداخلية)`.
+      5. `✍️ نسبة مخصصة...` (إظهار حقل إدخال نسبة التحمل يدوياً).
+    - لحالات الضمان الصحي الوطني (`hi`):
+      1. `🛡️ مشمولة بالضمان الصحي الوطني (HI)`.
+      2. `💵 كاش نقدي 100% (خارج تغطية الضمان)`.
+      3. `✍️ نسبة مخصصة...`.
+    - للحالات النقدية (`cash`):
+      1. `💵 حساب خاص نقدي (Cash 100%)`.
+  * تفعيل دالة `refreshAdditionalOpsCoverageOptions` لتحديث خيارات التغطية في كل صفوف العمليات الإضافية بمجرد تبديل نوع التأمين أو تفعيل/إلغاء التأمين في الترويسة.
+- **توسيع حاسبة ومربع تفصيل الداخلية (`updateMoiCalculations`)**:
+  * حساب إجمالي أجور العمليات (`totalMoiGross`) بدمج العملية الأساسية والعمليات الإضافية.
+  * حساب مجموع حصة المريض (`totalMoiPatientShare`) بتطبيق نسبة التحمل الخاصة بكل عملية على حدة (15%، 0%، 100%، أو النسبة المخصصة).
+  * احتساب صافي مطالبة وزارة الداخلية (`totalMoiClaimShare`) وعرض النسبة الفعالة بوضوح.
+- **ضمان الجودة والاختبارات**:
+  * كتابة واجتياز اختبار الميزة الشامل `tests/Feature/SurgeryAdditionalOperationRowTest.php` بنجاح تام (1 passed, 36 assertions).
+  * إعادة تشغيل واجتياز `tests/Feature/SurgeryCreateModernWorkspaceTest.php` (1 passed, 20 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 349: إدراج ضمان قوى الأمن الداخلي الداخلية في قسم الخدج وتسعيرة الخدمات، نسب الاستقطاع المخصصة وتوحيد أسعار الضمان، المسار الثنائي للتخريج وتجميد العداد المالي، تصفية طباعة الوصفة، وصلاحيات طباعة التحاليل NICU MOI Insurance Pricing & Copay, Custom Health Insurance Copay & Parity, Two-Step Discharge Workflow with Financial Stay Freezing, Prescription Print Filtering & Lab Results Print Authorization)
 
 ### Done

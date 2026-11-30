@@ -81,6 +81,10 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $this->assertStringContainsString('$feeInput.focus().select()', $createContent);
         $this->assertStringContainsString("\$('#surgical_operation_id').select2('open')", $createContent);
         $this->assertStringContainsString('$opSelect.select2(\'open\')', $createContent);
+        $this->assertStringContainsString('حسب تغطية قوى الأمن الداخلي (العملية الأولى)', $createContent);
+        $this->assertStringContainsString('القياسية للداخلية - مطالبة 85%', $createContent);
+        $this->assertStringContainsString('شهداء وجرحى الداخلية - مطالبة 100%', $createContent);
+        $this->assertStringContainsString('كاش نقدي 100% (خارج تغطية الداخلية)', $createContent);
 
         // 2. تجربة حفظ عملية جراحية مع عملية ثانية إضافية عبر الطلب الرسمي
         $postData = [
@@ -136,5 +140,9 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $this->assertStringContainsString('$feeInput.focus().select()', $editContent);
         $this->assertStringContainsString("\$('#surgical_operation_id').select2('open')", $editContent);
         $this->assertStringContainsString('$opSelect.select2(\'open\')', $editContent);
+        $this->assertStringContainsString('حسب تغطية قوى الأمن الداخلي (العملية الأولى)', $editContent);
+        $this->assertStringContainsString('القياسية للداخلية - مطالبة 85%', $editContent);
+        $this->assertStringContainsString('شهداء وجرحى الداخلية - مطالبة 100%', $editContent);
+        $this->assertStringContainsString('كاش نقدي 100% (خارج تغطية الداخلية)', $editContent);
     }
 }

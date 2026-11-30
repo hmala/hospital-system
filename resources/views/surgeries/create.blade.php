@@ -1177,7 +1177,42 @@ document.addEventListener('DOMContentLoaded', function() {
                     $('#bannerInsuranceLabel').text('حساب خاص (نقدي)');
                 }
             }
+            refreshAdditionalOpsCoverageOptions();
             updateMoiCalculations();
+        }
+
+        function getCoverageOptionsHtml(selectedVal = 'default') {
+            const isApplyInsurance = $('input[name="apply_insurance"]:checked').val() === '1';
+            const isMoi = isApplyInsurance && (patientInsuranceType === 'moi');
+            const isHi = isApplyInsurance && (patientInsuranceType === 'hi');
+
+            if (isMoi) {
+                return `
+                    <option value="default" ${selectedVal === 'default' ? 'selected' : ''}>🛡️ {{ __('حسب تغطية قوى الأمن الداخلي (العملية الأولى)') }}</option>
+                    <option value="15" ${selectedVal === '15' ? 'selected' : ''}>🛡️ {{ __('نسبة 15% (القياسية للداخلية - مطالبة 85%)') }}</option>
+                    <option value="0" ${selectedVal === '0' ? 'selected' : ''}>🛡️ {{ __('إعفاء 0% (شهداء وجرحى الداخلية - مطالبة 100%)') }}</option>
+                    <option value="100" ${selectedVal === '100' ? 'selected' : ''}>💵 {{ __('كاش نقدي 100% (خارج تغطية الداخلية)') }}</option>
+                    <option value="custom" ${!['default', '15', '0', '100'].includes(selectedVal) ? 'selected' : ''}>✍️ {{ __('نسبة مخصصة...') }}</option>
+                `;
+            } else if (isHi) {
+                return `
+                    <option value="default" ${selectedVal !== '100' && selectedVal !== 'custom' ? 'selected' : ''}>🛡️ {{ __('مشمولة بالضمان الصحي الوطني (HI)') }}</option>
+                    <option value="100" ${selectedVal === '100' ? 'selected' : ''}>💵 {{ __('كاش نقدي 100% (خارج تغطية الضمان)') }}</option>
+                    <option value="custom" ${selectedVal === 'custom' || (!['default', '100'].includes(selectedVal) && selectedVal) ? 'selected' : ''}>✍️ {{ __('نسبة مخصصة...') }}</option>
+                `;
+            } else {
+                return `
+                    <option value="100" selected>💵 {{ __('حساب خاص نقدي (Cash 100%)') }}</option>
+                `;
+            }
+        }
+
+        function refreshAdditionalOpsCoverageOptions() {
+            $('.additional-op-row').each(function() {
+                const $choice = $(this).find('.add-op-coverage-choice');
+                const curVal = $choice.val() || 'default';
+                $choice.html(getCoverageOptionsHtml(curVal));
+            });
         }
 
         function updateMoiCalculations() {
@@ -1189,13 +1224,45 @@ document.addEventListener('DOMContentLoaded', function() {
             if (checkedRadio.length) {
                 copayPct = parseFloat(checkedRadio.val());
             }
+
+            let totalMoiGross = primaryFee;
+            let totalMoiPatientShare = Math.round(primaryFee * (copayPct / 100));
+
+            $('.additional-op-row').each(function() {
+                const addFeeVal = $(this).find('.add-op-fee').val() || '0';
+                const addFee = parseInt(addFeeVal.replace(/[^0-9]/g, ''), 10) || 0;
+                const choice = $(this).find('.add-op-coverage-choice').val() || 'default';
+                
+                let addPct = copayPct;
+                if (choice === '15') addPct = 15;
+                else if (choice === '0') addPct = 0;
+                else if (choice === '100') addPct = 100;
+                else if (choice === 'custom') {
+                    const customVal = $(this).find('.add-op-copay-val').val();
+                    addPct = customVal !== '' ? parseFloat(customVal) : copayPct;
+                }
+
+                totalMoiGross += addFee;
+                totalMoiPatientShare += Math.round(addFee * (addPct / 100));
+            });
             
-            const patientShare = Math.round(primaryFee * (copayPct / 100));
-            const claimShare = Math.max(0, primaryFee - patientShare);
+            const totalMoiClaimShare = Math.max(0, totalMoiGross - totalMoiPatientShare);
             
-            $('#moiGrossFeeDisp').text(primaryFee.toLocaleString('en-US') + ' د.ع');
-            $('#moiPatientShareDisp').text(patientShare.toLocaleString('en-US') + ' د.ع' + (copayPct === 0 ? ' (إعفاء كامل)' : ` (${copayPct}%)`));
-            $('#moiClaimShareDisp').text(claimShare.toLocaleString('en-US') + ' د.ع');
+            let shareSuffix = '';
+            if (totalMoiPatientShare === 0 && totalMoiGross > 0) {
+                shareSuffix = ' (إعفاء كامل 0%)';
+            } else if (totalMoiGross > 0) {
+                const effPct = Math.round((totalMoiPatientShare / totalMoiGross) * 100);
+                shareSuffix = ` (حوالي ${effPct}%)`;
+            } else if (copayPct === 0) {
+                shareSuffix = ' (إعفاء كامل)';
+            } else {
+                shareSuffix = ` (${copayPct}%)`;
+            }
+
+            $('#moiGrossFeeDisp').text(totalMoiGross.toLocaleString('en-US') + ' د.ع');
+            $('#moiPatientShareDisp').text(totalMoiPatientShare.toLocaleString('en-US') + ' د.ع' + shareSuffix);
+            $('#moiClaimShareDisp').text(totalMoiClaimShare.toLocaleString('en-US') + ' د.ع');
             
             $('#tile_copay_15, #tile_copay_0, #tile_copay_100').removeClass('border-primary border-success border-secondary shadow-sm');
             if (copayPct === 15) {
@@ -1404,7 +1471,11 @@ document.addEventListener('DOMContentLoaded', function() {
             selOption = '15';
         } else if (String(initialCopay) === '0') {
             selOption = '0';
+        } else if (initialCopay !== null && initialCopay !== undefined && initialCopay !== '') {
+            selOption = 'custom';
         }
+
+        const coverageOptionsHtml = getCoverageOptionsHtml(selOption);
 
         const rowHtml = `
             <tr class="additional-op-row align-middle bg-white" id="add_op_row_${idx}">
@@ -1430,11 +1501,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <td>
                     <div class="d-flex flex-column gap-1">
                         <select name="additional_operations[${idx}][coverage_choice]" class="form-select form-select-sm add-op-coverage-choice fw-bold" style="font-size: 0.78rem;">
-                            <option value="default" ${selOption === 'default' ? 'selected' : ''}>🛡️ {{ __('حسب تغطية الضمان الأصلية') }}</option>
-                            <option value="15" ${selOption === '15' ? 'selected' : ''}>🛡️ {{ __('نسبة 15% (مطالبة 85%)') }}</option>
-                            <option value="0" ${selOption === '0' ? 'selected' : ''}>🛡️ {{ __('إعفاء 0% (مطالبة 100%)') }}</option>
-                            <option value="100" ${selOption === '100' ? 'selected' : ''}>💵 {{ __('كاش نقدي 100% (خارج التغطية)') }}</option>
-                            <option value="custom" ${!['default', '15', '0', '100'].includes(selOption) ? 'selected' : ''}>✍️ {{ __('نسبة مخصصة...') }}</option>
+                            ${coverageOptionsHtml}
                         </select>
                         <input type="hidden" name="additional_operations[${idx}][coverage_type]" class="add-op-coverage-type" value="${selOption === '100' ? 'cash' : 'insurance'}">
                         <div class="input-group input-group-sm add-op-custom-copay-box mt-0.5 ${!['default', '15', '0', '100'].includes(selOption) ? '' : 'd-none'}">
