@@ -3520,10 +3520,17 @@ class CashierController extends Controller
             'consultations.doctor.user',
             'consultations.doctor.department',
         ])
-            ->whereNull('discharged_at')
             ->where(function ($q) use ($pendingSurgeryCondition) {
-                $q->where($pendingSurgeryCondition)
-                    ->orWhereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed']);
+                $q->where(function ($activeQ) use ($pendingSurgeryCondition) {
+                    $activeQ->whereNull('discharged_at')
+                        ->where(function ($innerQ) use ($pendingSurgeryCondition) {
+                            $innerQ->where($pendingSurgeryCondition)
+                                ->orWhereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed']);
+                        });
+                })->orWhere(function ($dischargedPendingQ) use ($pendingSurgeryCondition) {
+                    $dischargedPendingQ->whereNotNull('discharged_at')
+                        ->where($pendingSurgeryCondition);
+                });
             })
             ->orderBy('scheduled_date', 'desc')
             ->get();
@@ -3533,12 +3540,12 @@ class CashierController extends Controller
         })->values();
 
         $inpatientSurgeries = $allActiveSurgeries->filter(function (Surgery $surgery) {
-            return ! $surgery->calculatePendingItemsBreakdown()['has_any_pending_reason'] && $surgery->status !== 'cancelled';
+            return is_null($surgery->discharged_at) && ! $surgery->calculatePendingItemsBreakdown()['has_any_pending_reason'] && $surgery->status !== 'cancelled';
         })->values();
 
         // حالات الرقود السريري المميزة (بدون عملية جراحية)
         $bedAdmissions = $allActiveSurgeries->filter(function (Surgery $surgery) {
-            return (bool) $surgery->is_inpatient && $surgery->status !== 'cancelled';
+            return is_null($surgery->discharged_at) && (bool) $surgery->is_inpatient && $surgery->status !== 'cancelled';
         })->values();
 
         // أطفال ورعاية الخدج النشطون بانتظار التسوية المالية أو براءة الذمة
@@ -4253,7 +4260,7 @@ class CashierController extends Controller
         $hasPendingConsultations = ! $isCancelled && $surgery->consultations()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
         $isPricePendingReview = ! $isCancelled && $surgery->billing_status === 'pending_review';
 
-        if ($surgery->discharged_at) {
+        if ($surgery->discharged_at && ! $surgery->calculatePendingItemsBreakdown()['has_any_pending_reason']) {
             return redirect()->route('cashier.surgeries.index')
                 ->with('warning', 'تم تخريج المريض نهائياً وبراءة ذمته مسبقاً ولا يمكن فتح نموذج الدفع.');
         }
@@ -4688,7 +4695,7 @@ class CashierController extends Controller
         $hasPendingRad = $surgery->radiologyTests()->where('payment_status', '!=', 'paid')->exists();
         $hasPendingConsultations = $surgery->consultations()->where('payment_status', '!=', 'paid')->exists();
 
-        if ($surgery->discharged_at) {
+        if ($surgery->discharged_at && ! $surgery->calculatePendingItemsBreakdown()['has_any_pending_reason']) {
             return redirect()->route('cashier.surgeries.index')
                 ->with('error', 'تم تخريج المريض نهائياً وبراءة ذمته مسبقاً.');
         }

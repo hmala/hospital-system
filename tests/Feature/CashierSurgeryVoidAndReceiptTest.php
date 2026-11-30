@@ -324,4 +324,60 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         $printResponse->assertSee('650,000');
         $printResponse->assertSee('الخدمات المنفذة المستبقاة بالمستشفى');
     }
+
+    public function test_discharged_surgery_reopened_for_rebill_appears_in_cashier_and_allows_repayment(): void
+    {
+        $payment = Payment::create([
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'surgery_id' => $this->surgery->id,
+            'receipt_number' => 'REC-DISCHARGED-REOPEN',
+            'amount' => 400000,
+            'total_amount' => 400000,
+            'patient_share' => 400000,
+            'insurance_share' => 0,
+            'payment_method' => 'cash',
+            'payment_type' => 'surgery',
+            'description' => "دفع رسوم العملية الجراحية: ناظور تشخيصي (ID: #{$this->surgery->id})",
+            'paid_at' => now(),
+        ]);
+
+        // المريض مخرّج نهائياً ومكتمل الدفع
+        $this->surgery->update([
+            'status' => 'completed',
+            'payment_status' => 'paid',
+            'surgery_fee_paid' => 'paid',
+            'surgery_fee_paid_amount' => 400000,
+            'discharged_at' => now(),
+        ]);
+
+        // إعادة فتح الوصل للتصحيح (rebill)
+        $this->actingAs($this->admin)->post(route('cashier.payments.void', $payment->id), [
+            'void_type' => 'rebill',
+            'void_reason' => 'إعادة فتح لإعادة التسديد',
+        ])->assertRedirect();
+
+        $this->assertEquals('pending', $this->surgery->fresh()->payment_status);
+
+        // يظهر المريض في شاشة كاشير العمليات رغم وجود discharged_at
+        $indexResponse = $this->actingAs($this->admin)->get(route('cashier.surgeries.index'));
+        $indexResponse->assertOk();
+        $indexResponse->assertSee($this->patient->user->name);
+
+        // يفتح نموذج الدفع بدون إعادة توجيه
+        $paymentPage = $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $this->surgery));
+        $paymentPage->assertOk();
+
+        // يقبل إعادة التسديد
+        $payResponse = $this->actingAs($this->admin)->post(route('cashier.surgeries.payment.process', $this->surgery), [
+            'pay_surgery' => '1',
+            'pay_room' => '1',
+            'amount' => $this->surgery->getTotalSurgeryPatientFee(),
+            'payment_method' => 'cash',
+        ]);
+        $payResponse->assertSessionHasNoErrors();
+        $payResponse->assertRedirect();
+        $this->assertEquals('paid', $this->surgery->fresh()->surgery_fee_paid);
+        $this->assertEquals(400000, (float) $this->surgery->fresh()->surgery_fee_paid_amount);
+    }
 }
