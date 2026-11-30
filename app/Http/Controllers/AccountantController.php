@@ -221,6 +221,7 @@ class AccountantController extends Controller
 
         $surgery->loadMissing([
             'patient.user',
+            'patient.healthInsuranceCategory',
             'doctor.user',
             'anesthesiologist.user',
             'anesthesiologist2.user',
@@ -228,10 +229,12 @@ class AccountantController extends Controller
             'room',
             'operationTheater',
             'operationTheaterStation',
+            'anesthesiaStation',
+            'surgeonStation',
             'surgicalOperation',
             'additionalOperations.surgicalOperation',
             'medicalDevices',
-            'extraServices',
+            'extraServices.service',
             'labTests.labTest',
             'radiologyTests.radiologyType',
             'consultations.doctor.user',
@@ -358,6 +361,47 @@ class AccountantController extends Controller
         $user = Auth::user();
         $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
 
+        // تحديد نوع التأمين والتغطية وفئة الضمان ونسب الاستقطاع
+        $insuranceType = $surgery->insurance_type ?: ($surgery->patient?->insurance_type ?: 'none');
+        $isHealthInsurance = in_array($insuranceType, ['hi', 'health_insurance'], true);
+        $isMoi = ($insuranceType === 'moi');
+
+        $insuranceCategory = null;
+        if ($isHealthInsurance) {
+            $catCode = $surgery->policy_category ?: ($surgery->patient?->healthInsuranceCategory?->code ?: ($surgery->patient?->insurance_category ?: 'H'));
+            $insuranceCategory = \App\Models\HealthInsuranceCategory::where('code', $catCode)->first()
+                ?: \App\Models\HealthInsuranceCategory::where('code', 'H')->first();
+        }
+
+        // نسبة التحمل الخاصة بالعملية
+        $copayPercentage = 0.0;
+        if ($isHealthInsurance) {
+            $copayPercentage = $surgery->copay_percentage !== null
+                ? (float) $surgery->copay_percentage
+                : (float) ($insuranceCategory?->surgery_copay ?? 25.0);
+        } elseif ($isMoi) {
+            $copayPercentage = $surgery->copay_percentage !== null
+                ? (float) $surgery->copay_percentage
+                : 15.0; // افتراضياً في الداخلية إما 15% أو 0%
+        }
+
+        // المبلغ الأساسي للعملية الجراحية المسجلة (المستهدف بالتوزيع بالشيت)
+        $registeredSurgeryFee = (float) $surgery->getTotalSurgeryPatientFee();
+        if ($registeredSurgeryFee <= 0 && $surgery->surgery_fee > 0) {
+            $registeredSurgeryFee = (float) $surgery->surgery_fee;
+        }
+
+        // استقطاعات الضمان الصحي الـ 15% الثابتة (6% بنك + 5% ربح ضمان + 4% متفرقة)
+        $hiBankLoanInterest = round($registeredSurgeryFee * 0.06, 2);
+        $hiInsuranceProfit = round($registeredSurgeryFee * 0.05, 2);
+        $hiMiscRevenue = round($registeredSurgeryFee * 0.04, 2);
+        $hiTotalDeductions = $hiBankLoanInterest + $hiInsuranceProfit + $hiMiscRevenue; // 15%
+
+        // استقطاعات قوى الأمن الداخلي (الداخلية - MOI):
+        // 2% رسوم ضمان الداخلية، وإذا استلمت المستشفى 15% من المريض، فإن الصافي 13% يذهب إيراداً للمستشفى
+        $moiFeeAmount = round($registeredSurgeryFee * 0.02, 2);
+        $moiHospitalNetRevenue = ($copayPercentage >= 15.0) ? round($registeredSurgeryFee * 0.13, 2) : 0.0;
+
         return view('accountant.surgeries.review-form', compact(
             'surgery',
             'orConsumables',
@@ -369,13 +413,25 @@ class AccountantController extends Controller
             'surgicalAssistants',
             'totalPaidInCashier',
             'totalSurgeryFee',
+            'registeredSurgeryFee',
             'devicesTotal',
             'roomFee',
             'roomDays',
             'durationMinutes',
             'settlement',
             'isLocked',
-            'canReopen'
+            'canReopen',
+            'insuranceType',
+            'isHealthInsurance',
+            'isMoi',
+            'insuranceCategory',
+            'copayPercentage',
+            'hiBankLoanInterest',
+            'hiInsuranceProfit',
+            'hiMiscRevenue',
+            'hiTotalDeductions',
+            'moiFeeAmount',
+            'moiHospitalNetRevenue'
         ));
     }
 
@@ -678,6 +734,52 @@ class AccountantController extends Controller
                 'debit' => 0,
                 'credit' => (float) $settlement->other_fees,
                 'note' => 'متفرقات الكاشير وفتح طبلة',
+            ];
+        }
+
+        $breakdown = $settlement->distribution_breakdown ?? [];
+        if (! empty($breakdown['hi_bank_loan_interest']) && (float) $breakdown['hi_bank_loan_interest'] > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => '3312',
+                'name' => 'مصروفات وفوائد مصرفية (قرض تمويل مستحقات الضمان 6%)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $breakdown['hi_bank_loan_interest'],
+                'note' => 'فائدة قرض المصرف عن مطالبات الضمان للعملية #'.$surgery->id,
+            ];
+        }
+        if (! empty($breakdown['hi_insurance_profit']) && (float) $breakdown['hi_insurance_profit'] > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => '3361',
+                'name' => 'عمولات وأرباح هيئة الضمان الصحي (5%)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $breakdown['hi_insurance_profit'],
+                'note' => 'ربح هيئة الضمان الصحي عن العملية #'.$surgery->id,
+            ];
+        }
+        if (! empty($breakdown['hi_misc_revenue']) && (float) $breakdown['hi_misc_revenue'] > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => '431218',
+                'name' => 'إيرادات متفرقة للمستشفى (حصة إدارية من الضمان 4%)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $breakdown['hi_misc_revenue'],
+                'note' => 'إيرادات متفرقة عن العملية #'.$surgery->id,
+            ];
+        }
+        if (! empty($breakdown['moi_fee_amount']) && (float) $breakdown['moi_fee_amount'] > 0) {
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => '2328',
+                'name' => 'أمانات ورسوم ضمان قوى الأمن الداخلي (الداخلية 2%)',
+                'cost_center' => '641 - صالة العمليات',
+                'debit' => 0,
+                'credit' => (float) $breakdown['moi_fee_amount'],
+                'note' => 'رسوم ضمان قوى الأمن الداخلي عن العملية #'.$surgery->id,
             ];
         }
 

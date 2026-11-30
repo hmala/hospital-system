@@ -447,4 +447,80 @@ class SurgeryAccountantSettlementTest extends TestCase
         // التحقق من أن المبلغ المقبوض يظهر 0 د.ع ولا يتم تعويضه بسعر العملية الكامل
         $response->assertSee('المبلغ المقبوض: 0 د.ع');
     }
+
+    public function test_review_form_renders_package_inclusion_warnings_and_health_insurance_breakdown(): void
+    {
+        // 1. إضافة خدمة إضافية وتحليل مختبري مشمولين بالباقة
+        \App\Models\SurgeryExtraService::create([
+            'surgery_id' => $this->surgery->id,
+            'name' => 'مفرش عمليات جراحي معقم',
+            'price' => 15000,
+            'paid_amount' => 15000,
+            'payment_status' => 'paid',
+            'is_package_included' => true,
+        ]);
+
+        \App\Models\SurgeryExtraService::create([
+            'surgery_id' => $this->surgery->id,
+            'name' => 'خدمة فتح طبلة منفصلة',
+            'price' => 10000,
+            'paid_amount' => 10000,
+            'payment_status' => 'paid',
+            'is_package_included' => false,
+        ]);
+
+        // 2. ضبط التأمين كضمان صحي فئة H (تحمل 25%)
+        $this->surgery->update([
+            'insurance_type' => 'hi',
+            'policy_category' => 'H',
+            'copay_percentage' => 25.0,
+            'surgery_type' => 'استئصال المرارة بالناظور',
+        ]);
+
+        // 3. زيارة الشاشة والتأكد من عناصر التصميم والرسائل
+        $response = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', $this->surgery->id));
+
+        $response->assertStatus(200);
+        $response->assertSee('استئصال المرارة بالناظور');
+        $response->assertSee('الفئة H');
+        $response->assertSee('مفرش عمليات جراحي معقم');
+        $response->assertSee('مشمولة بالباقة (استقطاع من العملية)');
+        $response->assertSee('منفصلة (تُسدد بحساب مستقل)');
+        $response->assertSee('فائدة قرض المصرف (تمويل مستحقات الضمان - 6%)');
+        $response->assertSee('ربح هيئة الضمان الصحي (عمولة الضمان - 5%)');
+        $response->assertSee('إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)');
+        $response->assertSee('الملاحظات الجراحية واستخدام الأجهزة');
+
+        // 4. تسوية العملية وحفظ التوزيع مع الاستقطاعات
+        $fee = (float) $this->surgery->getTotalSurgeryPatientFee();
+        $payload = [
+            'surgeon_id' => $this->surgeon->id,
+            'total_patient_fee' => $fee,
+            'total_paid_amount' => $fee,
+            'surgeon_share' => round($fee * 0.40),
+            'anesthesiologist_share' => round($fee * 0.15),
+            'or_fee' => round($fee * 0.30),
+            'distribution_breakdown' => [
+                'hi_bank_loan_interest' => round($fee * 0.06),
+                'hi_insurance_profit' => round($fee * 0.05),
+                'hi_misc_revenue' => round($fee * 0.04),
+            ],
+        ];
+
+        $settleRes = $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload);
+        $settleRes->assertSessionHas('success');
+
+        $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->first();
+        $this->assertNotNull($settlement);
+        $this->assertEquals(round($fee * 0.06), $settlement->distribution_breakdown['hi_bank_loan_interest']);
+
+        // 5. التحقق من ظهور أسطر الاستقطاع في واجهة الترحيل
+        $postingRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingRes->assertStatus(200);
+        $postingRes->assertSee('3312');
+        $postingRes->assertSee('3361');
+    }
 }

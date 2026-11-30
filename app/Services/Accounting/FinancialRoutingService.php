@@ -517,6 +517,63 @@ class FinancialRoutingService
                 $totalCreditAllocated += $settlement->other_fees;
             }
 
+            // 7.2 استقطاعات الضمان الصحي المؤسسية والداخلية من شيت التوزيع
+            $breakdown = $settlement->distribution_breakdown ?? [];
+            if (! empty($breakdown['hi_bank_loan_interest']) && (float) $breakdown['hi_bank_loan_interest'] > 0) {
+                $bankLoanAcc = Account::where('code', '3312')->first() ?? $orRevenueAcc;
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $bankLoanAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $breakdown['hi_bank_loan_interest'],
+                    'description' => "فائدة قرض المصرف عن مطالبات الضمان للعملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $breakdown['hi_bank_loan_interest'];
+            }
+
+            if (! empty($breakdown['hi_insurance_profit']) && (float) $breakdown['hi_insurance_profit'] > 0) {
+                $insuranceProfitAcc = Account::where('code', '3361')->first() ?? $orRevenueAcc;
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $insuranceProfitAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $breakdown['hi_insurance_profit'],
+                    'description' => "أرباح وعمولات هيئة الضمان الصحي عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $breakdown['hi_insurance_profit'];
+            }
+
+            if (! empty($breakdown['hi_misc_revenue']) && (float) $breakdown['hi_misc_revenue'] > 0) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $otherRevenueAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $breakdown['hi_misc_revenue'],
+                    'description' => "إيرادات متفرقة للمستشفى (حصة إدارية من الضمان) عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $breakdown['hi_misc_revenue'];
+            }
+
+            if (! empty($breakdown['moi_fee_amount']) && (float) $breakdown['moi_fee_amount'] > 0) {
+                $moiFeeAcc = Account::where('code', '2328')->first() ?? $orRevenueAcc;
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $moiFeeAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $breakdown['moi_fee_amount'],
+                    'description' => "رسوم ضمان قوى الأمن الداخلي عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $breakdown['moi_fee_amount'];
+            }
+
             // 8. الدائن: إيراد صالة العمليات وحصة المستشفى (4312111) المتبقية
             $hospitalRevenue = max(0.0, $totalAmount - $totalCreditAllocated);
             if ($hospitalRevenue > 0) {

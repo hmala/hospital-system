@@ -1,5 +1,24 @@
 @extends('layouts.app')
 
+@push('styles')
+<style>
+.surgery-active-choice {
+    border-color: #dc3545 !important;
+    color: #dc3545 !important;
+    background-color: rgba(220, 53, 69, 0.04) !important;
+    font-weight: 700 !important;
+}
+.surgery-active-choice:focus {
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.25) !important;
+}
+.hero-surgery-banner {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.08) 0%, rgba(13, 110, 253, 0.02) 100%);
+    border: 1px solid rgba(13, 110, 253, 0.25);
+}
+</style>
+@endpush
+
 @section('content')
 <div class="container-fluid px-3 px-md-4 py-3">
     <!-- Header Bar -->
@@ -30,11 +49,6 @@
                     </span>
                 @endif
             </div>
-            <p class="text-muted small mb-0 mt-1">
-                المريض: <strong class="text-dark">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong> |
-                رقم الإضبارة / الهوية: <strong class="text-dark">{{ $surgery->patient?->national_id ?? $surgery->patient?->medical_number ?? '-' }}</strong> |
-                العملية: <strong class="text-primary">{{ $surgery->surgery_type }}</strong>
-            </p>
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0 flex-wrap">
             @if($surgery->settlement)
@@ -56,6 +70,71 @@
             <a href="{{ route('accountant.surgeries.index') }}" class="btn btn-outline-secondary shadow-sm">
                 <i class="fas fa-arrow-right me-1"></i> العودة للقائمة
             </a>
+        </div>
+    </div>
+
+    <!-- 🌟 HERO SURGERY & INSURANCE BANNER (تكبير نوع العملية ونوع الضمان) -->
+    <div class="card hero-surgery-banner shadow-sm rounded-3 mb-3">
+        <div class="card-body p-3">
+            <div class="row align-items-center g-3">
+                <div class="col-lg-7">
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 fs-7 mb-1">
+                        <i class="fas fa-scalpel me-1"></i> العملية الجراحية المسجلة
+                    </span>
+                    <h2 class="fw-bold text-primary mb-1 font-monospace" style="font-size: 1.85rem; letter-spacing: -0.5px;">
+                        {{ $surgery->surgery_type }}
+                    </h2>
+                    <div class="text-muted small d-flex flex-wrap gap-3 align-items-center mt-2">
+                        <span><i class="fas fa-user text-secondary me-1"></i> المريض: <strong class="text-dark fs-6">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong></span>
+                        <span><i class="fas fa-id-card text-secondary me-1"></i> الإضبارة / الهوية: <strong class="text-dark">{{ $surgery->patient?->medical_number ?? $surgery->patient?->national_id ?? '-' }}</strong></span>
+                        <span><i class="fas fa-tag text-secondary me-1"></i> الدرجة: <span class="badge bg-secondary">{{ $surgery->surgery_classification ?? 'كبرى' }}</span></span>
+                    </div>
+                </div>
+                <div class="col-lg-5 text-lg-end">
+                    <small class="text-muted d-block mb-1 fw-semibold">نوع التغطية والضمان الصحي:</small>
+                    @if($isHealthInsurance)
+                        <div class="p-2 rounded-3 border bg-white shadow-sm d-inline-block text-start">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="badge px-3 py-1 fs-6 text-white" style="background-color: #6f42c1;">
+                                    <i class="fas fa-shield-alt me-1"></i> ضمان صحي وطني: الفئة {{ $insuranceCategory?->code ?? $surgery->policy_category ?? 'H' }}
+                                </span>
+                                <span class="badge bg-light text-dark border font-monospace">تحمل: {{ $copayPercentage }}%</span>
+                            </div>
+                            <div class="small text-muted">
+                                <strong>توزيع الاستقطاع:</strong> المريض ({{ $copayPercentage }}%) | مطالبة الضمان ({{ 100 - $copayPercentage }}%)
+                            </div>
+                            <div class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 mt-1 fs-8">
+                                <i class="fas fa-lock me-1"></i> استقطاع إلزامي: 15% (6% بنك + 5% ضمان + 4% متفرقة)
+                            </div>
+                        </div>
+                    @elseif($isMoi)
+                        <div class="p-2 rounded-3 border bg-white shadow-sm d-inline-block text-start">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="badge bg-dark text-white px-3 py-1 fs-6">
+                                    <i class="fas fa-user-shield text-warning me-1"></i> قوى الأمن الداخلي (MOI)
+                                </span>
+                                <span class="badge bg-warning text-dark border font-monospace">رسوم ضمان: 2%</span>
+                            </div>
+                            <div class="small text-muted">
+                                @if($copayPercentage >= 15)
+                                    <span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> المستشفى تستلم 15% (خصم 2% وصافي إيراد 13%)</span>
+                                @else
+                                    <span class="text-primary fw-bold"><i class="fas fa-check-circle me-1"></i> مشمولة بالكامل (تحمل المريض 0 د.ع)</span>
+                                @endif
+                            </div>
+                        </div>
+                    @else
+                        <div class="p-2 rounded-3 border bg-white shadow-sm d-inline-block text-start">
+                            <span class="badge bg-success text-white px-3 py-2 fs-6">
+                                <i class="fas fa-money-bill-wave me-1"></i> عملية خاصة / داخلية (نقدي - Cash)
+                            </span>
+                            <div class="small text-muted mt-1">
+                                تسوية نقدية 100% مع الصندوق / الكاشير
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 
@@ -101,8 +180,15 @@
         <div class="card-body p-3">
             <div class="row g-2 align-items-center">
                 <div class="col-md-3">
+                    <div class="p-2 border rounded bg-primary bg-opacity-10 text-center">
+                        <small class="text-muted d-block fw-bold">أجور العملية المسجلة (المستهدفة بالشيت)</small>
+                        <span class="fs-4 fw-bold text-primary font-monospace" id="header_registered_display">{{ number_format($registeredSurgeryFee) }}</span>
+                        <small class="text-muted">د.ع</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
                     <div class="p-2 border rounded bg-warning bg-opacity-10 text-center">
-                        <small class="text-muted d-block fw-bold">المبلغ المستلم بالوصل (الكاشير)</small>
+                        <small class="text-muted d-block fw-bold">المستلم بالكاشير (شامل المنفصل)</small>
                         <span class="fs-4 fw-bold text-dark font-monospace" id="header_paid_display">{{ number_format($totalPaidInCashier) }}</span>
                         <small class="text-muted">د.ع</small>
                     </div>
@@ -114,13 +200,6 @@
                             {{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? 'غير محدد' }}
                         </strong>
                         <small class="text-muted d-block">كود: {{ $surgery->doctor_id ? 'DOC-'.$surgery->doctor_id : '-' }}</small>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="p-2 border rounded bg-light text-center">
-                        <small class="text-muted d-block">اسم المريض</small>
-                        <strong class="text-dark fs-6">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong>
-                        <small class="text-muted d-block">إضبارة: {{ $surgery->patient?->medical_number ?? $surgery->patient?->national_id ?? '-' }}</small>
                     </div>
                 </div>
                 <div class="col-md-3">
@@ -153,14 +232,15 @@
             <div class="card-body p-3 bg-light bg-opacity-25">
                 <div class="row g-3">
                     <!-- الطبيب الجراح (بحث فوري ذكي) -->
+                    <!-- الطبيب الجراح (بحث فوري ذكي) -->
                     <div class="col-md-4 position-relative">
-                        <label class="form-label small fw-bold text-dark mb-1">
-                            الطبيب الجراح <span class="text-danger">*</span>
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-stethoscope me-1"></i> الطبيب الجراح <span class="text-danger">*</span>
                             <small class="text-muted fw-normal">(بحث فوري ذكي)</small>
                         </label>
                         <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
-                            <input type="text" id="surgeon_search_input" class="form-control form-control-sm border-primary"
+                            <span class="input-group-text bg-white border-danger"><i class="fas fa-search text-danger"></i></span>
+                            <input type="text" id="surgeon_search_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="ابحث باسم الجراح..." autocomplete="off"
                                    value="{{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
@@ -181,13 +261,13 @@
 
                     <!-- طبيب التخدير (بحث فوري ذكي) -->
                     <div class="col-md-4 position-relative">
-                        <label class="form-label small fw-bold text-dark mb-1">
-                            طبيب التخدير
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-syringe me-1"></i> طبيب التخدير
                             <small class="text-muted fw-normal">(بحث فوري ذكي)</small>
                         </label>
                         <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
-                            <input type="text" id="anesthesia_search_input" class="form-control form-control-sm"
+                            <span class="input-group-text bg-white border-danger"><i class="fas fa-search text-danger"></i></span>
+                            <input type="text" id="anesthesia_search_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="ابحث باسم طبيب التخدير..." autocomplete="off"
                                    value="{{ $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
@@ -211,8 +291,10 @@
 
                     <!-- نوع التخدير -->
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-dark mb-1">نوع التخدير</label>
-                        <select name="anesthesia_type" class="form-select form-select-sm" {{ $isLocked ? 'disabled' : '' }}>
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-mask-ventilator me-1"></i> نوع التخدير
+                        </label>
+                        <select name="anesthesia_type" class="form-select form-select-sm surgery-active-choice" {{ $isLocked ? 'disabled' : '' }}>
                             <option value="تخدير عام" {{ (old('anesthesia_type', $surgery->anesthesia_type) == 'تخدير عام') ? 'selected' : '' }}>تخدير عام (General)</option>
                             <option value="تخدير نصفي" {{ (old('anesthesia_type', $surgery->anesthesia_type) == 'تخدير نصفي') ? 'selected' : '' }}>تخدير نصفي (Spinal/Epidural)</option>
                             <option value="تخدير موضعي" {{ (old('anesthesia_type', $surgery->anesthesia_type) == 'تخدير موضعي') ? 'selected' : '' }}>تخدير موضعي (Local)</option>
@@ -223,18 +305,18 @@
 
                     <!-- مساعد الجراح (من قائمة surgical-assistants مع بحث ذكي) -->
                     <div class="col-md-4 position-relative">
-                        <label class="form-label small fw-bold text-dark mb-1">
-                            مساعد الجراح
-                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1" title="إدارة المساعدين">
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-user-nurse me-1"></i> مساعد الجراح
+                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1 text-danger" title="إدارة المساعدين">
                                 <i class="fas fa-external-link-alt"></i>
                             </a>
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="text" name="surgical_assistant_name" id="surgical_assistant_input" class="form-control form-control-sm"
+                            <input type="text" name="surgical_assistant_name" id="surgical_assistant_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="اختر أو اكتب مساعد الجراح..." autocomplete="off"
                                    value="{{ old('surgical_assistant_name', $surgery->surgical_assistant_name) }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
-                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
+                            <button class="btn btn-outline-danger dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="max-height: 200px; overflow-y: auto;">
                                 @php
                                     $surgAssts = $surgicalAssistants->where('type', 'surgical');
@@ -250,18 +332,18 @@
 
                     <!-- مساعد التخدير (من قائمة surgical-assistants) -->
                     <div class="col-md-4 position-relative">
-                        <label class="form-label small fw-bold text-dark mb-1">
-                            مساعد التخدير
-                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1">
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-syringe me-1"></i> مساعد التخدير
+                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1 text-danger">
                                 <i class="fas fa-external-link-alt"></i>
                             </a>
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="text" name="anesthesia_assistant_name" id="anesthesia_assistant_input" class="form-control form-control-sm"
+                            <input type="text" name="anesthesia_assistant_name" id="anesthesia_assistant_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="اختر أو اكتب مساعد التخدير..." autocomplete="off"
                                    value="{{ old('anesthesia_assistant_name', $surgery->anesthesia_assistant_name) }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
-                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
+                            <button class="btn btn-outline-danger dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="max-height: 200px; overflow-y: auto;">
                                 @php
                                     $anesAssts = $surgicalAssistants->where('type', 'anesthesia');
@@ -277,18 +359,18 @@
 
                     <!-- معين الصالة / القابلة (من قائمة surgical-assistants) -->
                     <div class="col-md-4 position-relative">
-                        <label class="form-label small fw-bold text-dark mb-1">
-                            معين الصالة / القابلة
-                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1">
+                        <label class="form-label small fw-bold text-danger mb-1">
+                            <i class="fas fa-hand-holding-medical me-1"></i> معين الصالة / القابلة
+                            <a href="{{ url('/surgical-assistants') }}" target="_blank" class="text-decoration-none fs-7 ms-1 text-danger">
                                 <i class="fas fa-external-link-alt"></i>
                             </a>
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="text" name="theater_attendant_name" id="theater_attendant_input" class="form-control form-control-sm"
+                            <input type="text" name="theater_attendant_name" id="theater_attendant_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="اختر أو اكتب معين الصالة / القابلة..." autocomplete="off"
                                    value="{{ old('theater_attendant_name', $surgery->theater_attendant_name) }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
-                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
+                            <button class="btn btn-outline-danger dropdown-toggle" type="button" data-bs-toggle="dropdown" {{ $isLocked ? 'disabled' : '' }}></button>
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="max-height: 200px; overflow-y: auto;">
                                 @php
                                     $attendants = $surgicalAssistants->where('type', 'theater_attendant');
@@ -305,9 +387,123 @@
             </div>
         </div>
 
+        <!-- 1.5 Collapsible Section: الملاحظات الجراحية واستخدام الأجهزة (Surgical Notes & Medical Devices) -->
+        <div class="card border-0 shadow-sm rounded-3 mb-3 border-start border-danger border-4">
+            <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center"
+                 data-bs-toggle="collapse" data-bs-target="#surgicalNotesAndDevicesCollapse" style="cursor: pointer;">
+                <span class="fw-bold text-dark">
+                    <i class="fas fa-clipboard-list text-danger me-2"></i>
+                    الملاحظات الجراحية واستخدام الأجهزة (Surgical Notes & Medical Devices)
+                </span>
+                <div class="d-flex align-items-center gap-2">
+                    @if($surgery->medicalDevices->isNotEmpty())
+                        <span class="badge bg-warning text-dark"><i class="fas fa-microscope me-1"></i> {{ $surgery->medicalDevices->count() }} أجهزة</span>
+                    @endif
+                    <span class="btn btn-sm btn-outline-danger py-0 px-2 fs-7">
+                        <i class="fas fa-chevron-down"></i> عرض / إخفاء
+                    </span>
+                </div>
+            </div>
+            <div class="collapse show" id="surgicalNotesAndDevicesCollapse">
+                <div class="card-body p-3 bg-light bg-opacity-25">
+                    <div class="row g-3">
+                        <!-- ملاحظات الجراحة ومساعد الجراح -->
+                        <div class="col-md-6">
+                            <div class="p-3 border rounded-3 bg-white h-100 shadow-sm">
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <strong class="text-danger small">
+                                        <i class="fas fa-user-nurse me-1"></i> ملاحظات الجراحة ومساعد الجراح
+                                    </strong>
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle fs-7">
+                                        {{ $surgery->surgical_assistant_name ?: 'مساعد الجراح' }}
+                                    </span>
+                                </div>
+                                <div class="small text-secondary" style="min-height: 60px; white-space: pre-line;">
+                                    {{ $surgery->operationTheaterStation?->procedure_notes 
+                                       ?? $surgery->operationTheaterStation?->notes 
+                                       ?? $surgery->surgical_notes 
+                                       ?? $surgery->notes 
+                                       ?? 'لا توجد ملاحظات جراحية مسجلة من الصالة.' }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ملاحظات التخدير ومساعد التخدير -->
+                        <div class="col-md-6">
+                            <div class="p-3 border rounded-3 bg-white h-100 shadow-sm">
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <strong class="text-info small">
+                                        <i class="fas fa-syringe me-1"></i> ملاحظات التخدير ومساعد التخدير
+                                    </strong>
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle fs-7">
+                                        {{ $surgery->anesthesia_assistant_name ?: 'مساعد التخدير' }}
+                                    </span>
+                                </div>
+                                <div class="small text-secondary" style="min-height: 60px; white-space: pre-line;">
+                                    {{ $surgery->anesthesiaStation?->notes 
+                                       ?? $surgery->anesthesia_notes 
+                                       ?? 'لا توجد ملاحظات تخدير مسجلة من محطة التخدير.' }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- الأجهزة والتقنيات الطبية المستخدمة بالصالة -->
+                        <div class="col-12">
+                            <div class="border rounded-3 bg-white p-3 shadow-sm">
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <strong class="text-dark small">
+                                        <i class="fas fa-microscope text-warning me-1"></i> الأجهزة والتقنيات المستخدمة في صالة العمليات (OR Medical Devices)
+                                    </strong>
+                                    <span class="badge bg-secondary font-monospace">{{ $surgery->medicalDevices->count() }} جهاز</span>
+                                </div>
+                                @if($surgery->medicalDevices->isNotEmpty())
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered table-hover mb-0 text-start small">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>الجهاز / التقنية</th>
+                                                    <th>الكود</th>
+                                                    <th>كلفة الاستخدام المسجلة</th>
+                                                    <th>حالة الباقة والشمول</th>
+                                                    <th>الحالة التشغيلية</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach($surgery->medicalDevices as $dev)
+                                                    @php
+                                                        $devFee = (float) ($dev->pivot->price ?? $dev->usage_price ?? 0);
+                                                    @endphp
+                                                    <tr>
+                                                        <td class="fw-bold">{{ $dev->name ?? $dev->device_name }}</td>
+                                                        <td><code>{{ $dev->code ?? 'DEV' }}</code></td>
+                                                        <td class="text-primary fw-bold font-monospace">{{ number_format($devFee) }} د.ع</td>
+                                                        <td>
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                                <i class="fas fa-exclamation-triangle me-1"></i> مشمولة بالباقة (استقطاع من العملية)
+                                                            </span>
+                                                        </td>
+                                                        <td><span class="badge bg-success">تم الاستخدام</span></td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @else
+                                    <div class="text-muted small text-center py-2">
+                                        <i class="fas fa-info-circle me-1"></i> لم يتم تسجيل أجهزة أو نواظير مستخدمة في محطة الصالة لهذه العملية.
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- 2. The Unified ERP Financial Settlement Sheet (شيت الاحتساب والتوزيع المالي الموحد) -->
         @php
-            $defaultTotalPaid = $totalPaidInCashier;
+            // أجور العملية المسجلة هي المستهدفة بالتوزيع في الشيت المالي
+            $defaultTotalPaid = $registeredSurgeryFee > 0 ? $registeredSurgeryFee : ($totalPaidInCashier > 0 ? $totalPaidInCashier : $totalSurgeryFee);
 
             // القيم الافتراضية للحصص
             $initSurgeonShare = $settlement ? $settlement->surgeon_share : ($defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.45) : 0);
@@ -329,6 +525,13 @@
                 ?: (float) $surgery->radiologyTests->sum('price');
             $paidExtraServicesTotal = (float) $surgery->extraServices->where('payment_status', 'paid')->sum('paid_amount')
                 ?: (float) $surgery->extraServices->sum('price');
+
+            $savedBreakdown = $settlement?->distribution_breakdown ?? [];
+            $valHiBank = isset($savedBreakdown['hi_bank_loan_interest']) ? (float)$savedBreakdown['hi_bank_loan_interest'] : $hiBankLoanInterest;
+            $valHiProfit = isset($savedBreakdown['hi_insurance_profit']) ? (float)$savedBreakdown['hi_insurance_profit'] : $hiInsuranceProfit;
+            $valHiMisc = isset($savedBreakdown['hi_misc_revenue']) ? (float)$savedBreakdown['hi_misc_revenue'] : $hiMiscRevenue;
+            $valMoiFee = isset($savedBreakdown['moi_fee_amount']) ? (float)$savedBreakdown['moi_fee_amount'] : $moiFeeAmount;
+            $valMoiNet = isset($savedBreakdown['moi_hospital_net_revenue']) ? (float)$savedBreakdown['moi_hospital_net_revenue'] : $moiHospitalNetRevenue;
         @endphp
 
         <div class="card border-0 shadow-sm rounded-3 mb-4 border-top border-primary border-3">
@@ -349,7 +552,7 @@
                         </button>
                     @endif
                     <span class="badge bg-dark px-3 py-2 fs-6">
-                        المستلم بالوصل: <span id="display_total_paid">{{ number_format($defaultTotalPaid) }}</span> د.ع
+                        أجور العملية المستهدفة للتوزيع: <span id="display_total_paid">{{ number_format($defaultTotalPaid) }}</span> د.ع
                     </span>
                 </div>
             </div>
@@ -552,20 +755,30 @@
                                                         <th>اسم الفحص المختبري</th>
                                                         <th>السعر</th>
                                                         <th>المسدد بالكاشير</th>
+                                                        <th>حالة الباقة والشمول</th>
                                                         <th>حالة الدفع</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
                                                     @foreach($surgery->labTests as $lt)
                                                         <tr>
-                                                            <td>{{ $lt->labTest?->name ?? 'تحليل مختبري' }}</td>
-                                                            <td>{{ number_format($lt->price) }} د.ع</td>
-                                                            <td class="text-success fw-bold">{{ number_format($lt->paid_amount) }} د.ع</td>
-                                                            <td>
-                                                                <span class="badge {{ $lt->payment_status === 'paid' ? 'bg-success' : 'bg-warning text-dark' }}">
-                                                                    {{ $lt->payment_status === 'paid' ? 'مسدد' : 'معلق' }}
-                                                                </span>
-                                                            </td>
+                                                             <td>{{ $lt->labTest?->name ?? 'تحليل مختبري' }}</td>
+                                                             <td>{{ number_format($lt->price) }} د.ع</td>
+                                                             <td class="text-success fw-bold">{{ number_format($lt->paid_amount) }} د.ع</td>
+                                                             <td>
+                                                                 @if($lt->is_package_included)
+                                                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                                         <i class="fas fa-exclamation-triangle me-1"></i> مشمولة بالباقة (استقطاع من العملية)
+                                                                     </span>
+                                                                 @else
+                                                                     <span class="badge bg-secondary-subtle text-secondary border">منفصلة (تُسدد بحساب مستقل)</span>
+                                                                 @endif
+                                                             </td>
+                                                             <td>
+                                                                 <span class="badge {{ $lt->payment_status === 'paid' ? 'bg-success' : 'bg-warning text-dark' }}">
+                                                                     {{ $lt->payment_status === 'paid' ? 'مسدد' : 'معلق' }}
+                                                                 </span>
+                                                             </td>
                                                         </tr>
                                                     @endforeach
                                                 </tbody>
@@ -605,6 +818,7 @@
                                                         <th>نوع الفحص الشعاعي</th>
                                                         <th>السعر</th>
                                                         <th>المسدد بالكاشير</th>
+                                                        <th>حالة الباقة والشمول</th>
                                                         <th>الحالة</th>
                                                     </tr>
                                                 </thead>
@@ -614,6 +828,15 @@
                                                             <td>{{ $rt->radiologyType?->name ?? 'فحص أشعة' }}</td>
                                                             <td>{{ number_format($rt->price) }} د.ع</td>
                                                             <td class="text-success fw-bold">{{ number_format($rt->paid_amount) }} د.ع</td>
+                                                            <td>
+                                                                @if($rt->is_package_included)
+                                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                                        <i class="fas fa-exclamation-triangle me-1"></i> مشمولة بالباقة (استقطاع من العملية)
+                                                                    </span>
+                                                                @else
+                                                                    <span class="badge bg-secondary-subtle text-secondary border">منفصلة (تُسدد بحساب مستقل)</span>
+                                                                @endif
+                                                            </td>
                                                             <td><span class="badge bg-success">مسدد</span></td>
                                                         </tr>
                                                     @endforeach
@@ -722,15 +945,25 @@
                                                         <th>الخدمة الإضافية / المتفرقات</th>
                                                         <th>السعر المسجل</th>
                                                         <th>المسدد بالكاشير</th>
+                                                        <th>حالة الباقة والشمول</th>
                                                         <th>حالة الدفع</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
                                                     @foreach($surgery->extraServices as $extra)
                                                         <tr>
-                                                            <td class="fw-bold">{{ $extra->service_name }}</td>
+                                                            <td class="fw-bold">{{ $extra->name ?: ($extra->service?->name ?? 'خدمة كاشير إضافية') }}</td>
                                                             <td>{{ number_format($extra->price) }} د.ع</td>
                                                             <td class="text-success fw-bold">{{ number_format($extra->paid_amount) }} د.ع</td>
+                                                            <td>
+                                                                @if($extra->is_package_included)
+                                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                                        <i class="fas fa-exclamation-triangle me-1"></i> مشمولة بالباقة (استقطاع من العملية)
+                                                                    </span>
+                                                                @else
+                                                                    <span class="badge bg-secondary-subtle text-secondary border">منفصلة (تُسدد بحساب مستقل)</span>
+                                                                @endif
+                                                            </td>
                                                             <td>
                                                                 <span class="badge {{ $extra->payment_status === 'paid' ? 'bg-success' : 'bg-warning text-dark' }}">
                                                                     {{ $extra->payment_status === 'paid' ? 'مدفوعة' : 'معلقة' }}
@@ -763,6 +996,116 @@
                                            value="{{ $initRoomFee }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+
+                            <!-- استقطاعات الضمان الصحي المؤسسية (15% ثابتة غير قابلة للتعديل) -->
+                            @if($isHealthInsurance)
+                                <tr class="table-danger bg-opacity-10 border-top border-danger">
+                                    <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
+                                    <td class="text-start ps-3 fw-bold text-danger">
+                                        <i class="fas fa-university me-1"></i> فائدة قرض المصرف (تمويل مستحقات الضمان - 6%)
+                                    </td>
+                                    <td class="text-start ps-2">مصروفات وفوائد مصرفية</td>
+                                    <td><span class="badge bg-danger font-monospace">3312</span></td>
+                                    <td>641 (صالة العمليات)</td>
+                                    <td>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                            <i class="fas fa-lock me-1"></i> 6% استقطاع إلزامي
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="distribution_breakdown[hi_bank_loan_interest]" id="hi_bank_loan_interest"
+                                               class="form-control form-control-sm text-center fw-bold text-danger sheet-input"
+                                               value="{{ $valHiBank }}" readonly oninput="recalcSheet()">
+                                        <input type="hidden" name="hi_bank_loan_interest" value="{{ $valHiBank }}">
+                                    </td>
+                                </tr>
+                                <tr class="table-danger bg-opacity-10">
+                                    <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
+                                    <td class="text-start ps-3 fw-bold text-danger">
+                                        <i class="fas fa-hand-holding-dollar me-1"></i> ربح هيئة الضمان الصحي (عمولة الضمان - 5%)
+                                    </td>
+                                    <td class="text-start ps-2">عمولات ومصروفات خدمات الضمان</td>
+                                    <td><span class="badge bg-danger font-monospace">3361</span></td>
+                                    <td>641 (صالة العمليات)</td>
+                                    <td>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                            <i class="fas fa-lock me-1"></i> 5% استقطاع إلزامي
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="distribution_breakdown[hi_insurance_profit]" id="hi_insurance_profit"
+                                               class="form-control form-control-sm text-center fw-bold text-danger sheet-input"
+                                               value="{{ $valHiProfit }}" readonly oninput="recalcSheet()">
+                                        <input type="hidden" name="hi_insurance_profit" value="{{ $valHiProfit }}">
+                                    </td>
+                                </tr>
+                                <tr class="table-success bg-opacity-10">
+                                    <td class="fw-bold text-success"><i class="fas fa-lock"></i></td>
+                                    <td class="text-start ps-3 fw-bold text-success">
+                                        <i class="fas fa-file-invoice-dollar me-1"></i> إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)
+                                    </td>
+                                    <td class="text-start ps-2">إيرادات طبية متفرقة</td>
+                                    <td><span class="badge bg-success font-monospace">431218</span></td>
+                                    <td>641 (صالة العمليات)</td>
+                                    <td>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <i class="fas fa-lock me-1"></i> 4% إيراد متفرقة
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="distribution_breakdown[hi_misc_revenue]" id="hi_misc_revenue"
+                                               class="form-control form-control-sm text-center fw-bold text-success sheet-input"
+                                               value="{{ $valHiMisc }}" readonly oninput="recalcSheet()">
+                                        <input type="hidden" name="hi_misc_revenue" value="{{ $valHiMisc }}">
+                                    </td>
+                                </tr>
+                            @endif
+
+                            <!-- استقطاعات قوى الأمن الداخلي (الداخلية - MOI) -->
+                            @if($isMoi)
+                                <tr class="table-danger bg-opacity-10 border-top border-danger">
+                                    <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
+                                    <td class="text-start ps-3 fw-bold text-danger">
+                                        <i class="fas fa-shield-halved me-1"></i> رسوم ضمان قوى الأمن الداخلي (الداخلية - 2%)
+                                    </td>
+                                    <td class="text-start ps-2">أمانات ورسوم جهات ضامنة</td>
+                                    <td><span class="badge bg-danger font-monospace">2328</span></td>
+                                    <td>641 (صالة العمليات)</td>
+                                    <td>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                            <i class="fas fa-lock me-1"></i> 2% رسوم ضمان
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="distribution_breakdown[moi_fee_amount]" id="moi_fee_amount"
+                                               class="form-control form-control-sm text-center fw-bold text-danger sheet-input"
+                                               value="{{ $valMoiFee }}" readonly oninput="recalcSheet()">
+                                        <input type="hidden" name="moi_fee_amount" value="{{ $valMoiFee }}">
+                                    </td>
+                                </tr>
+                                @if($copayPercentage >= 15.0)
+                                    <tr class="table-success bg-opacity-10">
+                                        <td class="fw-bold text-success"><i class="fas fa-check-circle"></i></td>
+                                        <td class="text-start ps-3 fw-bold text-success">
+                                            <i class="fas fa-hospital me-1"></i> صافي إيراد المستشفى من نسبة الداخلية (13%)
+                                        </td>
+                                        <td class="text-start ps-2">إيراد صالة العمليات</td>
+                                        <td><span class="badge bg-success font-monospace">4312111</span></td>
+                                        <td>641 (صالة العمليات)</td>
+                                        <td>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                <i class="fas fa-check-circle me-1"></i> 13% صافي إيراد
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <input type="number" step="any" min="0" name="distribution_breakdown[moi_hospital_net_revenue]" id="moi_hospital_net_revenue"
+                                                   class="form-control form-control-sm text-center fw-bold text-success sheet-input"
+                                                   value="{{ $valMoiNet }}" readonly oninput="recalcSheet()">
+                                            <input type="hidden" name="moi_hospital_net_revenue" value="{{ $valMoiNet }}">
+                                        </td>
+                                    </tr>
+                                @endif
+                            @endif
 
                             <!-- 12. صالة العمليات (حصة المستشفى الأساسية) -->
                             <tr class="table-success bg-opacity-10">
@@ -964,7 +1307,13 @@
         const extra = parseFloat(document.getElementById('other_fees')?.value) || 0;
         const room = parseFloat(document.getElementById('room_fee')?.value) || 0;
 
-        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant;
+        const hiBank = parseFloat(document.getElementById('hi_bank_loan_interest')?.value) || 0;
+        const hiProfit = parseFloat(document.getElementById('hi_insurance_profit')?.value) || 0;
+        const hiMisc = parseFloat(document.getElementById('hi_misc_revenue')?.value) || 0;
+        const moiFee = parseFloat(document.getElementById('moi_fee_amount')?.value) || 0;
+        const moiNet = parseFloat(document.getElementById('moi_hospital_net_revenue')?.value) || 0;
+
+        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant + hiBank + hiProfit + hiMisc + moiFee + moiNet;
         const remainingForOr = Math.max(0, totalPaid - subtotalOther);
 
         document.getElementById('surgeon_share').value = surgeon;
