@@ -79,6 +79,21 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 348 (2026-11-30) — إصلاح وتطوير اختيار العمليات الإضافية في شاشة حجز وتعديل العمليات الجراحية، دعم البحث الذكي للصنف والعملية بـ Select2، حل انحصار القوائم داخل الجدول، والمزامنة الثنائية الآمنة (Robust Additional Operation Row Select2 Sync, Table Dropdown Boundary Fix & Auto-Selection in Surgery Booking and Edit)**:
+  * **إصلاح وتطوير إضافة العمليات الإضافية ([resources/views/surgeries/create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [resources/views/surgeries/edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php))**:
+    - حل مشكلة انحصار واختفاء القائمة المنسدلة للعمليات الإضافية داخل الجدول المتجاوب بإرفاق القوائم بـ `dropdownParent: $(document.body)`.
+    - ترقية حقل "صنف العملية" الإضافية ليعمل بمكتبة `Select2` مع ميزة البحث السريع وتنسيق `bootstrap-5` المتناسق مع اتجاه RTL بدلاً من القائمة العادية الصامتة.
+    - إيقاف آلية التدمير `select2('destroy')` العنيفة التي كانت تسبب تصفير الاختيار ومسح القيم أو تجميد القائمة، واستبدالها بالتحديث الذكي النظيف للخيار المختار مع الحفاظ على الكائن.
+    - مزامنة ثنائية آمنة خالية من الحلقات التكرارية (`isSyncing flag`): اختيار العملية مباشرة يحدد صنفها تلقائياً، واختيار الصنف يصفي العمليات التابعة له بسلاسة.
+    - استخراج السعر وتحديث الملخص المالي بالاعتماد المباشر على مصفوفة العمليات الرسمية `allOperations` لحماية القيم من أي تراجع.
+  * **ضمان الجودة والاختبارات**:
+    - كتابة واجتياز اختبار الميزة الشامل `tests/Feature/SurgeryAdditionalOperationRowTest.php` بنجاح تام (1 passed, 20 assertions).
+    - إعادة فحص واجتياز `tests/Feature/SurgeryCreateModernWorkspaceTest.php` (1 passed, 20 assertions).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
+- **المرحلة 347 (2026-11-30) — مزامنة رصيد المخزن المصدر مع المخزن الرئيسي اللحظي في طلبات التحويل، إبراز كميات الأقسام المطلوبة وشارات الأرصدة الإجمالية بالمستشفى (Main Warehouse Real-Time Stock Sync for Transfer Requests, Requested Department Quantities & Hospital Multi-Location Badges)**:
+  * مزامنة رصيد المخزن المصدر لحظياً مع المخزن الرئيسي المركزي، وعرض كميات الأقسام المطلوبة بدقة، وشارات الأرصدة الإجمالية بالمستشفى `(+X بأقسام أخرى)`.
+
 - **المرحلة 346 (2026-11-30) — تطوير وتوحيد شريط تبويبات قسم الأشعة على نسق الشاشة بالكامل بدون التفاف، إبراز تبويب وبطاقة الخدج والحاضنات، تصحيح تفعيل حاويات التبويبات و 5 بطاقات أداء متجاوبة (Unified Full-Width Radiology Ribbon, 5 Responsive KPI Cards, First-Class NICU Visibility & Tab State Fixes)**:
   * **شريط التبويبات الرئيسي المتكامل على نسق الشاشة بالكامل ([index.blade.php](file:///c:/get/hospital-system/resources/views/radiology-staff/index.blade.php))**:
     - إنهاء مشكلة انحصار التبويبات الـ 8 في عمود جزئي ضيق (`col-lg-7`) كان يسبب انكسارها والتفافها على 2 إلى 4 أسطر متداخلة واختفاء قسم الخدج.

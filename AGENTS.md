@@ -56,6 +56,20 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 348: إصلاح وتطوير اختيار العمليات الإضافية في شاشة حجز وتعديل العمليات الجراحية، دعم البحث الذكي للصنف والعملية بـ Select2، حل انحصار القوائم داخل الجدول، والمزامنة الثنائية الآمنة Robust Additional Operation Row Select2 Sync, Table Dropdown Boundary Fix & Auto-Selection in Surgery Booking and Edit)
+
+### Done
+- **إصلاح وتطوير إضافة العمليات الإضافية ([resources/views/surgeries/create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [resources/views/surgeries/edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php))**:
+  * حل مشكلة انحصار واختفاء القائمة المنسدلة للعمليات الإضافية داخل الجدول المتجاوب بإرفاق القوائم بـ `dropdownParent: $(document.body)`.
+  * ترقية حقل "صنف العملية" الإضافية ليعمل بمكتبة `Select2` مع ميزة البحث السريع وتنسيق `bootstrap-5` المتناسق مع اتجاه RTL بدلاً من القائمة العادية الصامتة.
+  * إيقاف آلية التدمير `select2('destroy')` العنيفة التي كانت تسبب تصفير الاختيار ومسح القيم أو تجميد القائمة، واستبدالها بالتحديث الذكي النظيف للخيار المختار مع الحفاظ على الكائن.
+  * مزامنة ثنائية آمنة خالية من الحلقات التكرارية (`isSyncing flag`): اختيار العملية مباشرة يحدد صنفها تلقائياً، واختيار الصنف يصفي العمليات التابعة له بسلاسة.
+  * استخراج السعر وتحديث الملخص المالي بالاعتماد المباشر على مصفوفة العمليات الرسمية `allOperations` لحماية القيم من أي تراجع.
+- **ضمان الجودة والاختبارات**:
+  * كتابة واجتياز اختبار الميزة الشامل `tests/Feature/SurgeryAdditionalOperationRowTest.php` بنجاح تام (1 passed, 20 assertions).
+  * إعادة فحص واجتياز `tests/Feature/SurgeryCreateModernWorkspaceTest.php` (1 passed, 20 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 347: مزامنة رصيد المخزن المصدر مع المخزن الرئيسي اللحظي في طلبات التحويل، إبراز كميات الأقسام المطلوبة وشارات الأرصدة الإجمالية بالمستشفى Main Warehouse Real-Time Stock Sync for Transfer Requests, Requested Department Quantities & Hospital Multi-Location Badges)
 
 ### Done

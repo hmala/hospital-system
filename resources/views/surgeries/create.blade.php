@@ -965,7 +965,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const allCategories = {!! json_encode($categoriesList) !!};
     const allOperations = {!! json_encode($opsData) !!};
     allOperations.sort(function(a, b) {
-        return a.text.localeCompare(b.text, 'ar');
+        return (a.text || '').localeCompare(b.text || '', 'ar');
     });
 
     // زر طي/توسيع كل الأقسام
@@ -1354,7 +1354,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // تحديد الصنف تلقائياً من العملية إن لم يكن محدداً مسبقاً
         if (selectedOpId && !selectedCategory) {
-            const found = allOperations.find(o => o.id == selectedOpId);
+            const found = allOperations.find(o => String(o.id) === String(selectedOpId));
             if (found) selectedCategory = found.category;
         }
 
@@ -1367,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', function() {
         let opOptions = '<option value="">{{ __('-- اختر العملية --') }}</option>';
         allOperations.forEach(function(op) {
             if (!selectedCategory || op.category === selectedCategory) {
-                const isSelected = selectedOpId && op.id == selectedOpId ? 'selected' : '';
+                const isSelected = selectedOpId && String(op.id) === String(selectedOpId) ? 'selected' : '';
                 opOptions += `<option value="${op.id}" data-category="${op.category || ''}" data-fee="${op.fee || 0}" ${isSelected}>${op.text}</option>`;
             }
         });
@@ -1396,7 +1396,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 op-number-badge" style="font-size: 0.8rem;">العملية (${nextNumber})</span>
                 </td>
                 <td>
-                    <select class="form-select form-select-sm add-op-category" style="width: 100%;">
+                    <select class="form-select form-select-sm add-op-category select2-add-cat" style="width: 100%;">
                         ${catOptions}
                     </select>
                 </td>
@@ -1453,58 +1453,105 @@ document.addEventListener('DOMContentLoaded', function() {
         const $opSelect = $row.find('.select2-add-op');
 
         if (typeof $.fn.select2 !== 'undefined') {
+            $catSelect.select2({
+                theme: 'bootstrap-5',
+                dir: 'rtl',
+                width: '100%',
+                dropdownParent: $(document.body),
+                placeholder: 'اختر الصنف...',
+                allowClear: true,
+                language: {
+                    noResults: function() { return 'لا توجد نتائج'; },
+                    searching: function() { return 'جاري البحث...'; }
+                }
+            });
+
             $opSelect.select2({
                 theme: 'bootstrap-5',
                 dir: 'rtl',
                 width: '100%',
-                placeholder: 'اختر نوع العملية',
-                allowClear: true
+                dropdownParent: $(document.body),
+                placeholder: 'اختر نوع العملية...',
+                allowClear: true,
+                language: {
+                    noResults: function() { return 'لا توجد نتائج'; },
+                    searching: function() { return 'جاري البحث...'; }
+                }
             });
         }
 
-        // عند تغيير صنف العملية، يتم تصفية قائمة نوع العملية التابعة لهذا الصنف
+        let isSyncing = false;
+
+        // عند تغيير صنف العملية، يتم تصفية قائمة العمليات بسلاسة ومزامنتها دون تدمير Select2
         $catSelect.on('change', function() {
+            if (isSyncing) return;
             const cat = $(this).val();
+            const currentOpVal = $opSelect.val();
+
             let newOpOptions = '<option value="">{{ __('-- اختر العملية --') }}</option>';
+            let opStillExists = false;
+
             allOperations.forEach(function(op) {
                 if (!cat || op.category === cat) {
-                    newOpOptions += `<option value="${op.id}" data-category="${op.category || ''}" data-fee="${op.fee || 0}">${op.text}</option>`;
+                    const isSelected = currentOpVal && String(op.id) === String(currentOpVal);
+                    if (isSelected) opStillExists = true;
+                    newOpOptions += `<option value="${op.id}" data-category="${op.category || ''}" data-fee="${op.fee || 0}" ${isSelected ? 'selected' : ''}>${op.text}</option>`;
                 }
             });
 
-            if (typeof $.fn.select2 !== 'undefined') {
-                $opSelect.select2('destroy');
-            }
+            isSyncing = true;
             $opSelect.html(newOpOptions);
-            if (typeof $.fn.select2 !== 'undefined') {
-                $opSelect.select2({
-                    theme: 'bootstrap-5',
-                    dir: 'rtl',
-                    width: '100%',
-                    placeholder: 'اختر نوع العملية',
-                    allowClear: true
-                });
+            if (opStillExists && currentOpVal) {
+                $opSelect.val(currentOpVal);
+            } else {
+                $opSelect.val('');
             }
-            $opSelect.val('').trigger('change');
+            if (typeof $.fn.select2 !== 'undefined') {
+                $opSelect.trigger('change.select2');
+            }
+            isSyncing = false;
+
+            if (!opStillExists && currentOpVal) {
+                $opSelect.trigger('change');
+            }
         });
 
-        // عند اختيار نوع العملية، يتم تعبئة السعر الافتراضي وتحديث الحسابات
+        // عند اختيار نوع العملية، يتم تعبئة السعر الافتراضي وتحديد الصنف تلقائياً
         $opSelect.on('change', function() {
-            const selected = $(this).find(':selected');
-            const fee = selected.data('fee');
-            const opCat = selected.data('category');
+            if (isSyncing) return;
+            const opId = $(this).val();
             const $feeInput = $row.find('.add-op-fee');
-            
-            // إذا لم يكن الصنف محدداً، نحدد الصنف تلقائياً
-            if (opCat && !$catSelect.val()) {
-                $catSelect.val(opCat);
-            }
 
-            if (!$feeInput.val() && fee !== undefined && fee !== null) {
-                $feeInput.val(parseInt(fee, 10).toLocaleString('en-US'));
+            if (opId) {
+                const foundOp = allOperations.find(o => String(o.id) === String(opId));
+                if (foundOp) {
+                    // إذا لم يكن الصنف محدداً أو كان مختلفاً، نحدد الصنف تلقائياً
+                    if (foundOp.category && $catSelect.val() !== foundOp.category) {
+                        isSyncing = true;
+                        $catSelect.val(foundOp.category);
+                        if (typeof $.fn.select2 !== 'undefined') {
+                            $catSelect.trigger('change.select2');
+                        }
+                        isSyncing = false;
+                    }
+
+                    if (!$feeInput.val() && foundOp.fee !== undefined && foundOp.fee !== null) {
+                        $feeInput.val(parseInt(foundOp.fee, 10).toLocaleString('en-US'));
+                    }
+                }
             }
             updateOpsFinancialSummary();
         });
+
+        if (selectedOpId) {
+            $opSelect.val(String(selectedOpId));
+            if (typeof $.fn.select2 !== 'undefined') {
+                $opSelect.trigger('change.select2');
+            }
+            if (!initialFee) {
+                $opSelect.trigger('change');
+            }
+        }
 
         const $feeInput = $row.find('.add-op-fee');
         $feeInput.on('input', function() {
@@ -1559,7 +1606,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('click', '.remove-add-op-btn', function(e) {
         e.preventDefault();
-        $(this).closest('.additional-op-row').remove();
+        const $row = $(this).closest('.additional-op-row');
+        $row.find('.select2-add-cat, .select2-add-op').each(function() {
+            if (typeof $.fn.select2 !== 'undefined' && $(this).data('select2')) {
+                $(this).select2('destroy');
+            }
+        });
+        $row.remove();
         renumberAllOpRows();
         updateOpsFinancialSummary();
     });
