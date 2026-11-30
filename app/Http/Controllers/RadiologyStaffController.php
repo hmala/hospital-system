@@ -32,13 +32,19 @@ class RadiologyStaffController extends Controller
             $sourceFilter = $rawSource;
         } elseif ($rawTab === 'emergency') {
             $sourceFilter = 'emergency';
+        } elseif ($rawTab === 'nicu') {
+            $sourceFilter = 'nicu';
         } elseif ($rawTab === 'pending') {
             $sourceFilter = 'pending';
+        } elseif ($rawTab === 'direct') {
+            $sourceFilter = 'direct';
+        } elseif ($rawTab === 'all') {
+            $sourceFilter = 'all';
         } else {
             $sourceFilter = 'consultation'; // الافتراضي مثل المختبر: الاستشارية
         }
 
-        $activeTab = $rawTab ?: ($sourceFilter === 'emergency' ? 'emergency' : ($sourceFilter === 'pending' ? 'pending' : ($sourceFilter === 'direct' ? 'direct' : 'station')));
+        $activeTab = $rawTab ?: ($sourceFilter === 'emergency' ? 'emergency' : ($sourceFilter === 'nicu' ? 'nicu' : ($sourceFilter === 'pending' ? 'pending' : ($sourceFilter === 'direct' ? 'direct' : 'station'))));
         if ($activeTab === 'waiting') {
             $activeTab = 'station';
         }
@@ -402,6 +408,7 @@ class RadiologyStaffController extends Controller
         }
 
         $stats['nicu'] = $nicuRadiologyRequests->whereIn('status', ['pending', 'in_progress'])->count();
+        $counts['nicu'] = $nicuRadiologyRequests->count();
         // جلب المريض الحالي قيد الفحص بالداخل والمريض قيد النداء
         $currentPatient = $allCategoryRequests->where('status', 'in_progress')->first();
         $callingPatient = $allCategoryRequests->where('status', 'calling')->first();

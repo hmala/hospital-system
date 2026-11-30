@@ -56,6 +56,28 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 346: تطوير وتوحيد شريط تبويبات قسم الأشعة على نسق الشاشة بالكامل بدون التفاف، إبراز تبويب وبطاقة الخدج والحاضنات، تصحيح تفعيل حاويات التبويبات و 5 بطاقات أداء متجاوبة Unified Full-Width Radiology Ribbon, 5 Responsive KPI Cards, First-Class NICU Visibility & Tab State Fixes)
+
+### Done
+- **شريط التبويبات الرئيسي المتكامل على نسق الشاشة بالكامل ([index.blade.php](file:///c:/get/hospital-system/resources/views/radiology-staff/index.blade.php))**:
+  * إنهاء مشكلة انحصار التبويبات الـ 8 في عمود جزئي ضيق (`col-lg-7`) كان يسبب انكسارها والتفافها على 2 إلى 4 أسطر متداخلة واختفاء قسم الخدج.
+  * إعادة بناء شريط التبويبات في حاوية مستقلة عريضة بكامل عرض الشاشة (`.radiology-tabs-ribbon-wrapper`) مع `flex: 1 1 0` و `white-space: nowrap`، لتتوزع التبويبات الـ 8 كاملة على سطر أفقي واحد متناسق وأنيق على شاشات الحواسيب واللابتوبات دون أي التفاف أو حاجة للتنقل العشوائي ("بدون ما تفتر").
+  * التبويبات الـ 8: الاستشارية، طلبات مباشرة، قيد الفحص، المكتملة والطباعة، الطلبات المعلقة (أيام سابقة)، الطوارئ، الخدج والحاضنات، وكافة الطلبات.
+- **إبراز قسم الخدج والحاضنات (NICU) كقسم رئيسي وتكامله مع لوحة المؤشرات**:
+  * إضافة بطاقة مؤشر أداء رئيسية مخصصة للخدج (`kpi-nicu-count`) ضمن بطاقات الأقسام العلوية لترتفع من 4 إلى 5 بطاقات متجاوبة (`col-xl col-md-4 col-sm-6`): الاستشارية، المباشرة، الطوارئ، الخدج والحاضنات، وكافة الطلبات.
+  * إظهار إجمالي طلبات الخدج وعدد الحالات المعلقة مباشرة برعاية الحاضنات مع تمييز لوني للأيقونة (`fas fa-baby`).
+  * ربط النقر على بطاقة الخدج بتحويل الشاشة فورياً وتفعيل تبويب الخدج وحاويته `switchRadiologyTab('nicu-tab')`.
+- **إصلاح تفعيل حاويات التبويبات ومعالجة المتحكم ([RadiologyStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/RadiologyStaffController.php))**:
+  * معالجة طلب `tab=nicu` و `source=nicu` في المتحكم وتمرير إحصائيات `$counts['nicu']`.
+  * تصحيح كلاس التفعيل البرمجي لحاوية تبويب الخدج (`id="nicu-pane"`) لتأخذ `show active` عند اختيار التبويب.
+  * إزالة الشرط المعطل لحاوية الطوارئ (`#emergency-pane`) لتبقى الحاوية معتمدة وظاهرة بأسلوب الـ Empty State النظيف حتى في حال عدم وجود طلبات طارئة.
+  * تحسين عرض رقم الحاضنة في جدول الخدج ليعتمد رقم الحاضنة الفعلي `incubator_number` (مثل `#INC-03`) بدلاً من المعرف الرقمي الداخلي.
+- **شريط أدوات الفلترة والبحث الموحد**:
+  * نقل أدوات التاريخ (اليوم، أمس، الأسبوع، الشهر، الكل، وتاريخ مخصص) والبحث السريع إلى شريط أدوات مريح ونظيف أسفل التبويبات مزود بشارة تعريفية ديناميكية توضح التبويب المعروض حالياً.
+- **ضمان الجودة**:
+  * كتابة اختبار ميزة شامل `tests/Feature/RadiologyUnifiedTabsAndNicuLayoutTest.php` واجتيازه بالكامل جنباً إلى جنب مع `RadiologyPriorPendingRequestsTabTest` (9 passed, 73 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 345: تدقيق ومعالجة صرف المستلزمات الطبية من المخازن الفرعية والعهد السريرية، تصحيح إحصائيات استهلاك المرضى الشهرية، واستعادة المخزون التلقائي عند الحذف Sub-Store Patient Dispensing Audit, Monthly Consumption Sync, Treatment Deletion Stock Reversal & Floor Sub-Store Auto-Fallback)
 
 ### Done

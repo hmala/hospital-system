@@ -147,25 +147,113 @@
     border: 1px solid #c7d2fe;
 }
 
-/* Tabs Styling matching Doctor's Station */
+/* Responsive Unified Full-Width Tabs Ribbon */
+.radiology-tabs-ribbon-wrapper {
+    background: #f8fafc;
+    border-radius: 12px;
+    padding: 6px;
+    border: 1px solid #e2e8f0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+}
+.radiology-tabs-ribbon-wrapper::-webkit-scrollbar {
+    height: 4px;
+}
+.radiology-tabs-ribbon-wrapper::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+#radiologyTabs {
+    display: flex;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    width: 100%;
+    gap: 4px;
+    margin-bottom: 0;
+}
+#radiologyTabs .nav-item {
+    flex: 1 1 0;
+    min-width: fit-content;
+}
 #radiologyTabs .nav-link {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: #4b5563;
-    padding: 0.75rem 1.25rem;
-    border: none;
-    border-bottom: 3px solid transparent;
-    transition: all 0.2s ease;
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    border-radius: 9px;
+    color: #475569;
     background: transparent;
+    border: 1px solid transparent;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    white-space: nowrap;
+    text-decoration: none;
+    box-shadow: none;
 }
 #radiologyTabs .nav-link:hover {
-    color: #2563eb;
-    border-bottom-color: #93c5fd;
+    color: #1e293b;
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04);
 }
 #radiologyTabs .nav-link.active {
+    color: #ffffff !important;
+    background: #2563eb !important;
+    border-color: #1d4ed8 !important;
+    box-shadow: 0 4px 10px rgba(37,99,235,0.25) !important;
+}
+#radiologyTabs .nav-link.active .badge {
+    background-color: #ffffff !important;
     color: #2563eb !important;
-    background: transparent !important;
-    border-bottom: 3px solid #2563eb !important;
+}
+/* Specialty active tab styles */
+#radiologyTabs .nav-link#emergency-tab.active {
+    background: #dc2626 !important;
+    border-color: #b91c1c !important;
+    box-shadow: 0 4px 10px rgba(220,38,38,0.25) !important;
+}
+#radiologyTabs .nav-link#emergency-tab.active .badge {
+    background-color: #ffffff !important;
+    color: #dc2626 !important;
+}
+#radiologyTabs .nav-link#nicu-tab.active {
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
+    border-color: #0284c7 !important;
+    box-shadow: 0 4px 10px rgba(2,132,199,0.28) !important;
+}
+#radiologyTabs .nav-link#nicu-tab.active .badge {
+    background-color: #ffffff !important;
+    color: #0284c7 !important;
+}
+#radiologyTabs .nav-link#pending-tab.active {
+    background: #d97706 !important;
+    border-color: #b45309 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 10px rgba(217,119,6,0.25) !important;
+}
+#radiologyTabs .nav-link#pending-tab.active .badge {
+    background-color: #ffffff !important;
+    color: #d97706 !important;
+}
+#radiologyTabs .nav-link#completed-tab.active {
+    background: #16a34a !important;
+    border-color: #15803d !important;
+    box-shadow: 0 4px 10px rgba(22,163,74,0.25) !important;
+}
+#radiologyTabs .nav-link#completed-tab.active .badge {
+    background-color: #ffffff !important;
+    color: #16a34a !important;
+}
+#radiologyTabs .nav-link .badge {
+    font-size: 0.75rem;
+    padding: 0.25em 0.55em;
+    font-weight: 700;
+    transition: all 0.2s ease;
 }
 
 /* Calling Station Control Bar (Matching Doctor's Station) */
@@ -334,10 +422,10 @@
     </div>
     @endif
 
-    <!-- 2. بطاقات الأقسام: الاستشارية، طلبات الأشعة المباشرة، الطوارئ، وكافة الطلبات (مثل واجهة المختبر تماماً) -->
+    <!-- 2. بطاقات الأقسام العلوية (5 بطاقات متجاوبة تشمل الاستشارية، المباشرة، الطوارئ، الخدج، وكافة الطلبات) -->
     <div class="row g-2 mb-3" id="radiology-department-cards">
         <!-- أ. طلبات العيادات الاستشارية -->
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl col-md-4 col-sm-6">
             <div class="card shadow-sm border-0 h-100 kpi-metric-card cursor-pointer border-bottom border-primary border-4 {{ ($sourceFilter ?? '') === 'consultation' || ($activeTab ?? 'station') === 'station' ? 'shadow' : '' }}" 
                  onclick="switchRadiologyTab('station-tab')" style="background: #ffffff; cursor: pointer; transition: all 0.2s ease;">
                 <div class="card-body p-3 d-flex align-items-center justify-content-between">
@@ -354,7 +442,7 @@
         </div>
 
         <!-- ب. طلبات الأشعة المباشرة (الخارجية) -->
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl col-md-4 col-sm-6">
             <div class="card shadow-sm border-0 h-100 kpi-metric-card cursor-pointer border-bottom border-info border-4 {{ ($sourceFilter ?? '') === 'direct' ? 'shadow' : '' }}" 
                  onclick="switchRadiologyTab('direct-tab')" style="background: #ffffff; cursor: pointer; transition: all 0.2s ease;">
                 <div class="card-body p-3 d-flex align-items-center justify-content-between">
@@ -371,7 +459,7 @@
         </div>
 
         <!-- ج. أشعة وفحوصات قسم الطوارئ -->
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl col-md-4 col-sm-6">
             <div class="card shadow-sm border-0 h-100 kpi-metric-card cursor-pointer border-bottom border-danger border-4 {{ ($sourceFilter ?? '') === 'emergency' || ($activeTab ?? '') === 'emergency' ? 'shadow' : '' }}" 
                  onclick="switchRadiologyTab('emergency-tab')" style="background: #ffffff; cursor: pointer; transition: all 0.2s ease;">
                 <div class="card-body p-3 d-flex align-items-center justify-content-between">
@@ -387,8 +475,25 @@
             </div>
         </div>
 
-        <!-- د. كافة طلبات القسم -->
-        <div class="col-xl-3 col-md-6">
+        <!-- د. أشعة وسونار الخدج والحاضنات -->
+        <div class="col-xl col-md-6 col-sm-6">
+            <div class="card shadow-sm border-0 h-100 kpi-metric-card cursor-pointer border-bottom border-primary border-4 {{ ($sourceFilter ?? '') === 'nicu' || ($activeTab ?? '') === 'nicu' ? 'shadow' : '' }}" 
+                 onclick="switchRadiologyTab('nicu-tab')" style="background: #ffffff; cursor: pointer; transition: all 0.2s ease; border-color: #0284c7 !important;">
+                <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small d-block mb-1 fw-semibold">{{ __("أشعة وسونار الخدج والحاضنات") }}</span>
+                        <h4 class="mb-0 fw-bold font-monospace" style="color: #0284c7;" id="kpi-nicu-count">{{ $counts['nicu'] ?? 0 }}</h4>
+                        <small class="text-muted" style="font-size: 0.72rem;">{{ __("معلق:") }} <span class="fw-bold {{ ($stats['nicu'] ?? 0) > 0 ? 'text-danger' : 'text-success' }}">{{ $stats['nicu'] ?? 0 }}</span> • {{ __("رعاية الحاضنات") }}</small>
+                    </div>
+                    <div class="bg-primary-subtle text-primary p-2 rounded-circle text-center d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #e0f2fe !important; color: #0284c7 !important;">
+                        <i class="fas fa-baby fs-5"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- هـ. كافة طلبات القسم -->
+        <div class="col-xl col-md-6 col-sm-12">
             <div class="card shadow-sm border-0 h-100 kpi-metric-card cursor-pointer border-bottom border-secondary border-4 {{ ($sourceFilter ?? '') === 'all' || ($activeTab ?? '') === 'all' ? 'shadow' : '' }}" 
                  onclick="switchRadiologyTab('all-tab')" style="background: #ffffff; cursor: pointer; transition: all 0.2s ease;">
                 <div class="card-body p-3 d-flex align-items-center justify-content-between">
@@ -405,109 +510,132 @@
         </div>
     </div>
 
-    <!-- 3. شريط الفلترة والبحث والتبويبات حسب كل قسم (مطابق لواجهة طلبات المختبر) -->
+    <!-- 3. شريط التبويبات الرئيسي المتكامل على نسق الشاشة وأدوات الفلترة والبحث الموحدة -->
     <div class="card shadow-sm border-0 bg-white mb-3 rounded-3">
-        <div class="card-body p-3">
-            <div class="row g-2 align-items-center justify-content-between">
-                <!-- التبويبات حسب الأقسام والمصادر -->
-                <div class="col-lg-7 col-12">
-                    <ul class="nav nav-pills gap-1" id="radiologyTabs" role="tablist">
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ in_array($activeTab, ['station', 'waiting']) || ($sourceFilter ?? '') === 'consultation' ? 'active' : '' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="station-tab" data-bs-toggle="tab" data-bs-target="#station-pane" type="button" role="tab">
-                                <i class="fas fa-user-md"></i>
-                                <span>{{ __("الاستشارية") }}</span>
-                                <span class="badge {{ in_array($activeTab, ['station', 'waiting']) || ($sourceFilter ?? '') === 'consultation' ? 'bg-white text-primary' : 'bg-primary text-white' }} rounded-pill font-monospace" id="badge-tab-waiting-count">{{ $counts['consultation'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'direct' || ($sourceFilter ?? '') === 'direct' ? 'active' : '' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="direct-tab" data-bs-toggle="tab" data-bs-target="#direct-pane" type="button" role="tab">
-                                <i class="fas fa-x-ray"></i>
-                                <span>{{ __("طلبات مباشرة") }}</span>
-                                <span class="badge {{ $activeTab === 'direct' || ($sourceFilter ?? '') === 'direct' ? 'bg-white text-info' : 'bg-info text-white' }} rounded-pill font-monospace" id="badge-tab-direct-count">{{ $counts['direct'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ in_array($activeTab, ['inprogress', 'in-progress']) ? 'active' : '' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="inprogress-tab" data-bs-toggle="tab" data-bs-target="#inprogress-pane" type="button" role="tab">
-                                <i class="fas fa-stethoscope"></i>
-                                <span>{{ __("قيد الفحص") }}</span>
-                                <span class="badge {{ in_array($activeTab, ['inprogress', 'in-progress']) ? 'bg-white text-info' : 'bg-info text-white' }} rounded-pill font-monospace" id="badge-tab-inprogress-count">{{ $counts['in_progress'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'completed' ? 'active' : '' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="completed-tab" data-bs-toggle="tab" data-bs-target="#completed-pane" type="button" role="tab">
-                                <i class="fas fa-check-circle"></i>
-                                <span>{{ __("المكتملة والطباعة") }}</span>
-                                <span class="badge {{ $activeTab === 'completed' ? 'bg-white text-success' : 'bg-success text-white' }} rounded-pill font-monospace" id="badge-tab-completed-count">{{ $counts['completed'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'pending' || ($sourceFilter ?? '') === 'pending' ? 'active bg-warning text-dark' : 'text-dark' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="pending-tab" data-bs-toggle="tab" data-bs-target="#pending-pane" type="button" role="tab">
-                                <i class="fas fa-history text-warning"></i>
-                                <span>{{ __("الطلبات المعلقة (أيام سابقة)") }}</span>
-                                <span class="badge {{ $activeTab === 'pending' || ($sourceFilter ?? '') === 'pending' ? 'bg-white text-warning' : 'bg-warning text-dark' }} rounded-pill font-monospace" id="badge-tab-pending-count">{{ $counts['prior_pending'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'emergency' || ($sourceFilter ?? '') === 'emergency' ? 'active bg-danger text-white' : 'text-danger' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="emergency-tab" data-bs-toggle="tab" data-bs-target="#emergency-pane" type="button" role="tab">
-                                <i class="fas fa-ambulance"></i>
-                                <span>{{ __("الطوارئ") }}</span>
-                                <span class="badge {{ $activeTab === 'emergency' || ($sourceFilter ?? '') === 'emergency' ? 'bg-white text-danger' : 'bg-danger text-white' }} rounded-pill font-monospace">{{ $counts['emergency'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'nicu' || ($sourceFilter ?? '') === 'nicu' ? 'active bg-primary text-white' : 'text-primary' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="nicu-tab" data-bs-toggle="tab" data-bs-target="#nicu-pane" type="button" role="tab">
-                                <i class="fas fa-baby"></i>
-                                <span>{{ __("الخدج والحاضنات") }}</span>
-                                <span class="badge {{ $activeTab === 'nicu' || ($sourceFilter ?? '') === 'nicu' ? 'bg-white text-primary' : (($stats['nicu'] ?? 0) > 0 ? 'bg-danger text-white' : 'bg-primary text-white') }} rounded-pill font-monospace" id="badge-tab-nicu-count">{{ $stats['nicu'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $activeTab === 'all' || ($sourceFilter ?? '') === 'all' ? 'active' : '' }} fw-bold small py-1 px-3 d-flex align-items-center gap-2" id="all-tab" data-bs-toggle="tab" data-bs-target="#all-pane" type="button" role="tab">
-                                <i class="fas fa-list"></i>
-                                <span>{{ __("كافة الطلبات") }}</span>
-                                <span class="badge {{ $activeTab === 'all' || ($sourceFilter ?? '') === 'all' ? 'bg-white text-dark' : 'bg-secondary text-white' }} rounded-pill font-monospace">{{ $counts['all'] ?? 0 }}</span>
-                            </button>
-                        </li>
-                    </ul>
-                </div>
+        <div class="card-body p-2 p-md-3">
+            <!-- 1. شريط التبويبات العريض (على كامل عرض الشاشة بسطر واحد بدون التفاف) -->
+            <div class="radiology-tabs-ribbon-wrapper mb-2.5">
+                <ul class="nav nav-pills" id="radiologyTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ in_array($activeTab, ['station', 'waiting']) ? 'active' : '' }}" id="station-tab" data-bs-toggle="tab" data-bs-target="#station-pane" type="button" role="tab" title="{{ __('طلبات العيادات الاستشارية') }}">
+                            <i class="fas fa-user-md"></i>
+                            <span>{{ __("الاستشارية") }}</span>
+                            <span class="badge {{ in_array($activeTab, ['station', 'waiting']) ? 'bg-white text-primary' : 'bg-primary text-white' }} rounded-pill font-monospace" id="badge-tab-waiting-count">{{ $counts['consultation'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'direct' ? 'active' : '' }}" id="direct-tab" data-bs-toggle="tab" data-bs-target="#direct-pane" type="button" role="tab" title="{{ __('طلبات الأشعة المباشرة من الصندوق') }}">
+                            <i class="fas fa-x-ray"></i>
+                            <span>{{ __("طلبات مباشرة") }}</span>
+                            <span class="badge {{ $activeTab === 'direct' ? 'bg-white text-info' : 'bg-info text-white' }} rounded-pill font-monospace" id="badge-tab-direct-count">{{ $counts['direct'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ in_array($activeTab, ['inprogress', 'in-progress']) ? 'active' : '' }}" id="inprogress-tab" data-bs-toggle="tab" data-bs-target="#inprogress-pane" type="button" role="tab" title="{{ __('الفحوصات الجارية حالياً داخل الغرفة') }}">
+                            <i class="fas fa-stethoscope"></i>
+                            <span>{{ __("قيد الفحص") }}</span>
+                            <span class="badge {{ in_array($activeTab, ['inprogress', 'in-progress']) ? 'bg-white text-info' : 'bg-info text-white' }} rounded-pill font-monospace" id="badge-tab-inprogress-count">{{ $counts['in_progress'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'completed' ? 'active' : '' }}" id="completed-tab" data-bs-toggle="tab" data-bs-target="#completed-pane" type="button" role="tab" title="{{ __('الفحوصات المكتملة والمعتمدة للطباعة') }}">
+                            <i class="fas fa-check-circle"></i>
+                            <span>{{ __("المكتملة والطباعة") }}</span>
+                            <span class="badge {{ $activeTab === 'completed' ? 'bg-white text-success' : 'bg-success text-white' }} rounded-pill font-monospace" id="badge-tab-completed-count">{{ $counts['completed'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'pending' ? 'active' : '' }}" id="pending-tab" data-bs-toggle="tab" data-bs-target="#pending-pane" type="button" role="tab" title="{{ __('الفحوصات المعلقة من أيام سابقة') }}">
+                            <i class="fas fa-history"></i>
+                            <span>{{ __("الطلبات المعلقة (أيام سابقة)") }}</span>
+                            <span class="badge {{ $activeTab === 'pending' ? 'bg-white text-warning' : 'bg-warning text-dark' }} rounded-pill font-monospace" id="badge-tab-pending-count">{{ $counts['prior_pending'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'emergency' ? 'active' : '' }}" id="emergency-tab" data-bs-toggle="tab" data-bs-target="#emergency-pane" type="button" role="tab" title="{{ __('فحوصات حالات الطوارئ والكسور الحرجة') }}">
+                            <i class="fas fa-ambulance"></i>
+                            <span>{{ __("الطوارئ") }}</span>
+                            <span class="badge {{ $activeTab === 'emergency' ? 'bg-white text-danger' : 'bg-danger text-white' }} rounded-pill font-monospace">{{ $counts['emergency'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'nicu' ? 'active' : '' }}" id="nicu-tab" data-bs-toggle="tab" data-bs-target="#nicu-pane" type="button" role="tab" title="{{ __('طلبات أشعة وسونار الأطفال الخدج والحاضنات') }}">
+                            <i class="fas fa-baby"></i>
+                            <span>{{ __("الخدج والحاضنات") }}</span>
+                            <span class="badge {{ $activeTab === 'nicu' ? 'bg-white text-primary' : (($stats['nicu'] ?? 0) > 0 ? 'bg-danger text-white' : 'bg-primary text-white') }} rounded-pill font-monospace" id="badge-tab-nicu-count">{{ $stats['nicu'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {{ $activeTab === 'all' ? 'active' : '' }}" id="all-tab" data-bs-toggle="tab" data-bs-target="#all-pane" type="button" role="tab" title="{{ __('كافة سجلات وفحوصات القسم') }}">
+                            <i class="fas fa-list"></i>
+                            <span>{{ __("كافة الطلبات") }}</span>
+                            <span class="badge {{ $activeTab === 'all' ? 'bg-white text-dark' : 'bg-secondary text-white' }} rounded-pill font-monospace">{{ $counts['all'] ?? 0 }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
 
-                <!-- شريط البحث والفلترة الموحد والشامل لكافة التبويبات -->
-                <div class="col-lg-5 col-12">
-                    <form method="GET" action="{{ route('radiology-staff.index') }}" class="d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
-                        <input type="hidden" name="tab" id="radiology-active-tab-input" value="{{ $activeTab }}">
-                        <input type="hidden" name="source" id="radiology-source-input" value="{{ $sourceFilter ?? ($activeTab === 'station' ? 'consultation' : $activeTab) }}">
-                        <input type="hidden" name="category" value="{{ $selectedCategory }}">
-                        
-                        <!-- فلتر التاريخ الموحد والشامل -->
-                        <div class="d-flex align-items-center gap-1">
-                            <select name="date" class="form-select form-select-sm" style="width: auto; min-width: 125px;" onchange="this.form.submit()">
-                                <option value="today" {{ ($dateFilter ?? '') === 'today' ? 'selected' : '' }}>📅 {{ __("اليوم") }}</option>
-                                <option value="yesterday" {{ ($dateFilter ?? '') === 'yesterday' ? 'selected' : '' }}>⏮️ {{ __("أمس") }}</option>
-                                <option value="week" {{ ($dateFilter ?? '') === 'week' ? 'selected' : '' }}>🗓️ {{ __("هذا الأسبوع") }}</option>
-                                <option value="month" {{ ($dateFilter ?? '') === 'month' ? 'selected' : '' }}>📆 {{ __("هذا الشهر") }}</option>
-                                <option value="all" {{ ($dateFilter ?? '') === 'all' ? 'selected' : '' }}>🗂️ {{ __("كافة التواريخ") }}</option>
-                            </select>
-                            <input type="date" name="custom_date" class="form-control form-control-sm" style="width: 130px;" 
-                                   value="{{ !in_array($dateFilter ?? '', ['today', 'yesterday', 'week', 'month', 'all']) ? $dateFilter : '' }}" 
-                                   title="{{ __("اختر تاريخاً محدداً") }}" onchange="this.form.submit()">
-                        </div>
-
-                        <!-- البحث السريع الموحد -->
-                        <div class="input-group input-group-sm" style="max-width: 220px;">
-                            <input type="text" name="search" id="radiology-search-input" class="form-control" 
-                                   placeholder="{{ __("بحث باسم، رقم...") }}" 
-                                   value="{{ $search }}">
-                            <button class="btn btn-primary" type="submit" title="{{ __("بحث") }}">
-                                <i class="fas fa-search"></i>
-                            </button>
-                            @if(!empty($search) || ($dateFilter ?? 'today') !== 'today')
-                                <a href="{{ route('radiology-staff.index', ['category' => $selectedCategory, 'tab' => $activeTab, 'date' => 'today']) }}" class="btn btn-outline-secondary" title="{{ __("إعادة ضبط الفلاتر") }}">
-                                    <i class="fas fa-undo"></i>
-                                </a>
+            <!-- 2. شريط الأدوات والفلترة الموحد أسفل التبويبات -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1 border-top">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-dark border px-2.5 py-1.5 fw-semibold small" id="active-tab-desc-badge">
+                        <i class="fas fa-info-circle text-primary me-1"></i>
+                        <span id="active-tab-desc-text">
+                            @if($activeTab === 'nicu')
+                                {{ __("عرض طلبات: قسم الخدج ورعاية الحاضنات") }}
+                            @elseif($activeTab === 'emergency')
+                                {{ __("عرض طلبات: قسم الطوارئ (حالات حرجة)") }}
+                            @elseif($activeTab === 'direct')
+                                {{ __("عرض طلبات: الأشعة المباشرة (الخارجية)") }}
+                            @elseif($activeTab === 'inprogress' || $activeTab === 'in-progress')
+                                {{ __("عرض الفحوصات: قيد الفحص والإجراء حالياً") }}
+                            @elseif($activeTab === 'completed')
+                                {{ __("عرض الفحوصات: المكتملة والتقارير المعتمدة") }}
+                            @elseif($activeTab === 'pending')
+                                {{ __("عرض الفحوصات: الطلبات المعلقة من أيام سابقة") }}
+                            @elseif($activeTab === 'all')
+                                {{ __("عرض كافة طلبات القسم والسجل العام") }}
+                            @else
+                                {{ __("عرض طلبات: العيادات الاستشارية") }}
                             @endif
-                        </div>
-                    </form>
+                        </span>
+                    </span>
                 </div>
+
+                <form method="GET" action="{{ route('radiology-staff.index') }}" class="d-flex flex-wrap align-items-center gap-2 mb-0" id="radiologyFilterForm">
+                    <input type="hidden" name="tab" id="radiology-active-tab-input" value="{{ $activeTab }}">
+                    <input type="hidden" name="source" id="radiology-source-input" value="{{ $sourceFilter ?? ($activeTab === 'station' ? 'consultation' : $activeTab) }}">
+                    <input type="hidden" name="category" value="{{ $selectedCategory }}">
+                    
+                    <!-- فلتر التاريخ الموحد -->
+                    <div class="d-flex align-items-center gap-1">
+                        <select name="date" class="form-select form-select-sm" style="width: auto; min-width: 120px;" onchange="this.form.submit()">
+                            <option value="today" {{ ($dateFilter ?? '') === 'today' ? 'selected' : '' }}>📅 {{ __("اليوم") }}</option>
+                            <option value="yesterday" {{ ($dateFilter ?? '') === 'yesterday' ? 'selected' : '' }}>⏮️ {{ __("أمس") }}</option>
+                            <option value="week" {{ ($dateFilter ?? '') === 'week' ? 'selected' : '' }}>🗓️ {{ __("هذا الأسبوع") }}</option>
+                            <option value="month" {{ ($dateFilter ?? '') === 'month' ? 'selected' : '' }}>📆 {{ __("هذا الشهر") }}</option>
+                            <option value="all" {{ ($dateFilter ?? '') === 'all' ? 'selected' : '' }}>🗂️ {{ __("كافة التواريخ") }}</option>
+                        </select>
+                        <input type="date" name="custom_date" class="form-control form-control-sm" style="width: 125px;" 
+                               value="{{ !in_array($dateFilter ?? '', ['today', 'yesterday', 'week', 'month', 'all']) ? $dateFilter : '' }}" 
+                               title="{{ __("اختر تاريخاً محدداً") }}" onchange="this.form.submit()">
+                    </div>
+
+                    <!-- البحث السريع الموحد -->
+                    <div class="input-group input-group-sm" style="max-width: 220px;">
+                        <input type="text" name="search" id="radiology-search-input" class="form-control" 
+                               placeholder="{{ __("بحث باسم، رقم...") }}" 
+                               value="{{ $search }}">
+                        <button class="btn btn-primary" type="submit" title="{{ __("بحث") }}">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        @if(!empty($search) || ($dateFilter ?? 'today') !== 'today')
+                            <a href="{{ route('radiology-staff.index', ['category' => $selectedCategory, 'tab' => $activeTab, 'date' => 'today']) }}" class="btn btn-outline-secondary" title="{{ __("إعادة ضبط الفلاتر") }}">
+                                <i class="fas fa-undo"></i>
+                            </a>
+                        @endif
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -516,7 +644,7 @@
     <div class="tab-content" id="radiologyTabsContent">
         
         <!-- 1. LIVE STATION TAB (طلبات العيادات الاستشارية) -->
-        <div class="tab-pane fade {{ in_array($activeTab, ['station', 'waiting']) || ($sourceFilter ?? '') === 'consultation' ? 'show active' : '' }}" id="station-pane" role="tabpanel">
+        <div class="tab-pane fade {{ in_array($activeTab, ['station', 'waiting']) ? 'show active' : '' }}" id="station-pane" role="tabpanel">
             
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h5 class="mb-0 text-dark fw-bold">
@@ -1078,8 +1206,7 @@
             </div>
         </div>
 
-        <!-- 4. EMERGENCY TAB (If any) -->
-        @if(isset($emergencyRadiologyRequests) && $emergencyRadiologyRequests->count() > 0)
+        <!-- 4. EMERGENCY TAB -->
         <div class="tab-pane fade {{ ($activeTab ?? '') === 'emergency' ? 'show active' : '' }}" id="emergency-pane" role="tabpanel">
             <div class="d-flex justify-content-between align-items-center mb-3 p-3 bg-danger bg-opacity-10 rounded border border-danger-subtle">
                 <div>
@@ -1252,10 +1379,9 @@
                 </table>
             </div>
         </div>
-        @endif
 
         <!-- 4.2 NICU / INCUBATORS TAB -->
-        <div class="tab-pane fade" id="nicu-pane" role="tabpanel">
+        <div class="tab-pane fade {{ ($activeTab ?? '') === 'nicu' ? 'show active' : '' }}" id="nicu-pane" role="tabpanel">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="mb-0 text-dark fw-bold">
                     <i class="fas fa-baby me-2 text-primary"></i>
@@ -1290,7 +1416,7 @@
                                     if ($isMedRequest) {
                                         $res = $nicuRad->incubatorReservation;
                                         $babyName = $res?->baby_name ?: ($res?->baby_title ?: (__('طفل') . ' ' . ($res?->patient?->name ?? __('غير محدد'))));
-                                        $incubatorName = '#' . ($res?->incubator?->name ?? $res?->incubator_id);
+                                        $incubatorName = '#' . ($res?->incubator?->incubator_number ?: ($res?->incubator?->name ?? $res?->incubator_id));
                                         $docName = $res?->doctor?->user?->name ?? __('طبيب الخدج المشرف');
                                         $reqDetails = is_string($nicuRad->details) ? json_decode($nicuRad->details, true) : ($nicuRad->details ?? []);
                                         $radNames = $nicuRad->radiology_names ?: [$nicuRad->description ?: __('فحص تصوير')];
@@ -1300,7 +1426,7 @@
                                         $fileNo = $res?->patient?->national_id ?: ($res?->patient_id ?? '-');
                                     } else {
                                         $babyName = $nicuRad->reservation?->baby_name ?: __('طفل') . ' ' . ($nicuRad->reservation?->patient?->name ?? __('غير محدد'));
-                                        $incubatorName = $nicuRad->reservation?->incubator?->name ?? (__('حاضنة #') . $nicuRad->reservation?->incubator_id);
+                                        $incubatorName = $nicuRad->reservation?->incubator?->incubator_number ? ('#' . $nicuRad->reservation->incubator->incubator_number) : ($nicuRad->reservation?->incubator?->name ?? (__('حاضنة #') . $nicuRad->reservation?->incubator_id));
                                         $docName = $nicuRad->reservation?->doctor?->user?->name ?? __('طبيب الخدج');
                                         $radNames = [$nicuRad->item_name];
                                         $priority = $nicuRad->priority;
@@ -2147,12 +2273,29 @@ document.addEventListener('DOMContentLoaded', function() {
                 'station-tab': 0,
                 'direct-tab': 1,
                 'emergency-tab': 2,
-                'all-tab': 3
+                'nicu-tab': 3,
+                'all-tab': 4
             };
             const cards = document.querySelectorAll('#radiology-department-cards .kpi-metric-card');
             cards.forEach(c => c.classList.remove('shadow', 'border-4'));
             if (kpiMap[target] !== undefined && cards[kpiMap[target]]) {
                 cards[kpiMap[target]].classList.add('shadow', 'border-4');
+            }
+
+            // تحديث نص شارة التبويب المعروض
+            const descMap = {
+                'station-tab': '{{ __("عرض طلبات: العيادات الاستشارية") }}',
+                'direct-tab': '{{ __("عرض طلبات: الأشعة المباشرة (الخارجية)") }}',
+                'inprogress-tab': '{{ __("عرض الفحوصات: قيد الفحص والإجراء حالياً") }}',
+                'completed-tab': '{{ __("عرض الفحوصات: المكتملة والتقارير المعتمدة") }}',
+                'pending-tab': '{{ __("عرض الفحوصات: الطلبات المعلقة من أيام سابقة") }}',
+                'emergency-tab': '{{ __("عرض طلبات: قسم الطوارئ (حالات حرجة)") }}',
+                'nicu-tab': '{{ __("عرض طلبات: قسم الخدج ورعاية الحاضنات") }}',
+                'all-tab': '{{ __("عرض كافة طلبات القسم والسجل العام") }}'
+            };
+            const descEl = document.getElementById('active-tab-desc-text');
+            if (descEl && descMap[target]) {
+                descEl.textContent = descMap[target];
             }
         });
     });
