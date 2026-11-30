@@ -77,6 +77,10 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $this->assertStringContainsString('select2-add-op', $createContent);
         $this->assertStringContainsString('dropdownParent: $(document.body)', $createContent);
         $this->assertStringContainsString('addAdditionalOpRow', $createContent);
+        $this->assertStringContainsString("\$('#custom_surgery_fee').focus().select()", $createContent);
+        $this->assertStringContainsString('$feeInput.focus().select()', $createContent);
+        $this->assertStringContainsString("\$('#surgical_operation_id').select2('open')", $createContent);
+        $this->assertStringContainsString('$opSelect.select2(\'open\')', $createContent);
 
         // 2. تجربة حفظ عملية جراحية مع عملية ثانية إضافية عبر الطلب الرسمي
         $postData = [
@@ -128,5 +132,9 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $this->assertStringContainsString('select2-add-cat', $editContent);
         $this->assertStringContainsString('select2-add-op', $editContent);
         $this->assertStringContainsString('dropdownParent: $(document.body)', $editContent);
+        $this->assertStringContainsString("\$('#custom_surgery_fee').focus().select()", $editContent);
+        $this->assertStringContainsString('$feeInput.focus().select()', $editContent);
+        $this->assertStringContainsString("\$('#surgical_operation_id').select2('open')", $editContent);
+        $this->assertStringContainsString('$opSelect.select2(\'open\')', $editContent);
     }
 }

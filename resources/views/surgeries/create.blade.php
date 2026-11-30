@@ -108,6 +108,18 @@ body {
     z-index: 1060 !important;
 }
 
+/* إخفاء القائمة المنسدلة فور إغلاق السلكت لتفادي بقائها مفتوحة على الشاشة */
+.select2-container--bootstrap-5 .select2-dropdown {
+    display: none;
+}
+.select2-container--bootstrap-5.select2-container--open .select2-dropdown {
+    display: block !important;
+}
+.select2-container--bootstrap-5:not(.select2-container--open) .select2-dropdown,
+.select2-container:not(.select2-container--open) .select2-dropdown {
+    display: none !important;
+}
+
 .select2-results__options {
     max-height: 200px !important;
     overflow-y: auto !important;
@@ -1240,6 +1252,26 @@ document.addEventListener('DOMContentLoaded', function() {
             updateOpsFinancialSummary();
         });
 
+        // إغلاق القائمة فور الاختيار والانتقال التلقائي لحقل السعر في العملية الأولى
+        $('#surgical_operation_id').on('select2:select', function() {
+            $(this).select2('close');
+            $('.select2-container:not(.select2-container--open) .select2-dropdown').hide();
+            $('.select2-dropdown').hide();
+            setTimeout(function() {
+                $('#custom_surgery_fee').focus().select();
+            }, 60);
+        });
+
+        // عند اختيار الصنف، إغلاق القائمة وفتح قائمة نوع العملية تلقائياً
+        $('#surgery_category').on('select2:select', function() {
+            $(this).select2('close');
+            $('.select2-container:not(.select2-container--open) .select2-dropdown').hide();
+            $('.select2-dropdown').hide();
+            setTimeout(function() {
+                $('#surgical_operation_id').select2('open');
+            }, 60);
+        });
+
         if ($('#surgical_operation_id').val()) {
             $('#surgical_operation_id').trigger('change');
         }
@@ -1552,6 +1584,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 $opSelect.trigger('change');
             }
         }
+
+        // إغلاق القائمة فور الاختيار والانتقال التلقائي لحقل السعر في العملية الإضافية
+        $opSelect.on('select2:select', function() {
+            $(this).select2('close');
+            $('.select2-container:not(.select2-container--open) .select2-dropdown').hide();
+            $('.select2-dropdown').hide();
+            setTimeout(function() {
+                $feeInput.focus().select();
+            }, 60);
+        });
+
+        // عند اختيار صنف العملية الإضافية، إغلاق القائمة وفتح قائمة نوع العملية تلقائياً
+        $catSelect.on('select2:select', function() {
+            $(this).select2('close');
+            $('.select2-container:not(.select2-container--open) .select2-dropdown').hide();
+            $('.select2-dropdown').hide();
+            setTimeout(function() {
+                $opSelect.select2('open');
+            }, 60);
+        });
 
         const $feeInput = $row.find('.add-op-fee');
         $feeInput.on('input', function() {
