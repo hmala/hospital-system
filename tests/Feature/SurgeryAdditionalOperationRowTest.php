@@ -75,7 +75,7 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $createContent = $createRes->getContent();
         $this->assertStringContainsString('select2-add-cat', $createContent);
         $this->assertStringContainsString('select2-add-op', $createContent);
-        $this->assertStringContainsString('dropdownParent: $(document.body)', $createContent);
+        $this->assertStringContainsString('add-op-category', $createContent);
         $this->assertStringContainsString('addAdditionalOpRow', $createContent);
         $this->assertStringContainsString("\$('#custom_surgery_fee').focus().select()", $createContent);
         $this->assertStringContainsString('$feeInput.focus().select()', $createContent);
@@ -131,7 +131,7 @@ class SurgeryAdditionalOperationRowTest extends TestCase
         $editContent = $editRes->getContent();
         $this->assertStringContainsString('select2-add-cat', $editContent);
         $this->assertStringContainsString('select2-add-op', $editContent);
-        $this->assertStringContainsString('dropdownParent: $(document.body)', $editContent);
+        $this->assertStringContainsString('add-op-category', $editContent);
         $this->assertStringContainsString("\$('#custom_surgery_fee').focus().select()", $editContent);
         $this->assertStringContainsString('$feeInput.focus().select()', $editContent);
         $this->assertStringContainsString("\$('#surgical_operation_id').select2('open')", $editContent);
