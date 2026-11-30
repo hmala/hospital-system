@@ -22,8 +22,12 @@ class VoidPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'void_type' => ['required', 'string', 'in:rebill,refund'],
+            'void_type' => ['required', 'string', 'in:rebill,refund,partial_refund'],
             'void_reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'refund_amount' => ['nullable', 'numeric', 'min:0'],
+            'refunded_items' => ['nullable', 'array'],
+            'retained_items' => ['nullable', 'array'],
+            'refund_payment_method' => ['nullable', 'string', 'in:cash,card'],
         ];
     }
 
@@ -34,10 +38,12 @@ class VoidPaymentRequest extends FormRequest
     {
         return [
             'void_type.required' => 'نوع الإلغاء مطلوب.',
-            'void_type.in' => 'نوع الإلغاء غير صالح (يجب أن يكون إعادة فتح أو استرداد).',
+            'void_type.in' => 'نوع الإلغاء غير صالح (يجب أن يكون إعادة فتح أو استرداد كامل أو استرجاع جزئي).',
             'void_reason.required' => 'سبب إلغاء الوصل إلزامي للرقابة المالية.',
             'void_reason.min' => 'يجب كتابة سبب واضح ومفصل (5 أحرف على الأقل).',
             'void_reason.max' => 'سبب الإلغاء طويل جداً (الحد الأقصى 1000 حرف).',
+            'refund_amount.numeric' => 'مبلغ الاسترجاع يجب أن يكون رقماً صحيحاً.',
+            'refund_amount.min' => 'مبلغ الاسترجاع لا يمكن أن يكون سالباً.',
         ];
     }
 }

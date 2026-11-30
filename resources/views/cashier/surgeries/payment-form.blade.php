@@ -642,6 +642,36 @@
                     @endif
 
                     @if($totalExcess > 0)
+                    @php
+                        $lastPaidSurgeryPayment = $surgery->payments()->where('amount', '>', 0)->whereNull('voided_at')->latest()->first()
+                            ?: $surgery->payments()->where('amount', '>', 0)->latest()->first();
+                    @endphp
+
+                    @if($isCancelled && $lastPaidSurgeryPayment)
+                    <!-- بطاقة إعادة فتح وتصفية بنود الوصل الذكية -->
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 p-3.5 bg-white border border-2 border-primary rounded-4 shadow-sm">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="badge bg-primary text-white p-3 rounded-circle fs-5">
+                                <i class="fas fa-balance-scale"></i>
+                            </span>
+                            <div>
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <h5 class="fw-bold text-dark mb-0">{{ __('إعادة فتح وتصفية بنود الوصل للتسوية والاسترجاع الجزئي') }}</h5>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill small">{{ $lastPaidSurgeryPayment->receipt_number }}</span>
+                                </div>
+                                <p class="text-muted small mb-0">
+                                    {{ __('يتيح تفكيك بنود الوصل واسترجاع رسوم العملية الملغاة فقط للمريض، واستبقاء مبالغ التحاليل المنفذة بالمختبر وفتح الطبلة في إيرادات المستشفى.') }}
+                                </p>
+                            </div>
+                        </div>
+                        <div>
+                            <a href="{{ route('cashier.payments.void.form', $lastPaidSurgeryPayment->id) }}" class="btn btn-primary btn-lg fw-bold px-4 py-2.5 rounded-pill shadow">
+                                <i class="fas fa-list-check me-2"></i> {{ __('فتح شاشة تصفية وتسوية الوصل') }}
+                            </a>
+                        </div>
+                    </div>
+                    @endif
+
                     <!-- نموذج إرجاع المبلغ (Refund) -->
                     <div class="alert {{ $isCancelled ? 'alert-danger border-danger' : 'alert-info border-info' }} shadow-sm mb-4">
                         <div class="d-flex align-items-center">
@@ -679,7 +709,14 @@
                             <form action="{{ route('cashier.surgeries.payment.refund', $surgery->id) }}" method="POST">
                                 @csrf
                                 <div class="row g-3">
-                                    <div class="col-md-6">
+                                    <div class="col-md-4">
+                                        <div class="p-3 border rounded bg-light">
+                                            <label class="form-label fw-bold">{{ __('المبلغ المسترجع للمريض (د.ع)') }} <span class="text-danger">*</span></label>
+                                            <input type="number" name="refund_amount" class="form-control fw-bold fs-5 text-danger" value="{{ (int)$totalExcess }}" max="{{ (int)$totalExcess }}" min="1" required>
+                                            <small class="text-muted">{{ __('يمكنك تعديل المبلغ إذا تم استقطاع خدمات منفذة.') }}</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
                                         <div class="p-3 border rounded bg-light">
                                             <label class="form-label fw-bold">{{ __('طريقة إرجاع المبلغ') }} <span class="text-danger">*</span></label>
                                             <div class="d-flex gap-4 mt-2">
@@ -694,16 +731,16 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="col-md-6">
+                                    <div class="col-md-4">
                                         <div class="p-3 border rounded bg-light">
                                             <label for="refund_notes" class="form-label fw-bold">{{ __('ملاحظات الاسترجاع') }}</label>
-                                            <textarea class="form-control" id="refund_notes" name="notes" rows="2" placeholder="{{ __('ملاحظات حول سبب الاسترجاع...') }}"></textarea>
+                                            <textarea class="form-control" id="refund_notes" name="notes" rows="2" placeholder="{{ __('ملاحظات حول سبب الاسترجاع والخدمات المستقطعة...') }}"></textarea>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="text-end mt-3">
                                     <button type="submit" class="btn {{ $isCancelled ? 'btn-danger' : 'btn-info text-white' }} btn-lg fw-bold px-5 shadow">
-                                        <i class="fas fa-check-circle me-2"></i> {{ __('تأكيد استرجاع') }} {{ number_format($totalExcess, 0) }} {{ __('د.ع للمريض') }}
+                                        <i class="fas fa-check-circle me-2"></i> {{ __('تأكيد استرجاع المبلغ للمريض') }}
                                     </button>
                                 </div>
                             </form>

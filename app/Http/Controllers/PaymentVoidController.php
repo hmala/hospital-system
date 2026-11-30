@@ -64,6 +64,7 @@ class PaymentVoidController extends Controller
         $totalLogsCount = (clone $statsQuery)->count();
         $rebillCount = (clone $statsQuery)->where('void_type', 'rebill')->count();
         $refundCount = (clone $statsQuery)->where('void_type', 'refund')->count();
+        $partialRefundCount = (clone $statsQuery)->where('void_type', 'partial_refund')->count();
         $totalVoidedAmount = (clone $statsQuery)->sum('amount');
 
         $logs = $query->latest()->paginate(20)->withQueryString();
@@ -73,6 +74,7 @@ class PaymentVoidController extends Controller
             'totalLogsCount',
             'rebillCount',
             'refundCount',
+            'partialRefundCount',
             'totalVoidedAmount',
             'search',
             'voidType',
@@ -116,8 +118,9 @@ class PaymentVoidController extends Controller
         }
 
         $totalPatientSum = (float) $payment->amount;
+        $itemizedBreakdown = $payment->getItemizedBreakdown();
 
-        return view('cashier.payments.void', compact('payment', 'pname', 'pphone', 'pid', 'totalPatientSum'));
+        return view('cashier.payments.void', compact('payment', 'pname', 'pphone', 'pid', 'totalPatientSum', 'itemizedBreakdown'));
     }
 
     /**
@@ -148,8 +151,12 @@ class PaymentVoidController extends Controller
         $voidType = $request->void_type;
         $reason = $request->void_reason;
         $userId = auth()->id();
+        $createdRefundPayment = null;
 
-        DB::transaction(function () use ($payment, $oldReceipt, $voidType, $reason, $userId) {
+        DB::transaction(function () use ($payment, $oldReceipt, $voidType, $reason, $userId, $request, &$createdRefundPayment) {
+            // حساب المبالغ في حال الاسترجاع الجزئي
+            $refundAmount = $voidType === 'partial_refund' ? (float) ($request->get('refund_amount') ?? 0) : (float) $payment->amount;
+
             // 2. تسجيل حركة التدقيق الرقابي في payment_void_logs
             PaymentVoidLog::create([
                 'payment_id' => $payment->id,
@@ -157,14 +164,14 @@ class PaymentVoidController extends Controller
                 'patient_id' => $payment->patient_id,
                 'cashier_id' => $payment->cashier_id,
                 'voided_by' => $userId,
-                'amount' => $payment->amount,
-                'patient_share' => $payment->patient_share ?? 0,
-                'insurance_share' => $payment->insurance_share ?? 0,
+                'amount' => $refundAmount,
+                'patient_share' => $voidType === 'partial_refund' ? $refundAmount : ($payment->patient_share ?? 0),
+                'insurance_share' => $voidType === 'partial_refund' ? 0 : ($payment->insurance_share ?? 0),
                 'void_type' => $voidType,
                 'void_reason' => $reason,
             ]);
 
-            // جمع كافة معرفات الطلبات الطبية المرتبطة بهذا الوصل المالي بأي شكل (request_id, lab_request_ids, radiology_request_ids, أو payment_id)
+            // جمع كافة معرفات الطلبات الطبية المرتبطة بهذا الوصل المالي بأي شكل
             $associatedRequestIds = [];
             if ($payment->request_id) {
                 $associatedRequestIds[] = (int) $payment->request_id;
@@ -308,6 +315,102 @@ class PaymentVoidController extends Controller
                     // إلغاء استحقاقات الطبيب الجراح في جدول DoctorDue المرتبطة بهذا الوصل
                     \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
                 }
+            } elseif ($voidType === 'partial_refund') {
+                // حالة التسوية وإعادة الفتح للاسترجاع الجزئي (Smart Re-open & Partial Refund)
+                if ($refundAmount <= 0) {
+                    throw new \InvalidArgumentException('يجب تحديد مبلغ صالح للاسترجاع الجزئي.');
+                }
+                if ($refundAmount > (float) $payment->amount) {
+                    throw new \InvalidArgumentException('مبلغ الاسترجاع لا يمكن أن يتجاوز قيمة الوصل المقبوض.');
+                }
+
+                $retainedAmount = max(0, (float) $payment->amount - $refundAmount);
+                $refundedItems = $request->get('refunded_items', []);
+                $retainedItems = $request->get('retained_items', []);
+                $refundMethod = $request->get('refund_payment_method', 'cash');
+
+                $refundedLinesText = ! empty($refundedItems) ? implode("\n- ", (array) $refundedItems) : 'استرجاع رسوم جزئية';
+                $retainedLinesText = ! empty($retainedItems) ? implode("\n- ", (array) $retainedItems) : 'خدمات منفذة مستبقاة';
+
+                $refundDescription = "سند استرجاع مالي وتسوية للوصل ({$oldReceipt}):\n".
+                    'المبلغ المقبوض سابقاً: '.number_format($payment->amount).' د.ع'."\n".
+                    'الخدمات المنفذة المستبقاة ('.number_format($retainedAmount)." د.ع):\n- ".$retainedLinesText."\n".
+                    'الخدمات المسترجعة للمواطن ('.number_format($refundAmount)." د.ع):\n- ".$refundedLinesText."\n".
+                    'صافي المبلغ المعاد للمريض نقداً: '.number_format($refundAmount).' د.ع';
+
+                // 1. إنشاء سند الاسترجاع المالي الرسمي (سجل دفع بقيمة سالبة)
+                $refundReceiptNum = Payment::generateReceiptNumber();
+                $refundPayment = Payment::create([
+                    'patient_id' => $payment->patient_id,
+                    'cashier_id' => $userId,
+                    'surgery_id' => $payment->surgery_id,
+                    'emergency_id' => $payment->emergency_id,
+                    'appointment_id' => $payment->appointment_id,
+                    'receipt_number' => $refundReceiptNum,
+                    'amount' => -$refundAmount,
+                    'total_amount' => -$refundAmount,
+                    'patient_share' => -$refundAmount,
+                    'insurance_share' => 0,
+                    'insurance_type' => $payment->insurance_type ?? 'none',
+                    'copay_percentage' => 0,
+                    'claim_status' => 'cancelled',
+                    'payment_method' => $refundMethod,
+                    'payment_type' => $payment->payment_type ?? 'surgery',
+                    'description' => $refundDescription,
+                    'notes' => $reason,
+                    'paid_at' => now(),
+                    'original_receipt_number' => $oldReceipt,
+                ]);
+
+                // 2. تحديث الوصل الأصلي لتوثيق التسوية والاسترجاع
+                $payment->update([
+                    'void_type' => 'partial_refund',
+                    'voided_at' => now(),
+                    'voided_by' => $userId,
+                    'void_reason' => $reason.' (تسوية واسترجاع جزئي: أُعيد للمريض '.number_format($refundAmount).' د.ع بموجب سند '.$refundReceiptNum.'، واستُبقي '.number_format($retainedAmount).' د.ع)',
+                ]);
+
+                // 3. تحديث العمليات الجراحية المرتبطة
+                $surgery = $payment->surgery;
+                if (! $surgery && $payment->surgery_id) {
+                    $surgery = \App\Models\Surgery::find($payment->surgery_id);
+                }
+                if (! $surgery && $payment->payment_type === 'surgery' && preg_match('/ID: #(\d+)/', $payment->description, $sMatches)) {
+                    $surgery = \App\Models\Surgery::find($sMatches[1]);
+                }
+
+                if ($surgery) {
+                    $isSurgeryFeeRefunded = false;
+                    foreach ((array) $refundedItems as $rItem) {
+                        if (str_contains($rItem, 'رسوم العملية') || str_contains($rItem, 'أجور العملية')) {
+                            $isSurgeryFeeRefunded = true;
+                            break;
+                        }
+                    }
+
+                    if ($isSurgeryFeeRefunded || $refundAmount >= ($surgery->surgery_fee_paid_amount ?? 0)) {
+                        $surgery->update([
+                            'surgery_fee_paid_amount' => 0,
+                            'surgery_fee_paid' => 'refunded',
+                            'payment_status' => 'refunded',
+                        ]);
+                        \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
+                    }
+
+                    $surgery->refresh();
+                }
+
+                // 4. تسجيل النشاط
+                UserActivityLogger::log(
+                    'void',
+                    'cashier',
+                    "قام بإجراء تسوية واسترجاع جزئي للوصل ({$oldReceipt}) - أُعيد للمريض: ".number_format($refundAmount)." د.ع بسند رقم ({$refundReceiptNum}) بالسبب: {$reason}",
+                    $payment,
+                    true,
+                    ['old_receipt' => $oldReceipt, 'refund_receipt' => $refundReceiptNum, 'refund_amount' => $refundAmount, 'retained_amount' => $retainedAmount, 'reason' => $reason]
+                );
+
+                $createdRefundPayment = $refundPayment;
             } else {
                 // حالة الاسترداد والإلغاء النهائي:
                 $payment->update([
@@ -417,18 +520,31 @@ class PaymentVoidController extends Controller
                     $surgery->refresh()->syncPaymentStatus();
                     \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
                 }
+
+                UserActivityLogger::log(
+                    'void',
+                    'cashier',
+                    "قام بإبطال الوصل رقم ({$oldReceipt}) - نوع العملية: استرداد نقدي كامل بالسبب: {$reason}",
+                    $payment,
+                    true,
+                    ['old_receipt' => $oldReceipt, 'void_type' => $voidType, 'reason' => $reason]
+                );
+            }
+        });
+
+        if ($voidType === 'partial_refund' && $createdRefundPayment) {
+            $refundedDisplay = number_format(abs((float) $createdRefundPayment->amount), 0);
+            $successMsg = "تمت تسوية الوصل ({$oldReceipt}) بنجاح وتسجيل استرجاع {$refundedDisplay} د.ع للمريض.";
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $successMsg,
+                    'redirect_url' => route('cashier.receipt.print', $createdRefundPayment->id),
+                ]);
             }
 
-            // 4. تسجيل النشاط الإداري والرقابي الحساس
-            UserActivityLogger::log(
-                'void',
-                'cashier',
-                "قام بإبطال الوصل رقم ({$oldReceipt}) - نوع العملية: ".($voidType === 'rebill' ? 'إعادة فتح للتصحيح' : 'استرداد نقدي')." بالسبب: {$reason}",
-                $payment,
-                true,
-                ['old_receipt' => $oldReceipt, 'void_type' => $voidType, 'reason' => $reason]
-            );
-        });
+            return redirect()->route('cashier.receipt.print', $createdRefundPayment->id)->with('success', $successMsg);
+        }
 
         $successMsg = $voidType === 'rebill'
             ? "تم إبطال الوصل ({$oldReceipt}) بنجاح، وأُعيد القيد إلى طابور الكاشير للتسديد بالمبلغ والنسبة الصحيحين."

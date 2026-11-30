@@ -182,18 +182,42 @@
                                             <small class="text-muted font-monospace">{{ $movement->batch?->internal_barcode }}</small>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 fw-bold fs-6">
-                                                -{{ $movement->quantity }}
-                                            </span>
+                                            @if($movement->type === 'return')
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 fw-bold fs-6">
+                                                    +{{ $movement->quantity }}
+                                                </span>
+                                            @else
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 fw-bold fs-6">
+                                                    -{{ $movement->quantity }}
+                                                </span>
+                                            @endif
                                         </td>
                                         <td>
                                             <span class="fw-medium text-dark"><i class="fas fa-user-circle text-muted me-1"></i> {{ $movement->user?->name ?? 'غير معروف' }}</span>
                                         </td>
                                         <td>
-                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-0.5 small me-1">
-                                                {{ $movement->type === 'dispense' ? 'صرف مريض' : $movement->type }}
-                                            </span>
+                                            @if(in_array($movement->type, ['dispense', 'issue_to_patient']))
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5 small me-1">
+                                                    صرف مريض
+                                                </span>
+                                            @elseif($movement->type === 'return')
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small me-1">
+                                                    إرجاع للعهدة
+                                                </span>
+                                            @else
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-0.5 small me-1">
+                                                    {{ $movement->type }}
+                                                </span>
+                                            @endif
                                             <span class="small text-muted">{{ $movement->notes }}</span>
+                                            @if($movement->surgery)
+                                                <div class="small text-primary fw-semibold mt-0.5">
+                                                    <i class="fas fa-procedures me-1 text-muted"></i>{{ $movement->surgery->patient?->name ?? 'مريض' }}
+                                                    @if($movement->surgery->room)
+                                                        <span class="text-muted">(غرفة {{ $movement->surgery->room->room_number }})</span>
+                                                    @endif
+                                                </div>
+                                            @endif
                                         </td>
                                         <td class="text-center small text-muted font-monospace">
                                             {{ $movement->created_at ? $movement->created_at->format('Y-m-d H:i') : '-' }}

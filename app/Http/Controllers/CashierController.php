@@ -5441,6 +5441,14 @@ class CashierController extends Controller
             return redirect()->back()->with('error', 'لا يوجد مبلغ زائد للاسترجاع.');
         }
 
+        // إمكانية الاسترجاع الجزئي لمبلغ محدد
+        if ($request->filled('refund_amount') && (float) $request->refund_amount > 0) {
+            $customRefund = (float) $request->refund_amount;
+            if ($customRefund <= $totalExcessAmount) {
+                $totalExcessAmount = $customRefund;
+            }
+        }
+
         $request->validate([
             'payment_method' => 'required|in:cash,card',
             'notes' => 'nullable|string|max:500',
@@ -5449,12 +5457,22 @@ class CashierController extends Controller
         DB::beginTransaction();
         try {
             $isInsurance = ($surgery->insurance_type && $surgery->insurance_type !== 'none');
+            $refundedItems = $request->get('refunded_items', []);
+            $retainedItems = $request->get('retained_items', []);
+
+            $itemizedNote = '';
+            if (! empty($refundedItems) || ! empty($retainedItems)) {
+                $itemizedNote = "\n".'الخدمات المنفذة المستبقاة: '.(! empty($retainedItems) ? implode(', ', (array) $retainedItems) : 'لا يوجد')."\n".
+                                'الخدمات المسترجعة: '.(! empty($refundedItems) ? implode(', ', (array) $refundedItems) : 'رسوم العملية');
+            }
+
             // إنشاء وصف الاسترجاع
             $description = ($isCancelled ? 'إرجاع المبلغ النقدي الفعلي المسدد لعملية ملغاة: ' : 'إرجاع مبلغ زائد مدفوع للعملية الجراحية: ').
                            $surgery->surgery_type.' (ID: #'.$surgery->id.")\n".
                            'المبلغ المعاد للمريض: '.number_format($totalExcessAmount, 0).' د.ع'.
                            ($isInsurance ? ' (تغطية الضمان: '.($surgery->insurance_type === 'moi' ? 'قوى الأمن الداخلي' : 'الضمان الصحي').' - تم إلغاء المطالبة)' : '').
-                           ($excessRoomFee > 0 ? ' (يشمل استرجاع رسوم الغرفة: '.number_format($excessRoomFee, 0).' د.ع)' : '');
+                           ($excessRoomFee > 0 ? ' (يشمل استرجاع رسوم الغرفة: '.number_format($excessRoomFee, 0).' د.ع)' : '').
+                           $itemizedNote;
 
             // إنشاء سجل الدفع بقيمة سالبة
             $payment = Payment::create([

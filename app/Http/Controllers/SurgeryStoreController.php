@@ -71,7 +71,7 @@ class SurgeryStoreController extends Controller
         $currentYear = now()->year;
 
         $monthlyConsumptions = StockMovement::whereIn('from_location_id', $storeIds)
-            ->where('type', 'dispense')
+            ->whereIn('type', ['dispense', 'issue_to_patient'])
             ->whereMonth('created_at', $currentMonth)
             ->whereYear('created_at', $currentYear)
             ->selectRaw('from_location_id, count(*) as count, sum(quantity) as total_qty')

@@ -255,4 +255,73 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         $response->assertOk();
         $response->assertSee('REC-NULL-DATE');
     }
+
+    public function test_smart_reopen_and_partial_refund_for_cancelled_surgery_with_executed_services(): void
+    {
+        // 1. إنشاء وصل دفع مركب للعملية
+        $payment = Payment::create([
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'surgery_id' => $this->surgery->id,
+            'receipt_number' => 'REC-PARTIAL-001',
+            'amount' => 765000,
+            'total_amount' => 765000,
+            'patient_share' => 765000,
+            'insurance_share' => 0,
+            'payment_method' => 'cash',
+            'payment_type' => 'surgery',
+            'description' => "دفع رسوم العملية الجراحية: استئصال اللوزتين (ID: #{$this->surgery->id})\nالعناصر المدفوعة:\n- رسوم العملية الجراحية (الأساسية والإضافية) - مدفوع: 650,000 د.ع\n- تحليل: HBsAg screen (غير مشمول بالعملية - 10,000 د.ع)\n- تحليل: HIV screen (غير مشمول بالعملية - 15,000 د.ع)\n- تحليل: Hepatitis C Virus Screen (غير مشمول بالعملية - 15,000 د.ع)\n- خدمة إضافية: اجور فتح طبلة - مدفوع: 75,000 د.ع",
+            'paid_at' => now(),
+        ]);
+
+        $this->surgery->update([
+            'status' => 'cancelled',
+            'surgery_fee_paid_amount' => 650000,
+            'surgery_fee_paid' => 'paid',
+        ]);
+
+        // 2. التحقق من عرض نموذج التسوية الذكي
+        $formResponse = $this->actingAs($this->admin)->get(route('cashier.payments.void.form', $payment->id));
+        $formResponse->assertOk();
+        $formResponse->assertSee('تسوية واسترجاع جزئي للبنود');
+        $formResponse->assertSee('HBsAg screen');
+        $formResponse->assertSee('اجور فتح طبلة');
+
+        // 3. تنفيذ الاسترجاع الجزئي لرسوم العملية فقط (650,000) واستبقاء التحاليل وفتح الطبلة (115,000)
+        $voidResponse = $this->actingAs($this->admin)->post(route('cashier.payments.void', $payment->id), [
+            'void_type' => 'partial_refund',
+            'void_reason' => 'إلغاء العملية الجراحية مع استبقاء أجور التحاليل المنفذة وفتح الطبلة',
+            'refund_amount' => 650000,
+            'refund_payment_method' => 'cash',
+            'refunded_items' => [
+                'رسوم العملية الجراحية (الأساسية والإضافية) (650,000 د.ع)',
+            ],
+            'retained_items' => [
+                'تحليل: HBsAg screen (10,000 د.ع)',
+                'تحليل: HIV screen (15,000 د.ع)',
+                'تحليل: Hepatitis C Virus Screen (15,000 د.ع)',
+                'خدمة إضافية: اجور فتح طبلة (75,000 د.ع)',
+            ],
+        ]);
+
+        $refundPayment = Payment::where('amount', -650000)->where('surgery_id', $this->surgery->id)->first();
+        $this->assertNotNull($refundPayment);
+        $voidResponse->assertRedirect(route('cashier.receipt.print', $refundPayment->id));
+
+        // 4. مطابقة الحسابات
+        $this->assertEquals('partial_refund', $payment->fresh()->void_type);
+        $this->assertEquals(0, (float) $this->surgery->fresh()->surgery_fee_paid_amount);
+
+        // مجموع المدفوع ناقص المسترجع للعملية أصبح 115,000 د.ع بالضبط لصالح المستشفى
+        $netCashPaid = Payment::where('surgery_id', $this->surgery->id)->sum('amount');
+        $this->assertEquals(115000, (float) $netCashPaid);
+
+        // 5. التحقق من طباعة سند الاسترجاع والتسوية
+        $printResponse = $this->actingAs($this->admin)->get(route('cashier.receipt.print', $refundPayment->id));
+        $printResponse->assertOk();
+        $printResponse->assertSee('سند استرجاع مالي وتسوية');
+        $printResponse->assertSee('REC-PARTIAL-001');
+        $printResponse->assertSee('650,000');
+        $printResponse->assertSee('الخدمات المنفذة المستبقاة بالمستشفى');
+    }
 }

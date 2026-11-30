@@ -392,4 +392,124 @@ class Payment extends Model
     {
         return ! is_null($this->voided_at);
     }
+
+    /**
+     * استخراج وتفكيك بنود الوصل المالي للتدقيق والاسترجاع الجزئي والتسوية.
+     */
+    public function getItemizedBreakdown(): array
+    {
+        $items = [];
+        $desc = $this->description ?? '';
+
+        // 1. إذا كان الوصل يحتوي على تفصيل "العناصر المدفوعة"
+        if (preg_match('/العناصر المدفوعة:\n(.+)/s', $desc, $descMatches)) {
+            $lines = explode("\n", trim($descMatches[1]));
+            $index = 0;
+            foreach ($lines as $line) {
+                $line = trim(preg_replace('/^\s*-\s*/', '', $line));
+                if (empty($line) || str_starts_with($line, 'تغطية الضمان:') || str_starts_with($line, 'حصة المريض:') || str_starts_with($line, 'نوع التسديد:') || str_starts_with($line, 'طريقة السداد:')) {
+                    continue;
+                }
+
+                $price = 0;
+                if (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $pm)) {
+                    $price = (float) str_replace(',', '', $pm[1]);
+                } elseif (preg_match('/([\d,]+)\s*د\.ع/', $line, $lm)) {
+                    $price = (float) str_replace(',', '', $lm[1]);
+                }
+
+                $category = 'other';
+                $categoryName = 'خدمة طبية';
+                $defaultRefund = false;
+
+                if (str_contains($line, 'رسوم العملية')) {
+                    $category = 'surgery_fee';
+                    $categoryName = 'أجور العملية الجراحية';
+                    $defaultRefund = true; // بالافتراض تسترجع إذا ألغيت العملية
+                } elseif (str_contains($line, 'أجور الغرفة') || str_contains($line, 'أجور الإقامة')) {
+                    $category = 'room_fee';
+                    $categoryName = 'أجور الإقامة والغرفة';
+                    $defaultRefund = true;
+                } elseif (str_contains($line, 'تحليل:')) {
+                    $category = 'lab_test';
+                    $categoryName = 'فحص مخبري';
+                    $defaultRefund = false; // الفحوصات المنفذة لا تسترجع بالافتراض
+                } elseif (str_contains($line, 'أشعة:')) {
+                    $category = 'radiology';
+                    $categoryName = 'فحص إشعاعي';
+                    $defaultRefund = false;
+                } elseif (str_contains($line, 'خدمة إضافية:')) {
+                    $category = 'extra_service';
+                    $categoryName = 'خدمة إضافية / إدارية';
+                    $defaultRefund = false;
+                } elseif (str_contains($line, 'استشارة:')) {
+                    $category = 'consultation';
+                    $categoryName = 'استشارة سريرية';
+                    $defaultRefund = false;
+                }
+
+                $items[] = [
+                    'id' => 'item_'.$index++,
+                    'name' => $line,
+                    'price' => $price,
+                    'category' => $category,
+                    'category_name' => $categoryName,
+                    'default_refund' => $defaultRefund,
+                ];
+            }
+        }
+
+        // 2. إذا لم يكن هناك أسطر في الوصف ولكن مرتبط بطلبات طبية متعددة (MedicalRequest)
+        if (empty($items)) {
+            $associatedRequestIds = [];
+            if ($this->request_id) {
+                $associatedRequestIds[] = (int) $this->request_id;
+            }
+            if (! empty($this->lab_request_ids)) {
+                $labIds = is_array($this->lab_request_ids) ? $this->lab_request_ids : json_decode($this->lab_request_ids, true);
+                if (is_array($labIds)) {
+                    $associatedRequestIds = array_merge($associatedRequestIds, array_map('intval', $labIds));
+                }
+            }
+            if (! empty($this->radiology_request_ids)) {
+                $radIds = is_array($this->radiology_request_ids) ? $this->radiology_request_ids : json_decode($this->radiology_request_ids, true);
+                if (is_array($radIds)) {
+                    $associatedRequestIds = array_merge($associatedRequestIds, array_map('intval', $radIds));
+                }
+            }
+            $directReqs = Request::where('payment_id', $this->id)->pluck('id')->toArray();
+            $allReqIds = array_values(array_unique(array_filter(array_merge($associatedRequestIds, $directReqs))));
+
+            if (! empty($allReqIds)) {
+                $reqs = Request::whereIn('id', $allReqIds)->get();
+                $idx = 0;
+                foreach ($reqs as $req) {
+                    $reqPrice = (float) ($req->cost ?? ($req->price ?? 0));
+                    $isLab = $req->type === 'lab';
+                    $items[] = [
+                        'id' => 'item_'.$idx++,
+                        'name' => ($isLab ? 'تحليل: ' : 'أشعة: ').($req->description ?: ($isLab ? 'فحص مخبري' : 'فحص إشعاعي')),
+                        'price' => $reqPrice,
+                        'category' => $isLab ? 'lab_test' : 'radiology',
+                        'category_name' => $isLab ? 'فحص مخبري' : 'فحص إشعاعي',
+                        'default_refund' => $req->status === 'cancelled',
+                    ];
+                }
+            }
+        }
+
+        // 3. خيار افتراضي: إدراج القيمة الإجمالية للوصل كبند واحد
+        if (empty($items)) {
+            $items[] = [
+                'id' => 'item_0',
+                'name' => $this->description ?: ($this->payment_type_name ?? 'قيمة الوصل المسددة'),
+                'price' => (float) $this->amount,
+                'category' => $this->payment_type ?: 'general',
+                'category_name' => 'المبلغ الإجمالي',
+                'default_refund' => true,
+            ];
+        }
+
+        return $items;
+    }
 }

@@ -79,6 +79,19 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 343 (2026-11-30 — `main`) — بناء منظومة إعادة الفتح الذكية والتسوية والاسترجاع الجزئي للوصولات المالية واستبقاء الخدمات المنفذة (Smart Re-open, Itemized Settlement & Partial Refund Hub with Retained Executed Services Protection)**:
+  * **تشخيص المشكلة**:
+    - في حالة المريض دانيال شادمان ازاد (العملية #145)، سدد الوصل رقم 6679 مبلغ 765,000 د.ع (650,000 د.ع رسوم عملية، 40,000 د.ع تحاليل مخبرية HBsAg, HIV, HCV، و 75,000 د.ع أجور فتح طبلة). بعد إلغاء العملية، كان النظام في `CashierController::processSurgeryRefund` و `PaymentVoidController` يفرض إما إعادة فتح يصفر الوصل ويطلب الدفع مجدداً، أو استرجاع كامل المبلغ (765,000 د.ع) دفعة واحدة، مما يهدر قيمة الخدمات المنفذة فعلياً.
+  * **الحل والتنفيذ المعماري**:
+    - **تفكيك بنود الوصل بدقة (`Payment::getItemizedBreakdown`)**: إضافة محرك ذكي يستخرج كافة بنود الوصل المالية (عمليات، غرف، تحاليل، أشعة، خدمات إضافية) مع حالتها الافتراضية (استرجاع للعملية الملغاة، واستبقاء للتحاليل والخدمات الإدارية المنفذة).
+    - **واجهة إعادة الفتح والتسوية الذكية ([void.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/payments/void.blade.php))**: إضافة خيار رئيسي `[ 🔄 تسوية واسترجاع جزئي للبنود (Smart Partial Refund) ]` مزود بجدول تفاعلي، مربعات اختيار، شارات ملونة، أزرار سريعة (`استرجاع رسوم العملية فقط`، `استرجاع الكل`، `استبقاء الكل`)، وحاسبة حية تحسب الصافي المسترجع للمواطن والمستبقى للمستشفى بدقة.
+    - **المحرك المحاسبي في الكنترولر ([PaymentVoidController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/PaymentVoidController.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**: إنشاء سند استرجاع نقدي رسمي متسلسل (`amount = -650,000 د.ع`) للمبلغ المسترجع فقط، وتوثيق الخدمات المنفذة المستبقاة (`115,000 د.ع`) لتبقى مبيعات وإيرادات قائمة ومثبتة للمستشفى، وتحديث حالة الوصل الأصلي إلى `partial_refund`.
+    - **شاشة كاشير العمليات ([payment-form.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/surgeries/payment-form.blade.php))**: إدراج بطاقة ذكية بارزة عند إلغاء العملية تمكن الكاشير بنقرة واحدة من فتح شاشة تصفية وتسوية بنود الوصل المسدد.
+    - **قالب الطباعة الحراري ([receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php))**: إظهار شارة `⚠️ سند استرجاع مالي وتسوية (REFUND)` مع رقم الوصل الأصلي المرجعي، تفصيل بنود الخدمات المسترجعة في جدول الأسعار، وإظهار صندوق مستقل للخدمات المنفذة المستبقاة بالمستشفى.
+  * **ضمان الجودة**:
+    - كتابة واجتياز اختبار ميزة شامل `test_smart_reopen_and_partial_refund_for_cancelled_surgery_with_executed_services` في `CashierSurgeryVoidAndReceiptTest.php` بنجاح (`5 passed, 32 assertions`).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 342 (2026-11-30 — `main`) — تصحيح طباعة وصولات العمليات الجراحية لمرضى الضمان الصحي وقوى الأمن الداخلي بإظهار حصة المريض بدلاً من السعر الكلي، وضبط بنود الباقة المشمولة، وتطابق مجاميع الوصل (Fix Surgery Cashier Receipt Print for Insured Patients to Display Accurate Patient Copay Share, Zero-Priced Package Items & Perfect Row Totals Reconciliation)**:
   * **تشخيص المشكلة**:
     - في قالب الطباعة الحرارية [receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php)، كان يُطبع السعر الإجمالي الكلي للعملية الجراحية (مثل `875,000 د.ع`) بدلاً من حصة المريض الفعلية (`131,250 د.ع` بنسبة تحمل 15%) في حين أن المجموع النهائي المقبوض أسفل الوصل هو `246,250 د.ع`، مما يسبب عدم تطابق بين مجموع السطور والمقبوض بالصندوق.

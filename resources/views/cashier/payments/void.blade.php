@@ -99,14 +99,37 @@
             <label class="form-label fw-bold text-dark fs-6 mb-3">
                 <i class="fas fa-tasks text-primary me-1"></i> {{ __('اختر نوع الإجراء الرقابي المطلوب تنفيذه:') }}
             </label>
+            @php
+                $hasMultipleItems = isset($itemizedBreakdown) && count($itemizedBreakdown) > 1;
+                $defaultAction = $hasMultipleItems ? 'partial_refund' : 'rebill';
+            @endphp
             <div class="row g-3 mb-4">
-                <div class="col-md-6">
-                    <label class="card border-2 p-3 rounded-4 cursor-pointer h-100 transition-all option-card" id="card_rebill" style="border-color: #198754 !important; background-color: #f8fff9;">
+                @if($hasMultipleItems)
+                <!-- 1. تسوية واسترجاع جزئي ذكي -->
+                <div class="col-md-4">
+                    <label class="card border-2 p-3 rounded-4 cursor-pointer h-100 transition-all option-card" id="card_partial_refund" style="border-color: #0d6efd !important; background-color: #f0f7ff;">
                         <div class="d-flex gap-3 align-items-start">
-                            <input type="radio" name="void_type" value="rebill" checked class="form-check-input mt-1 fs-5" onchange="highlightOption('rebill')">
+                            <input type="radio" name="void_type" value="partial_refund" checked class="form-check-input mt-1 fs-5" onchange="highlightOption('partial_refund')">
+                            <div>
+                                <h6 class="fw-bold text-primary mb-1">
+                                    <i class="fas fa-list-check me-1"></i> {{ __('تسوية واسترجاع جزئي للبنود (Smart Partial Refund) — موصى به') }}
+                                </h6>
+                                <p class="text-muted small mb-0">
+                                    {{ __('يتيح تفكيك بنود الوصل واسترجاع رسوم الخدمات الملغاة فقط (كالعملية الجراحية) مع استبقاء قيمة الخدمات المنفذة فعلياً (كالتحاليل المخبرية والأشعة وفتح الطبلة) دون المساس بإيرادها.') }}
+                                </p>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+                @endif
+
+                <div class="{{ $hasMultipleItems ? 'col-md-4' : 'col-md-6' }}">
+                    <label class="card border p-3 rounded-4 cursor-pointer h-100 transition-all option-card" id="card_rebill" style="border-color: {{ !$hasMultipleItems ? '#198754 !important; background-color: #f8fff9;' : '#dee2e6; background-color: #ffffff;' }}">
+                        <div class="d-flex gap-3 align-items-start">
+                            <input type="radio" name="void_type" value="rebill" {{ !$hasMultipleItems ? 'checked' : '' }} class="form-check-input mt-1 fs-5" onchange="highlightOption('rebill')">
                             <div>
                                 <h6 class="fw-bold text-success mb-1">
-                                    <i class="fas fa-sync-alt me-1"></i> {{ __('إعادة فتح القيد للتسديد والتصحيح (Re-bill) — موصى به') }}
+                                    <i class="fas fa-sync-alt me-1"></i> {{ __('إعادة فتح القيد للتسديد والتصحيح بالكامل (Re-bill)') }}
                                 </h6>
                                 <p class="text-muted small mb-0">
                                     {{ __('يتم تصفير حالة الدفع للوصل وتفريغ رقم الوصل وتاريخ القبض، وإعادة القيد إلى طابور الكاشير فوراً لتعديل فئة الضمان أو النسبة وسداد المبلغ الصحيح وإصدار وصل رسمي جديد.') }}
@@ -116,22 +139,158 @@
                     </label>
                 </div>
 
-                <div class="col-md-6">
+                <div class="{{ $hasMultipleItems ? 'col-md-4' : 'col-md-6' }}">
                     <label class="card border p-3 rounded-4 cursor-pointer h-100 transition-all option-card" id="card_refund" style="border-color: #dee2e6; background-color: #ffffff;">
                         <div class="d-flex gap-3 align-items-start">
                             <input type="radio" name="void_type" value="refund" class="form-check-input mt-1 fs-5" onchange="highlightOption('refund')">
                             <div>
                                 <h6 class="fw-bold text-danger mb-1">
-                                    <i class="fas fa-hand-holding-usd me-1"></i> {{ __('إبطال نهائي واسترداد للمريض (Refund & Cancel)') }}
+                                    <i class="fas fa-hand-holding-usd me-1"></i> {{ __('إبطال نهائي واسترداد كامل المبلغ (Full Refund)') }}
                                 </h6>
                                 <p class="text-muted small mb-0">
-                                    {{ __('تسجيل سند صرف استرجاع نقدي للمريض من الصندوق وإلغاء الطلب الطبي أو الموعد المرتبط نهائياً مع إغلاق قيد المطالبة.') }}
+                                    {{ __('تسجيل سند صرف استرجاع نقدي لكامل المبلغ المقبوض للمريض من الصندوق وإلغاء الطلب الطبي أو الموعد المرتبط نهائياً مع إغلاق قيد المطالبة.') }}
                                 </p>
                             </div>
                         </div>
                     </label>
                 </div>
             </div>
+
+            @if($hasMultipleItems)
+            <!-- تفكيك بنود الوصل للتسوية والاسترجاع الجزئي -->
+            <div id="itemizedBreakdownSection" class="card border-2 border-primary rounded-4 shadow-sm mb-4 overflow-hidden">
+                <div class="card-header bg-primary bg-opacity-10 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary text-white p-2 rounded-circle">
+                            <i class="fas fa-balance-scale"></i>
+                        </span>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">{{ __('تحديد بنود الاسترجاع والخدمات المنفذة المستبقاة') }}</h6>
+                            <small class="text-muted">{{ __('حدد البنود التي سيتم استرجاع قيمتها للمريض، والبنود التي تم تنفيذها بالفعل وستبقى مسددة في إيرادات المستشفى.') }}</small>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-1 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="selectSurgeryOnly()">
+                            <i class="fas fa-procedures me-1"></i> {{ __('استرجاع رسوم العملية فقط') }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="selectAllRefund()">
+                            <i class="fas fa-check-double me-1"></i> {{ __('استرجاع الكل') }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="deselectAllRefund()">
+                            <i class="fas fa-ban me-1"></i> {{ __('استبقاء الكل') }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light text-muted small">
+                                <tr>
+                                    <th style="width: 60px;" class="text-center">{{ __('استرجاع؟') }}</th>
+                                    <th style="width: 140px;">{{ __('التصنيف') }}</th>
+                                    <th>{{ __('اسم الخدمة / البند التفصيلي') }}</th>
+                                    <th style="width: 160px;" class="text-end">{{ __('المبلغ المسدد') }}</th>
+                                    <th style="width: 150px;" class="text-center">{{ __('الحالة بعد التسوية') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($itemizedBreakdown as $idx => $item)
+                                    @php
+                                        $isRefund = $item['default_refund'];
+                                        $catColor = match($item['category']) {
+                                            'surgery_fee' => 'danger',
+                                            'room_fee' => 'info',
+                                            'lab_test' => 'primary',
+                                            'radiology' => 'warning',
+                                            'extra_service' => 'secondary',
+                                            default => 'dark'
+                                        };
+                                    @endphp
+                                    <tr id="row_{{ $item['id'] }}" class="{{ $isRefund ? 'table-danger table-opacity-25' : '' }}">
+                                        <td class="text-center">
+                                            <input type="checkbox" 
+                                                   name="refund_item_checkbox[]" 
+                                                   value="{{ $item['id'] }}" 
+                                                   id="chk_{{ $item['id'] }}"
+                                                   class="form-check-input item-refund-chk fs-5 cursor-pointer"
+                                                   data-price="{{ $item['price'] }}"
+                                                   data-name="{{ $item['name'] }}"
+                                                   data-type="{{ $item['category'] }}"
+                                                   {{ $isRefund ? 'checked' : '' }}
+                                                   onchange="recalculateSettlement()">
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-{{ $catColor }}-subtle text-{{ $catColor }} border border-{{ $catColor }}-subtle px-2 py-1 rounded-pill small">
+                                                {{ $item['category_name'] }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <strong class="text-dark d-block">{{ $item['name'] }}</strong>
+                                        </td>
+                                        <td class="text-end fw-bold fs-6">
+                                            {{ number_format($item['price'], 0) }} <small class="text-muted">{{ __('د.ع') }}</small>
+                                        </td>
+                                        <td class="text-center">
+                                            <span id="badge_{{ $item['id'] }}" class="badge {{ $isRefund ? 'bg-danger text-white' : 'bg-success text-white' }} px-3 py-1.5 rounded-pill shadow-xs">
+                                                {{ $isRefund ? __('⚠️ يُسترجع للمواطن') : __('✅ منفذة (مستبقاة)') }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- صندوق الحاسبة التفاعلية لصافي التسوية -->
+                    <div class="p-3 bg-light border-top">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-md-3">
+                                <div class="p-2.5 rounded-3 bg-white border text-center">
+                                    <span class="text-muted small d-block mb-1">{{ __('إجمالي الوصل المقبوض') }}</span>
+                                    <strong class="text-dark fs-5">{{ number_format($totalPatientSum, 0) }} {{ __('د.ع') }}</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="p-2.5 rounded-3 bg-white border border-success border-opacity-50 text-center">
+                                    <span class="text-success small fw-bold d-block mb-1">
+                                        <i class="fas fa-check-circle me-1"></i> {{ __('الخدمات المنفذة (المستبقاة)') }}
+                                    </span>
+                                    <strong class="text-success fs-5" id="retainedTotalDisplay">0 {{ __('د.ع') }}</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="p-2.5 rounded-3 bg-white border border-danger border-opacity-75 text-center shadow-xs">
+                                    <span class="text-danger small fw-bold d-block mb-1">
+                                        <i class="fas fa-hand-holding-usd me-1"></i> {{ __('المبلغ المسترجع للمواطن') }}
+                                    </span>
+                                    <strong class="text-danger fs-4 fw-bold" id="refundTotalDisplay">0 {{ __('د.ع') }}</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="p-2.5 rounded-3 bg-white border text-center">
+                                    <span class="text-muted small d-block mb-1">{{ __('طريقة صرف الاسترجاع') }}</span>
+                                    <div class="d-flex justify-content-center gap-3">
+                                        <div class="form-check form-check-inline mb-0">
+                                            <input class="form-check-input" type="radio" name="refund_payment_method" id="refund_method_cash" value="cash" checked>
+                                            <label class="form-check-label fw-bold small" for="refund_method_cash">{{ __('💵 كاش') }}</label>
+                                        </div>
+                                        <div class="form-check form-check-inline mb-0">
+                                            <input class="form-check-input" type="radio" name="refund_payment_method" id="refund_method_card" value="card">
+                                            <label class="form-check-label fw-bold small" for="refund_method_card">{{ __('💳 بطاقة') }}</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- حقول الإرسال المخفية للمحرك المحاسبي -->
+                        <input type="hidden" name="refund_amount" id="hidden_refund_amount" value="0">
+                        <div id="hidden_items_container"></div>
+                    </div>
+                </div>
+            </div>
+            @endif
 
             <!-- سبب الإلغاء -->
             <div class="mb-4">
@@ -192,26 +351,148 @@
     }
 
     function highlightOption(type) {
+        const cardPartial = document.getElementById('card_partial_refund');
         const cardRebill = document.getElementById('card_rebill');
         const cardRefund = document.getElementById('card_refund');
+        const sectionBreakdown = document.getElementById('itemizedBreakdownSection');
+        const submitBtn = document.getElementById('submitVoidBtn');
 
-        if (type === 'rebill') {
-            cardRebill.style.borderColor = '#198754';
-            cardRebill.style.backgroundColor = '#f8fff9';
-            cardRefund.style.borderColor = '#dee2e6';
-            cardRefund.style.backgroundColor = '#ffffff';
-        } else {
-            cardRefund.style.borderColor = '#dc3545';
-            cardRefund.style.backgroundColor = '#fff8f8';
+        // إعادة ضبط الألوان
+        if (cardPartial) {
+            cardPartial.style.borderColor = '#dee2e6';
+            cardPartial.style.backgroundColor = '#ffffff';
+        }
+        if (cardRebill) {
             cardRebill.style.borderColor = '#dee2e6';
             cardRebill.style.backgroundColor = '#ffffff';
         }
+        if (cardRefund) {
+            cardRefund.style.borderColor = '#dee2e6';
+            cardRefund.style.backgroundColor = '#ffffff';
+        }
+
+        if (type === 'partial_refund') {
+            if (cardPartial) {
+                cardPartial.style.borderColor = '#0d6efd';
+                cardPartial.style.backgroundColor = '#f0f7ff';
+            }
+            if (sectionBreakdown) sectionBreakdown.style.display = 'block';
+            if (submitBtn) {
+                submitBtn.className = 'btn btn-primary px-5 py-2 fs-6 fw-bold rounded-pill shadow';
+            }
+            recalculateSettlement();
+        } else if (type === 'rebill') {
+            if (cardRebill) {
+                cardRebill.style.borderColor = '#198754';
+                cardRebill.style.backgroundColor = '#f8fff9';
+            }
+            if (sectionBreakdown) sectionBreakdown.style.display = 'none';
+            if (submitBtn) {
+                submitBtn.className = 'btn btn-success px-5 py-2 fs-6 fw-bold rounded-pill shadow';
+                submitBtn.innerHTML = '<i class="fas fa-sync-alt me-1"></i> ' + @json(__('تأكيد إعادة فتح الوصل للتصحيح'));
+            }
+        } else {
+            if (cardRefund) {
+                cardRefund.style.borderColor = '#dc3545';
+                cardRefund.style.backgroundColor = '#fff8f8';
+            }
+            if (sectionBreakdown) sectionBreakdown.style.display = 'none';
+            if (submitBtn) {
+                submitBtn.className = 'btn btn-danger px-5 py-2 fs-6 fw-bold rounded-pill shadow';
+                submitBtn.innerHTML = '<i class="fas fa-hand-holding-usd me-1"></i> ' + @json(__('تأكيد استرداد كامل المبلغ للمريض'));
+            }
+        }
     }
+
+    function recalculateSettlement() {
+        const checkboxes = document.querySelectorAll('.item-refund-chk');
+        let refundTotal = 0;
+        let retainedTotal = 0;
+        const container = document.getElementById('hidden_items_container');
+        if (container) container.innerHTML = '';
+
+        checkboxes.forEach(chk => {
+            const price = parseFloat(chk.dataset.price) || 0;
+            const name = chk.dataset.name || '';
+            const row = document.getElementById('row_' + chk.value);
+            const badge = document.getElementById('badge_' + chk.value);
+
+            if (chk.checked) {
+                refundTotal += price;
+                if (row) row.classList.add('table-danger', 'table-opacity-25');
+                if (badge) {
+                    badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill shadow-xs';
+                    badge.innerHTML = @json(__('⚠️ يُسترجع للمواطن'));
+                }
+                if (container) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'refunded_items[]';
+                    input.value = name + ' (' + Number(price).toLocaleString('en-US') + ' د.ع)';
+                    container.appendChild(input);
+                }
+            } else {
+                retainedTotal += price;
+                if (row) row.classList.remove('table-danger', 'table-opacity-25');
+                if (badge) {
+                    badge.className = 'badge bg-success text-white px-3 py-1.5 rounded-pill shadow-xs';
+                    badge.innerHTML = @json(__('✅ منفذة (مستبقاة)'));
+                }
+                if (container) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'retained_items[]';
+                    input.value = name + ' (' + Number(price).toLocaleString('en-US') + ' د.ع)';
+                    container.appendChild(input);
+                }
+            }
+        });
+
+        const retainedElem = document.getElementById('retainedTotalDisplay');
+        const refundElem = document.getElementById('refundTotalDisplay');
+        const hiddenAmount = document.getElementById('hidden_refund_amount');
+
+        if (retainedElem) retainedElem.innerText = Number(retainedTotal).toLocaleString('en-US') + ' ' + @json(__('د.ع'));
+        if (refundElem) refundElem.innerText = Number(refundTotal).toLocaleString('en-US') + ' ' + @json(__('د.ع'));
+        if (hiddenAmount) hiddenAmount.value = refundTotal;
+
+        const currentVoidType = document.querySelector('input[name="void_type"]:checked')?.value;
+        if (currentVoidType === 'partial_refund') {
+            const submitBtn = document.getElementById('submitVoidBtn');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i> ' + 
+                    @json(__('تأكيد تسوية الوصل واسترجاع')) + ' ' + Number(refundTotal).toLocaleString('en-US') + ' ' + @json(__('د.ع للمريض'));
+            }
+        }
+    }
+
+    function selectSurgeryOnly() {
+        document.querySelectorAll('.item-refund-chk').forEach(chk => {
+            const type = chk.dataset.type;
+            chk.checked = (type === 'surgery_fee' || type === 'room_fee');
+        });
+        recalculateSettlement();
+    }
+
+    function selectAllRefund() {
+        document.querySelectorAll('.item-refund-chk').forEach(chk => chk.checked = true);
+        recalculateSettlement();
+    }
+
+    function deselectAllRefund() {
+        document.querySelectorAll('.item-refund-chk').forEach(chk => chk.checked = false);
+        recalculateSettlement();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const checkedType = document.querySelector('input[name="void_type"]:checked')?.value || 'rebill';
+        highlightOption(checkedType);
+    });
 
     document.getElementById('voidPaymentForm')?.addEventListener('submit', function(e) {
         const btn = document.getElementById('submitVoidBtn');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> ' + @json(__('جاري تنفيذ الإبطال...'));
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> ' + @json(__('جاري تنفيذ التسوية...'));
     });
 </script>
 @endsection

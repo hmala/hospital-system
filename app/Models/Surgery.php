@@ -649,10 +649,19 @@ class Surgery extends Model
     }
 
     /**
-     * استنتاج مخزن عهدة الطابق المرتبط بغرفة المريض تلقائياً
+     * استنتاج مخزن عهدة الطابق المرتبط بغرفة المريض تلقائياً مع دعم fallback ذكي
      */
-    public function getFloorSubStoreLocation(): ?Location
+    public function getFloorSubStoreLocation(?User $user = null): ?Location
     {
+        // 1. إذا كان للمستخدم القائم بالإجراء موقع عهدة فرعي مخصص له (نرس الطابق)
+        if ($user && $user->location_id) {
+            $userLoc = Location::find($user->location_id);
+            if ($userLoc && $userLoc->type === 'sub' && ! self::isOperationLocationName($userLoc->name)) {
+                return $userLoc;
+            }
+        }
+
+        // 2. إذا كانت العملية نفسها محددة بموقع فرعي
         if ($this->location_id) {
             $loc = Location::find($this->location_id);
             if ($loc && ! self::isOperationLocationName($loc->name)) {
@@ -660,19 +669,37 @@ class Surgery extends Model
             }
         }
 
+        // 3. مطابقة طابق غرفة المريض مع أسماء المخازن الفرعية
         $floor = $this->room?->floor;
-        if (! $floor) {
-            return null;
+        if ($floor) {
+            $normalizedFloor = str_replace(' ', '', $floor);
+
+            $matched = Location::where('type', 'sub')
+                ->where(function ($q) use ($floor, $normalizedFloor) {
+                    $q->where('name', 'like', "%{$floor}%")
+                        ->orWhereRaw("REPLACE(name, ' ', '') LIKE ?", ["%{$normalizedFloor}%"]);
+                })
+                ->first();
+
+            if ($matched) {
+                return $matched;
+            }
         }
 
-        $normalizedFloor = str_replace(' ', '', $floor);
-
+        // 4. Fallback: أول مخزن تمريض أو طابق فرعي لتفادي حظر الصرف السريري
         return Location::where('type', 'sub')
-            ->where(function ($q) use ($floor, $normalizedFloor) {
-                $q->where('name', 'like', "%{$floor}%")
-                    ->orWhereRaw("REPLACE(name, ' ', '') LIKE ?", ["%{$normalizedFloor}%"]);
+            ->where(function ($q) {
+                $q->where('name', 'like', '%طابق%')
+                    ->orWhere('name', 'like', '%تمريض%')
+                    ->orWhere('name', 'like', '%ردهة%')
+                    ->orWhere('name', 'like', '%أجنحة%');
             })
-            ->first();
+            ->first()
+            ?: Location::where('type', 'sub')
+                ->where('name', 'not like', '%عمليات%')
+                ->where('name', 'not like', '%خدج%')
+                ->where('name', 'not like', '%عيون%')
+                ->first();
     }
 
     public function stockMovements()

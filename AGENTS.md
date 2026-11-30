@@ -56,6 +56,24 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 343: بناء منظومة إعادة الفتح الذكية والتسوية والاسترجاع الجزئي للوصولات المالية Smart Re-open, Itemized Settlement & Partial Refund Hub مع استبقاء الخدمات المنفذة)
+
+### Done
+- **منظومة إعادة الفتح والتسوية الجزئية الذكية ([void.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/payments/void.blade.php), [PaymentVoidController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/PaymentVoidController.php), [Payment.php](file:///c:/wamp64/www/hospital-system/app/Models/Payment.php))**:
+  * تشخيص الحالة: في حالة المريض دانيال شادمان ازاد (العملية #145)، سدد الوصل رقم 6679 مبلغ 765,000 د.ع (650,000 د.ع رسوم عملية، 40,000 د.ع تحاليل مخبرية HBsAg, HIV, HCV، و 75,000 د.ع أجور فتح طبلة). بعد إلغاء العملية، كان النظام يفرض إما إعادة فتح يصفر الوصل ويطلب الدفع مجدداً، أو استرجاع كامل المبلغ (765,000 د.ع) مما يهدر قيمة الخدمات المنفذة فعلياً.
+  * إضافة دالة `getItemizedBreakdown()` في نموذج `Payment` لتفكيك كافة بنود الدفعات بدقة (عمليات، غرف، تحاليل، أشعة، خدمات إضافية).
+  * ترقية واجهة إبطال الوصولات `void.blade.php` بإضافة خيار `[ 🔄 تسوية واسترجاع جزئي للبنود (Smart Partial Refund) ]` مزود بجدول تفاعلي تفصيلي، مربعات اختيار تفاعلية، أزرار سريعة (`استرجاع رسوم العملية فقط`، `استرجاع الكل`، `استبقاء الكل`)، وحاسبة حية تحسب الصافي المسترجع للمواطن والمستبقى للمستشفى بالثانية.
+  * تحديث `PaymentVoidController::void` لينشئ سند استرجاع نقدي رسمي متسلسل (`amount = -650,000 د.ع`) للمبلغ المسترجع فقط، وتوثيق الخدمات المنفذة المستبقاة (`115,000 د.ع`) لتبقى مبيعات وإيرادات قائمة ومثبتة للمستشفى، وتحديث حالة الوصل الأصلي إلى `partial_refund`.
+- **ترقية شاشة كاشير العمليات ([payment-form.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/surgeries/payment-form.blade.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * إدراج بطاقة ذكية بارزة عند إلغاء العملية تمكن الكاشير بنقرة واحدة من فتح شاشة تصفية وتسوية بنود الوصل المسدد.
+  * دعم إدخال مبلغ استرجاع مخصص وحفظ تفاصيل البنود المسترجعة والمستبقاة في `CashierController::processSurgeryRefund`.
+- **تطوير قالب طباعة سند الاسترجاع الحراري ([receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php))**:
+  * طباعة شارة: `⚠️ سند استرجاع مالي وتسوية (REFUND)` مع رقم الوصل الأصلي المرجعي.
+  * تفصيل بنود الخدمات المسترجعة في جدول الأسعار مع إظهار صندوق مستقل للخدمات المنفذة المستبقاة بالمستشفى (غير مسترجعة).
+- **ضمان الجودة**:
+  * كتابة واجتياز اختبار ميزة شامل `test_smart_reopen_and_partial_refund_for_cancelled_surgery_with_executed_services` في `CashierSurgeryVoidAndReceiptTest.php` بنجاح (`5 passed, 32 assertions`).
+  * تنسيق الكود وفحصه بـ Laravel Pint (PASS).
+
 ## Session log (2026-11-30 — المرحلة 342: تصحيح طباعة وصولات العمليات الجراحية لمرضى الضمان الصحي وقوى الأمن الداخلي بإظهار حصة المريض بدلاً من السعر الكلي، وضبط بنود الباقة المشمولة، وتطابق مجاميع الوصل Fix Surgery Cashier Receipt Print for Insured Patients to Display Accurate Patient Copay Share, Zero-Priced Package Items & Perfect Row Totals Reconciliation)
 
 ### Done

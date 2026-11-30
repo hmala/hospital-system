@@ -100,8 +100,9 @@
                 <div class="col-md-3">
                     <select name="void_type" class="form-select">
                         <option value="">{{ __('كافة أنواع الإجراءات الرقابية') }}</option>
+                        <option value="partial_refund" {{ ($voidType ?? '') === 'partial_refund' ? 'selected' : '' }}>{{ __('🔄 تسوية واسترجاع جزئي (Partial Refund)') }}</option>
                         <option value="rebill" {{ ($voidType ?? '') === 'rebill' ? 'selected' : '' }}>{{ __('🔄 إعادة فتح للتسديد والتصحيح (Re-bill)') }}</option>
-                        <option value="refund" {{ ($voidType ?? '') === 'refund' ? 'selected' : '' }}>{{ __('💵 إبطال نهائي واسترداد للمريض (Refund)') }}</option>
+                        <option value="refund" {{ ($voidType ?? '') === 'refund' ? 'selected' : '' }}>{{ __('💵 إبطال نهائي واسترداد كامل (Refund)') }}</option>
                     </select>
                 </div>
 
@@ -200,9 +201,13 @@
                                     <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1-5 rounded-pill shadow-xs">
                                         <i class="fas fa-sync-alt me-1"></i> {{ __('إعادة فتح للتصحيح') }}
                                     </span>
+                                @elseif($log->void_type === 'partial_refund')
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1-5 rounded-pill shadow-xs">
+                                        <i class="fas fa-list-check me-1"></i> {{ __('تسوية واسترجاع جزئي') }}
+                                    </span>
                                 @else
                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1-5 rounded-pill shadow-xs">
-                                        <i class="fas fa-hand-holding-usd me-1"></i> {{ __('استرداد نقدي') }}
+                                        <i class="fas fa-hand-holding-usd me-1"></i> {{ __('استرداد نقدي كامل') }}
                                     </span>
                                 @endif
                             </td>

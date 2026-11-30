@@ -99,7 +99,7 @@ class NursingSubStoreController extends Controller
 
         // سحوبات المرضى والاستهلاك التمريضي خلال الشهر الحالي
         $monthlyConsumptions = StockMovement::whereIn('from_location_id', $storeIds)
-            ->where('type', 'dispense')
+            ->whereIn('type', ['dispense', 'issue_to_patient'])
             ->whereMonth('created_at', $currentMonth)
             ->whereYear('created_at', $currentYear)
             ->selectRaw('from_location_id, count(*) as count, sum(quantity) as total_qty')
@@ -207,7 +207,7 @@ class NursingSubStoreController extends Controller
         $activeBatches = $location->stockBatches->where('current_qty', '>', 0);
 
         // سجل حركات السحب والاستهلاك السريري
-        $movements = StockMovement::with(['batch.product', 'user'])
+        $movements = StockMovement::with(['batch.product', 'user', 'surgery.patient.user', 'surgery.room'])
             ->where('from_location_id', $location->id)
             ->latest()
             ->paginate(20);

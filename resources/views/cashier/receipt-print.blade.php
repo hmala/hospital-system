@@ -284,8 +284,13 @@
 
         @if((float)$payment->amount < 0)
             <div style="text-align: center; background: #000; color: #fff; padding: 4px; font-weight: 900; font-size: 13px; margin: 6px 0; border-radius: 3px;">
-                {{ __('⚠️ سند استرجاع مالي (REFUND)') }}
+                {{ __('⚠️ سند استرجاع مالي وتسوية (REFUND)') }}
             </div>
+            @if($payment->original_receipt_number)
+                <div style="font-size: 11px; text-align: center; font-weight: 700; margin-bottom: 4px; color: #333;">
+                    {{ __('عائد للوصل الأصلي رقم:') }} <strong>{{ $payment->original_receipt_number }}</strong>
+                </div>
+            @endif
         @endif
 
         @php
@@ -761,9 +766,30 @@
 
             // Fallback if no item matched or refund
             if ((float)$payment->amount < 0) {
-                $lineItems = [
-                    ['name' => $payment->description ?: __('استرجاع مالي للمريض: إلغاء فحص خارجي'), 'qty' => 1, 'price' => abs((float)$payment->amount)]
-                ];
+                // استخراج بنود الاسترجاع المفصلة إن وجدت
+                if (preg_match('/الخدمات المسترجعة.*?:\n((?:- .+\n?)+)/u', $payment->description, $refMatches)) {
+                    $refLines = explode("\n", trim($refMatches[1]));
+                    $lineItems = [];
+                    foreach ($refLines as $rLine) {
+                        $rLine = trim(preg_replace('/^\s*-\s*/', '', $rLine));
+                        if (empty($rLine)) continue;
+                        $rPrice = 0;
+                        if (preg_match('/([\d,]+)\s*د\.ع/', $rLine, $rpm)) {
+                            $rPrice = (float)str_replace(',', '', $rpm[1]);
+                        }
+                        $cleanRName = preg_replace('/\([\d,]+\s*د\.ع\)/u', '', $rLine);
+                        $lineItems[] = [
+                            'name' => trim($cleanRName) ?: $rLine,
+                            'qty' => 1,
+                            'price' => $rPrice ?: abs((float)$payment->amount),
+                        ];
+                    }
+                } else {
+                    $cleanDesc = trim(preg_replace('/\n.+/s', '', $payment->description));
+                    $lineItems = [
+                        ['name' => $cleanDesc ?: __('استرجاع مالي للمريض: إلغاء فحص / خدمة'), 'qty' => 1, 'price' => abs((float)$payment->amount)]
+                    ];
+                }
             } elseif (empty($lineItems)) {
                 $lineItems[] = ['name' => $payment->description ?: __('خدمات طبية'), 'qty' => 1, 'price' => $payment->total_amount ?: $payment->amount];
             }
@@ -855,6 +881,17 @@
                 <td class="box-val">{{ number_format(abs((float)$payment->amount), 0) }} IQD</td>
             </tr>
         </table>
+
+        @if((float)$payment->amount < 0 && preg_match('/الخدمات المنفذة المستبقاة.*?\n((?:- .+\n?)+)/u', $payment->description, $retMatches))
+            <div style="font-size: 10px; border: 1px dashed #555; padding: 4px; margin: 6px 0; background: #fafafa; border-radius: 3px; line-height: 1.4;">
+                <strong style="color: #000; display: block; border-bottom: 1px solid #ddd; padding-bottom: 2px; margin-bottom: 3px;">
+                    {{ __('الخدمات المنفذة المستبقاة بالمستشفى (غير مسترجعة):') }}
+                </strong>
+                <div style="color: #333;">
+                    {!! nl2br(e(trim($retMatches[1]))) !!}
+                </div>
+            </div>
+        @endif
 
         @if($payment->appointment)
             @php

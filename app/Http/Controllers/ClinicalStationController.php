@@ -163,7 +163,7 @@ class ClinicalStationController extends Controller
         ]);
 
         // Floor sub-store location for patient's room and available supply batches
-        $floorLocation = $surgery->getFloorSubStoreLocation();
+        $floorLocation = $surgery->getFloorSubStoreLocation($user);
         $floorStockBatches = $floorLocation
             ? StockBatch::with('product')
                 ->where('location_id', $floorLocation->id)
@@ -1030,13 +1030,53 @@ class ClinicalStationController extends Controller
         }
 
         $surgeryId = $treatment->surgery_id;
-        $treatment->delete();
+        $treatment->load(['stockMovement', 'surgery.patient.user']);
+
+        $restoredQty = 0;
+        $productName = $treatment->description ?? 'مستلزم طبي';
+
+        DB::transaction(function () use ($treatment, $user, $isSupply, &$restoredQty, &$productName) {
+            // إذا كان مستلزماً طبياً مرتبطاً بوجبة مخزنية وتم خصم رصيده سابقاً
+            if ($isSupply && $treatment->batch_id && $treatment->quantity > 0) {
+                $batch = StockBatch::where('id', $treatment->batch_id)->lockForUpdate()->first();
+                if ($batch) {
+                    $batch->increment('current_qty', $treatment->quantity);
+                    $restoredQty = $treatment->quantity;
+                    $productName = $batch->product?->name ?? $productName;
+
+                    $restoreLocationId = $batch->location_id
+                        ?? $treatment->stockMovement?->from_location_id;
+
+                    if ($restoreLocationId) {
+                        $patientName = $treatment->surgery?->patient?->name ?? 'مريض';
+                        StockMovement::create([
+                            'batch_id' => $batch->id,
+                            'from_location_id' => $restoreLocationId,
+                            'to_location_id' => $restoreLocationId,
+                            'quantity' => $treatment->quantity,
+                            'type' => 'return',
+                            'user_id' => $user->id,
+                            'surgery_id' => $treatment->surgery_id,
+                            'notes' => "إلغاء وإرجاع رصيد مستلزم طبي [{$productName}] إلى العهدة بعد حذفه من سجل المريض: {$patientName}",
+                        ]);
+                    }
+                }
+            }
+
+            $treatment->delete();
+        });
+
+        $successMsg = $isSupply
+            ? ($restoredQty > 0
+                ? "تم حذف المستلزم الطبي [{$productName}] بنجاح وإرجاع رصيده ({$restoredQty}) إلى عهدة المخزن الفرعي."
+                : 'تم حذف سجل المستلزم الطبي بنجاح.')
+            : 'تم حذف الدواء من الخطة العلاجية بنجاح.';
 
         return redirect()->route('clinical-station.show', array_filter([
             'surgery' => $surgeryId,
             'phase' => $request->input('phase'),
             'tab' => $tabKey,
-        ]))->with('success', $isSupply ? 'تم حذف سجل المستلزم الطبي بنجاح.' : 'تم حذف الدواء من الخطة العلاجية بنجاح.');
+        ]))->with('success', $successMsg);
     }
 
     /**
@@ -1281,7 +1321,7 @@ class ClinicalStationController extends Controller
             return redirect()->back()->with('error', 'غير مصرح لك بصرف المستلزمات الطبية.');
         }
 
-        $floorLocation = $surgery->getFloorSubStoreLocation();
+        $floorLocation = $surgery->getFloorSubStoreLocation($user);
         if (! $floorLocation) {
             return redirect()->back()->with('error', 'لم يتم العثور على مخزن فرعي مرتبط بطابق غرفة هذا المريض.');
         }

@@ -19,7 +19,7 @@
         <div class="d-flex gap-2 align-items-center flex-wrap">
             @if($payment->isVoided())
                 <span class="badge bg-danger fs-6 d-flex align-items-center px-3 py-2 rounded-pill shadow-sm">
-                    <i class="fas fa-ban me-1"></i> {{ __('وصل ملغى ومبطل') }} ({{ $payment->void_type === 'rebill' ? __('أُعيد فتحه للتصحيح') : __('استرداد مالي') }})
+                    <i class="fas fa-ban me-1"></i> {{ __('وصل ملغى ومبطل') }} ({{ $payment->void_type === 'rebill' ? __('أُعيد فتحه للتصحيح') : ($payment->void_type === 'partial_refund' ? __('تمت تسويته واسترجاع جزئي') : __('استرداد مالي')) }})
                 </span>
             @elseif($payment->paid_at)
                 @can('void payment receipt')
@@ -47,7 +47,7 @@
                 <div class="small text-dark">
                     <strong>{{ __("تاريخ الإبطال:") }}</strong> {{ $payment->voided_at?->format('Y-m-d H:i:s') }} |
                     <strong>{{ __("بواسطة:") }}</strong> {{ $payment->voidedBy?->name ?? __('المشرف الإداري') }} |
-                    <strong>{{ __("نوع الإجراء:") }}</strong> {{ $payment->void_type === 'rebill' ? __('إعادة فتح في الكاشير للتسديد الصحيح') : __('إلغاء واسترداد نقدي') }} <br>
+                    <strong>{{ __("نوع الإجراء:") }}</strong> {{ $payment->void_type === 'rebill' ? __('إعادة فتح في الكاشير للتسديد الصحيح') : ($payment->void_type === 'partial_refund' ? __('تسوية واسترجاع جزئي للبنود غير المنفذة') : __('إلغاء واسترداد نقدي')) }} <br>
                     <strong>{{ __("سبب الإلغاء:") }}</strong> <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">{{ $payment->void_reason }}</span>
                 </div>
             </div>
