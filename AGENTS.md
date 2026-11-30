@@ -56,6 +56,24 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 347: مزامنة رصيد المخزن المصدر مع المخزن الرئيسي اللحظي في طلبات التحويل، إبراز كميات الأقسام المطلوبة وشارات الأرصدة الإجمالية بالمستشفى Main Warehouse Real-Time Stock Sync for Transfer Requests, Requested Department Quantities & Hospital Multi-Location Badges)
+
+### Done
+- **مزامنة رصيد المخزن المصدر لحظياً مع المخزن الرئيسي ([StockTransferController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/StockTransferController.php))**:
+  * حسم واستنتاج المخزن الرئيسي المركزي (`Location::where('type', 'main')->first()`) تلقائياً وربطه بالطلب لمنع أي قيم فارغة أو ملتبسة.
+  * تحديث استعلام رصيد المصدر ليشمل وجبات المخزن الرئيسي وجميع الوجبات العامة غير المقيدة (`where('location_id', $mainId)->orWhereNull('location_id')`) ذات الرصيد النشط (`current_qty > 0`).
+  * حساب إجمالي رصيد المواد الفعلي على مستوى كافة أقسام ومخازن المستشفى (`$hospitalTotalQuantities`) مع استخراج تفصيل أماكن تواجدها بالأقسام.
+- **تحديث واجهة مراجعة واعتماد الطلب ([resources/views/stock-transfers/requests/show.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/stock-transfers/requests/show.blade.php))**:
+  * عرض عمود واضح: «الكمية المطلوبة (القسم)» بشارة مخصصة تعكس ما طلبه كادر القسم بدقة.
+  * عرض عمود: «المتوفر بالمخزن الرئيسي» بالرصيد الحقيقي اللحظي المتزامن 100%.
+  * إضافة شارة ذكية عند توفر كميات في أقسام ومخازن أخرى: `(+X بأقسام أخرى)` مع تلميح يوضح أسماء الأقسام ورصيدها.
+  * ضبط حالة الرصيد (متوفر بالكامل / المطلوب أكثر من المتوفر / غير متوفر بالمخزن الرئيسي).
+  * ربط الحد الأقصى للصرف (`max`) بالرصيد الفعلي المتوفر بالمخزن الرئيسي لمنع أخطاء الصرف الوهمي أو المنع الخاطئ.
+- **ضمان الجودة والاختبارات**:
+  * كتابة واجتياز اختبار الميزة الشامل `tests/Feature/MainWarehouseStockSyncInTransferRequestTest.php` (3 passed, 20 assertions).
+  * إعادة تشغيل واجتياز حزمة اختبارات التحويل المخزني `tests/Feature/FloorCustodianStockTransferTest.php` (15 passed, 107 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 346: تطوير وتوحيد شريط تبويبات قسم الأشعة على نسق الشاشة بالكامل بدون التفاف، إبراز تبويب وبطاقة الخدج والحاضنات، تصحيح تفعيل حاويات التبويبات و 5 بطاقات أداء متجاوبة Unified Full-Width Radiology Ribbon, 5 Responsive KPI Cards, First-Class NICU Visibility & Tab State Fixes)
 
 ### Done

@@ -612,27 +612,73 @@ class StockTransferController extends Controller
         }
 
         $stockTransferRequest->loadMissing(['fromLocation', 'toLocation', 'requestedBy', 'approvedBy', 'receivedBy']);
+        $mainLocation = Location::where('type', 'main')->first();
+        if (! $stockTransferRequest->from_location_id && $mainLocation) {
+            $stockTransferRequest->update(['from_location_id' => $mainLocation->id]);
+            $stockTransferRequest->setRelation('fromLocation', $mainLocation);
+        }
         $request = $stockTransferRequest;
-        $productIds = collect($request->items)->pluck('product_id')->filter()->unique();
+
+        $effectiveFromLocationId = $stockTransferRequest->from_location_id ?: $mainLocation?->id;
+        $isMain = $mainLocation && ($effectiveFromLocationId == $mainLocation->id || $stockTransferRequest->fromLocation?->type === 'main');
+
+        $productIds = collect($request->items)->pluck('product_id')->map(fn ($id) => (int) $id)->filter()->unique()->values();
+
         $subLocationBatches = StockBatch::where('location_id', $request->to_location_id)
             ->whereIn('product_id', $productIds)
             ->where('current_qty', '>', 0)
             ->fefo()
             ->get();
 
-        $fromLocationBatches = StockBatch::where('location_id', $request->from_location_id)
-            ->whereIn('product_id', $productIds)
-            ->where('current_qty', '>', 0)
-            ->get();
+        $fromLocationBatchesQuery = StockBatch::whereIn('product_id', $productIds)
+            ->where('current_qty', '>', 0);
+
+        if ($effectiveFromLocationId) {
+            $fromLocationBatchesQuery->where(function ($q) use ($effectiveFromLocationId, $isMain) {
+                $q->where('location_id', $effectiveFromLocationId);
+                if ($isMain) {
+                    $q->orWhereNull('location_id');
+                }
+            });
+        }
+        $fromLocationBatches = $fromLocationBatchesQuery->get();
 
         $fromLocationQuantities = [];
         foreach ($productIds as $pid) {
             $fromLocationQuantities[$pid] = (int) $fromLocationBatches->where('product_id', $pid)->sum('current_qty');
         }
 
+        // إجمالي المتوفر الفعلي في كافة مخازن وأقسام المستشفى مع تفصيل أماكن التواجد
+        $allHospitalBatches = StockBatch::with('location')
+            ->whereIn('product_id', $productIds)
+            ->where('current_qty', '>', 0)
+            ->get();
+
+        $hospitalTotalQuantities = [];
+        $hospitalLocationBreakdown = [];
+        foreach ($productIds as $pid) {
+            $pBatches = $allHospitalBatches->where('product_id', $pid);
+            $hospitalTotalQuantities[$pid] = (int) $pBatches->sum('current_qty');
+
+            $breakdown = $pBatches->groupBy('location_id')->map(function ($bGroup) {
+                $locName = $bGroup->first()->location?->name ?? 'المخزن الرئيسي (عام)';
+
+                return $locName.': '.$bGroup->sum('current_qty');
+            })->values()->all();
+            $hospitalLocationBreakdown[$pid] = $breakdown;
+        }
+
         $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
 
-        return view('stock-transfers.requests.show', compact('stockTransferRequest', 'subLocationBatches', 'fromLocationQuantities', 'products', 'isAdmin'));
+        return view('stock-transfers.requests.show', compact(
+            'stockTransferRequest',
+            'subLocationBatches',
+            'fromLocationQuantities',
+            'hospitalTotalQuantities',
+            'hospitalLocationBreakdown',
+            'products',
+            'isAdmin'
+        ));
     }
 
     public function printRequest(StockTransferRequest $stockTransferRequest)
@@ -651,6 +697,11 @@ class StockTransferController extends Controller
         }
 
         $stockTransferRequest->loadMissing(['fromLocation', 'toLocation', 'requestedBy', 'approvedBy', 'receivedBy']);
+        $mainLocation = Location::where('type', 'main')->first();
+        if (! $stockTransferRequest->from_location_id && $mainLocation) {
+            $stockTransferRequest->update(['from_location_id' => $mainLocation->id]);
+            $stockTransferRequest->setRelation('fromLocation', $mainLocation);
+        }
 
         $productIds = collect($stockTransferRequest->items)->pluck('product_id')->filter()->unique();
         $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
@@ -675,12 +726,14 @@ class StockTransferController extends Controller
         DB::beginTransaction();
 
         try {
-            $fromLocationId = $stockTransferRequest->from_location_id;
+            $mainLocation = Location::where('type', 'main')->first();
+            $fromLocationId = $stockTransferRequest->from_location_id ?: $mainLocation?->id;
+            $isMain = $mainLocation && ($fromLocationId == $mainLocation->id || $stockTransferRequest->fromLocation?->type === 'main');
             $toLocationId = $stockTransferRequest->to_location_id;
             $updatedItemsPayload = [];
 
             foreach ($stockTransferRequest->items as $index => $item) {
-                $productId = $item['product_id'];
+                $productId = (int) $item['product_id'];
                 $originalQty = (int) ($item['original_qty'] ?? $item['qty']);
 
                 // تحديد الكمية المعتمدة للصرف (إما القيمة المعدلة من الإدارة أو الأصلية)
@@ -697,7 +750,12 @@ class StockTransferController extends Controller
                 $specifiedBatchId = $item['batch_id'] ?? null;
 
                 $batchQuery = StockBatch::where('product_id', $productId)
-                    ->where('location_id', $fromLocationId)
+                    ->where(function ($q) use ($fromLocationId, $isMain) {
+                        $q->where('location_id', $fromLocationId);
+                        if ($isMain) {
+                            $q->orWhereNull('location_id');
+                        }
+                    })
                     ->where('current_qty', '>', 0);
 
                 if ($specifiedBatchId) {
@@ -782,6 +840,7 @@ class StockTransferController extends Controller
             }
 
             $stockTransferRequest->update([
+                'from_location_id' => $fromLocationId,
                 'items' => $updatedItemsPayload,
                 'status' => 'approved',
                 'approved_by' => Auth::id(),

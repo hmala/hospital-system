@@ -159,7 +159,7 @@
                     <div class="d-flex flex-column gap-2.5">
                         <div class="d-flex justify-content-between align-items-center border-bottom pb-2">
                             <span class="text-muted"><i class="fas fa-warehouse me-1.5 text-primary"></i> المخزن المصدر:</span>
-                            <span class="fw-bold text-dark">{{ $stockTransferRequest->fromLocation?->name ?? 'غير محدد' }}</span>
+                            <span class="fw-bold text-dark">{{ $stockTransferRequest->fromLocation?->name ?? 'المخزن الرئيسي' }}</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center border-bottom pb-2">
                             <span class="text-muted"><i class="fas fa-hospital me-1.5 text-info"></i> القسم / الردهة المستلمة:</span>
@@ -263,8 +263,8 @@
                                         <tr>
                                             <th style="width: 45px;" class="text-center">#</th>
                                             <th style="min-width: 250px;">المادة أو المستلزم</th>
-                                            <th style="width: 140px;" class="text-center">الكمية المطلوبة</th>
-                                            <th style="width: 160px;" class="text-center">المتوفر بالمخزن المصدر</th>
+                                            <th style="width: 150px;" class="text-center bg-light">الكمية المطلوبة (القسم)</th>
+                                            <th style="width: 170px;" class="text-center bg-info-subtle text-info-emphasis fw-bold">المتوفر بالمخزن الرئيسي</th>
                                             <th style="min-width: 190px;" class="text-center">حالة الرصيد</th>
                                             <th style="width: 180px;" class="text-center bg-primary-subtle text-primary fw-bold">الكمية المعتمدة للصرف</th>
                                             <th style="min-width: 200px;">ملاحظات موظف المخزن (اختياري)</th>
@@ -273,11 +273,13 @@
                                     <tbody>
                                         @foreach($stockTransferRequest->items as $index => $item)
                                             @php
-                                                $pid = $item['product_id'];
+                                                $pid = (int) $item['product_id'];
                                                 $requestedQty = (int) ($item['original_qty'] ?? $item['qty']);
                                                 $availableInMain = (int) ($fromLocationQuantities[$pid] ?? 0);
+                                                $hospitalStock = (int) ($hospitalTotalQuantities[$pid] ?? $availableInMain);
                                                 $isShortage = $requestedQty > $availableInMain;
                                                 $suggestedApprovedQty = min($requestedQty, $availableInMain);
+                                                $otherLocationsStock = max(0, $hospitalStock - $availableInMain);
                                             @endphp
                                             <tr class="{{ $isShortage ? 'table-warning-subtle' : '' }}">
                                                 <td class="text-center text-muted fw-bold">{{ $index + 1 }}</td>
@@ -296,15 +298,30 @@
                                                     @endif
                                                 </td>
                                                 <td class="text-center">
-                                                    <span class="badge bg-secondary fs-6 px-3 py-1.5">{{ $requestedQty }}</span>
+                                                    <span class="badge bg-secondary fs-6 px-3 py-1.5" title="الكمية التي طلبها القسم المعني">{{ $requestedQty }}</span>
                                                 </td>
                                                 <td class="text-center">
-                                                    <span class="badge {{ $availableInMain > 0 ? 'bg-info-subtle text-info-emphasis border border-info' : 'bg-danger-subtle text-danger border border-danger' }} fs-6 px-3 py-1.5 fw-bold">
+                                                    <span class="badge {{ $availableInMain > 0 ? 'bg-info-subtle text-info-emphasis border border-info' : 'bg-danger-subtle text-danger border border-danger' }} fs-6 px-3 py-1.5 fw-bold d-inline-block">
                                                         {{ $availableInMain }}
                                                     </span>
+                                                    @if($otherLocationsStock > 0)
+                                                        <div class="mt-1">
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small" 
+                                                                  title="{{ implode(' | ', $hospitalLocationBreakdown[$pid] ?? []) }}" style="cursor: help;">
+                                                                <i class="fas fa-boxes me-1"></i> +{{ $otherLocationsStock }} بأقسام أخرى
+                                                            </span>
+                                                        </div>
+                                                    @endif
                                                 </td>
                                                 <td class="text-center">
-                                                    @if($isShortage)
+                                                    @if($availableInMain == 0)
+                                                        <span class="badge bg-danger text-white rounded-pill px-2.5 py-1.5 small shadow-xs d-inline-flex align-items-center gap-1">
+                                                            <i class="fas fa-times-circle"></i> غير متوفر بالمخزن الرئيسي
+                                                        </span>
+                                                        @if($otherLocationsStock > 0)
+                                                            <small class="text-muted d-block mt-1">توجد كميات بأقسام أخرى بالمستشفى</small>
+                                                        @endif
+                                                    @elseif($isShortage)
                                                         <span class="badge bg-danger text-white rounded-pill px-2.5 py-1.5 small shadow-xs d-inline-flex align-items-center gap-1">
                                                             <i class="fas fa-exclamation-triangle"></i> المطلوب أكثر من المتوفر (عجز {{ $requestedQty - $availableInMain }})
                                                         </span>
@@ -324,7 +341,7 @@
                                                                max="{{ $availableInMain }}" 
                                                                required>
                                                     </div>
-                                                    <small class="text-muted d-block text-center mt-1">الحد الأقصى: {{ $availableInMain }}</small>
+                                                    <small class="text-muted d-block text-center mt-1">المتاح بالمخزن الرئيسي: {{ $availableInMain }}</small>
                                                 </td>
                                                 <td>
                                                     <input type="text" 
