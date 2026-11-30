@@ -78,10 +78,7 @@ class PurchaseController extends Controller
                 'user_id' => Auth::id(),
             ]);
 
-            $mainLocation = Location::firstOrCreate([
-                'name' => 'المخزن الرئيسي',
-                'type' => 'main',
-            ]);
+            $mainLocation = $this->resolveMainLocation();
 
             $lineIndex = 1;
             foreach ($request->items as $itemData) {
@@ -142,11 +139,12 @@ class PurchaseController extends Controller
 
     public function edit(Purchase $purchase)
     {
-        $purchase->load('supplier', 'items.product', 'items.stockBatch');
+        $purchase->load('supplier', 'items.product', 'items.stockBatch', 'items.stockBatches.location');
         $products = Product::orderBy('name')->get();
         $suppliers = Supplier::orderBy('name')->get();
+        $mainLocation = $this->resolveMainLocation();
 
-        return view('purchases.edit', compact('purchase', 'products', 'suppliers'));
+        return view('purchases.edit', compact('purchase', 'products', 'suppliers', 'mainLocation'));
     }
 
     /**
@@ -173,12 +171,9 @@ class PurchaseController extends Controller
                 'total_amount' => $this->calculateTotal($request->items),
             ]);
 
-            $mainLocation = Location::firstOrCreate([
-                'name' => 'المخزن الرئيسي',
-                'type' => 'main',
-            ]);
+            $mainLocation = $this->resolveMainLocation();
 
-            $existingItems = $purchase->items()->with('stockBatch')->get()->keyBy('id');
+            $existingItems = $purchase->items()->with('stockBatches', 'stockBatch')->get()->keyBy('id');
             $submittedItemIds = [];
             $lineIndex = $purchase->items()->count() + 1;
 
@@ -193,37 +188,115 @@ class PurchaseController extends Controller
                 $itemId = $itemData['item_id'] ?? null;
 
                 if ($itemId && $existingItems->has($itemId)) {
-                    // تحديث عنصر موجود مع حماية الكميات المصروفة أو المنقولة
+                    // تحديث عنصر موجود مع حماية الكميات المصروفة أو المنقولة وإيداع أي زيادة بالمخزن الرئيسي
                     $submittedItemIds[] = $itemId;
                     $purchaseItem = $existingItems->get($itemId);
+                    $oldQty = (int) $purchaseItem->qty;
                     $newQty = (int) $itemData['qty'];
+                    $delta = $newQty - $oldQty;
 
-                    if ($purchaseItem->stockBatch) {
-                        $batch = $purchaseItem->stockBatch;
-                        $consumedOrTransferred = max(0, (int) $batch->initial_qty - (int) $batch->current_qty);
-                        $hasExternalMovements = StockMovement::where('batch_id', $batch->id)
+                    $batches = $purchaseItem->stockBatches;
+
+                    if ($batches->isEmpty()) {
+                        $lineIndex = $this->createMainWarehouseBatch(
+                            $purchase,
+                            $purchaseItem,
+                            $product,
+                            $mainLocation,
+                            $newQty,
+                            $itemData['cost_price'],
+                            $itemData['expiry_date'] ?? null,
+                            $lineIndex
+                        );
+                    } else {
+                        $batchIds = $batches->pluck('id');
+                        $hasExternalMovements = StockMovement::whereIn('batch_id', $batchIds)
                             ->where('type', '!=', 'purchase')
-                            ->exists() || $batch->childBatches()->exists();
+                            ->exists()
+                            || $batches->where('location_id', '!=', $mainLocation->id)->isNotEmpty()
+                            || $batches->contains(fn ($b) => $b->childBatches()->exists());
 
                         if ($hasExternalMovements && (int) $product->id !== (int) $purchaseItem->product_id) {
                             throw new \InvalidArgumentException("لا يمكن تغيير صنف المادة {$purchaseItem->product?->name} لوجود عمليات صرف أو نقل مخزني تمت عليها.");
                         }
 
-                        if ($newQty < $consumedOrTransferred) {
-                            throw new \InvalidArgumentException("لا يمكن تقليل كمية المادة {$product->name} إلى ({$newQty}) لأنه تم صرف أو تحويل ({$consumedOrTransferred}) منها بالفعل.");
+                        $mainBatches = $batches->where('location_id', $mainLocation->id)->sortBy('id')->values();
+                        $totalMainCurrent = (int) $mainBatches->sum('current_qty');
+                        $committedOutsideMain = max(0, $oldQty - $totalMainCurrent);
+
+                        if ($newQty < $committedOutsideMain) {
+                            throw new \InvalidArgumentException("لا يمكن تقليل كمية المادة {$product->name} إلى ({$newQty}) لأنه تم صرف أو تحويل ({$committedOutsideMain}) منها بالفعل.");
                         }
 
-                        $batch->product_id = $product->id;
-                        $batch->cost_price = $itemData['cost_price'];
-                        $batch->expiry_date = $itemData['expiry_date'] ?? null;
-                        $batch->initial_qty = $newQty;
-                        $batch->current_qty = $newQty - $consumedOrTransferred;
-                        $batch->save();
+                        if ($mainBatches->isNotEmpty()) {
+                            $primaryMainBatch = $mainBatches->first();
 
-                        // تحديث حركة الشراء الأصلية
-                        StockMovement::where('batch_id', $batch->id)
-                            ->where('type', 'purchase')
-                            ->update(['quantity' => $newQty]);
+                            if ($delta > 0) {
+                                $primaryMainBatch->initial_qty += $delta;
+                                $primaryMainBatch->current_qty += $delta;
+                            } elseif ($delta < 0) {
+                                $toDeduct = abs($delta);
+                                foreach ($mainBatches->reverse() as $mBatch) {
+                                    if ($toDeduct <= 0) {
+                                        break;
+                                    }
+                                    $deduct = min((int) $mBatch->current_qty, $toDeduct);
+                                    if ($deduct > 0) {
+                                        $mBatch->current_qty -= $deduct;
+                                        $mBatch->initial_qty = max((int) $mBatch->current_qty, (int) $mBatch->initial_qty - $deduct);
+                                        $mBatch->save();
+                                        $toDeduct -= $deduct;
+                                    }
+                                }
+                            }
+
+                            $primaryMainBatch->product_id = $product->id;
+                            $primaryMainBatch->cost_price = $itemData['cost_price'];
+                            $primaryMainBatch->expiry_date = $itemData['expiry_date'] ?? null;
+                            $primaryMainBatch->save();
+
+                            if ($delta !== 0) {
+                                $purchaseMovement = StockMovement::where('batch_id', $primaryMainBatch->id)
+                                    ->where('type', 'purchase')
+                                    ->first();
+
+                                if ($purchaseMovement) {
+                                    $purchaseMovement->update([
+                                        'quantity' => max(0, (int) $purchaseMovement->quantity + $delta),
+                                    ]);
+                                } elseif ($delta > 0) {
+                                    StockMovement::create([
+                                        'batch_id' => $primaryMainBatch->id,
+                                        'from_location_id' => $mainLocation->id,
+                                        'to_location_id' => $mainLocation->id,
+                                        'quantity' => $delta,
+                                        'type' => 'purchase',
+                                        'user_id' => Auth::id(),
+                                    ]);
+                                }
+                            }
+                        } else {
+                            // الوجبات السابقة انتقلت بالكامل خارج المخزن الرئيسي: نحفظها كما هي ونضيف الزيادة كوجبة في المخزن الرئيسي
+                            $rootBatch = $purchaseItem->stockBatch ?: $batches->first();
+                            if ($rootBatch) {
+                                $rootBatch->cost_price = $itemData['cost_price'];
+                                $rootBatch->expiry_date = $itemData['expiry_date'] ?? null;
+                                $rootBatch->save();
+                            }
+
+                            if ($delta > 0) {
+                                $lineIndex = $this->createMainWarehouseBatch(
+                                    $purchase,
+                                    $purchaseItem,
+                                    $product,
+                                    $mainLocation,
+                                    $delta,
+                                    $itemData['cost_price'],
+                                    $itemData['expiry_date'] ?? null,
+                                    $lineIndex
+                                );
+                            }
+                        }
                     }
 
                     $purchaseItem->update([
@@ -243,43 +316,28 @@ class PurchaseController extends Controller
                         'expiry_date' => $itemData['expiry_date'] ?? null,
                     ]);
 
-                    $internalBarcode = $this->generateBatchBarcode($product, $purchase->id, $lineIndex);
-
-                    $batch = StockBatch::create([
-                        'product_id' => $product->id,
-                        'purchase_item_id' => $purchaseItem->id,
-                        'location_id' => $mainLocation->id,
-                        'internal_barcode' => $internalBarcode,
-                        'original_barcode' => $internalBarcode,
-                        'cost_price' => $itemData['cost_price'],
-                        'initial_qty' => $itemData['qty'],
-                        'current_qty' => $itemData['qty'],
-                        'expiry_date' => $itemData['expiry_date'] ?? null,
-                        'received_at' => now(),
-                        'original_received_at' => now(),
-                    ]);
-
-                    StockMovement::create([
-                        'batch_id' => $batch->id,
-                        'from_location_id' => $mainLocation->id,
-                        'to_location_id' => $mainLocation->id,
-                        'quantity' => $itemData['qty'],
-                        'type' => 'purchase',
-                        'user_id' => Auth::id(),
-                    ]);
-
-                    $lineIndex++;
+                    $lineIndex = $this->createMainWarehouseBatch(
+                        $purchase,
+                        $purchaseItem,
+                        $product,
+                        $mainLocation,
+                        (int) $itemData['qty'],
+                        $itemData['cost_price'],
+                        $itemData['expiry_date'] ?? null,
+                        $lineIndex
+                    );
                 }
             }
 
             // حذف المواد التي أزالها المستخدم من الفاتورة بعد التحقق من عدم صرفها أو نقلها
             foreach ($existingItems as $id => $existingItem) {
                 if (! in_array($id, $submittedItemIds)) {
-                    if ($existingItem->stockBatch) {
-                        $batch = $existingItem->stockBatch;
+                    $batches = $existingItem->stockBatches;
+                    foreach ($batches as $batch) {
                         $hasExternalActivity = StockMovement::where('batch_id', $batch->id)
                             ->where('type', '!=', 'purchase')
                             ->exists()
+                            || (int) $batch->location_id !== (int) $mainLocation->id
                             || $batch->childBatches()->exists()
                             || $batch->current_qty < $batch->initial_qty;
 
@@ -343,6 +401,62 @@ class PurchaseController extends Controller
 
             return back()->with('error', 'حدث خطأ أثناء حذف الفاتورة: '.$e->getMessage());
         }
+    }
+
+    private function resolveMainLocation(): Location
+    {
+        $main = Location::where('type', 'main')
+            ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [Location::CODE_MAIN_WAREHOUSE])
+            ->orderBy('id')
+            ->first();
+
+        if ($main) {
+            return $main;
+        }
+
+        return Location::create([
+            'name' => 'المخزن الرئيسي',
+            'type' => 'main',
+            'code' => Location::CODE_MAIN_WAREHOUSE,
+        ]);
+    }
+
+    private function createMainWarehouseBatch(
+        Purchase $purchase,
+        \App\Models\PurchaseItem $purchaseItem,
+        Product $product,
+        Location $mainLocation,
+        int $qty,
+        $costPrice,
+        $expiryDate,
+        int $lineIndex
+    ): int {
+        $internalBarcode = $this->generateBatchBarcode($product, $purchase->id, $lineIndex);
+
+        $batch = StockBatch::create([
+            'product_id' => $product->id,
+            'purchase_item_id' => $purchaseItem->id,
+            'location_id' => $mainLocation->id,
+            'internal_barcode' => $internalBarcode,
+            'original_barcode' => $internalBarcode,
+            'cost_price' => $costPrice,
+            'initial_qty' => $qty,
+            'current_qty' => $qty,
+            'expiry_date' => $expiryDate,
+            'received_at' => now(),
+            'original_received_at' => now(),
+        ]);
+
+        StockMovement::create([
+            'batch_id' => $batch->id,
+            'from_location_id' => $mainLocation->id,
+            'to_location_id' => $mainLocation->id,
+            'quantity' => $qty,
+            'type' => 'purchase',
+            'user_id' => Auth::id(),
+        ]);
+
+        return $lineIndex + 1;
     }
 
     private function generateBatchBarcode(Product $product, int $purchaseId, int $lineIndex)

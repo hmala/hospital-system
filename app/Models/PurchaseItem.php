@@ -34,6 +34,13 @@ class PurchaseItem extends Model
 
     public function stockBatch()
     {
-        return $this->hasOne(StockBatch::class, 'purchase_item_id');
+        return $this->hasOne(StockBatch::class, 'purchase_item_id')
+            ->whereNull('parent_batch_id')
+            ->orderBy('id');
+    }
+
+    public function stockBatches()
+    {
+        return $this->hasMany(StockBatch::class, 'purchase_item_id')->orderBy('id');
     }
 }

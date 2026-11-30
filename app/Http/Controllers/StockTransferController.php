@@ -540,7 +540,9 @@ class StockTransferController extends Controller
                     $transferQty = min($batch->current_qty, $qtyNeeded);
                     $transferTime = now();
 
-                    if ($transferQty === $batch->current_qty) {
+                    $keepParentInMain = Location::where('id', $fromLocationId)->where('type', 'main')->exists();
+
+                    if ($transferQty === $batch->current_qty && ! $keepParentInMain) {
                         // Move entire batch to new location and record transfer time
                         if (! $batch->original_received_at) {
                             $batch->original_received_at = $batch->received_at;
@@ -553,7 +555,7 @@ class StockTransferController extends Controller
                         $batch->save();
                         $newBatch = $batch;
                     } else {
-                        // Split the batch and create a child batch for the moved quantity
+                        // Split the batch (or keep parent anchored in main warehouse at 0 qty) and create a child batch
                         $batch->current_qty -= $transferQty;
                         $batch->save();
 
@@ -783,7 +785,7 @@ class StockTransferController extends Controller
                         $transferQty = min($batch->current_qty, $remainingToDeduct);
                         $transferTime = now();
 
-                        if ($transferQty === $batch->current_qty) {
+                        if ($transferQty === $batch->current_qty && ! $isMain) {
                             if (! $batch->original_received_at) {
                                 $batch->original_received_at = $batch->received_at;
                             }

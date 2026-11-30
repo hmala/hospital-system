@@ -135,9 +135,21 @@
                                                 <option value="" data-is-perishable="0">اختر المادة...</option>
                                                 {!! str_replace('value="' . $item->product_id . '"', 'value="' . $item->product_id . '" selected', $optionsBuffer) !!}
                                             </select>
-                                            @if($item->stockBatch)
-                                                <small class="text-muted d-block mt-1">الباركود: <code>{{ $item->stockBatch->internal_barcode }}</code></small>
-                                            @endif
+                                            @php
+                                                $itemMainQty = $item->stockBatches->where('location_id', $mainLocation->id)->sum('current_qty');
+                                                $itemDisplacedQty = $item->stockBatches->where('location_id', '!=', $mainLocation->id)->sum('current_qty');
+                                            @endphp
+                                            <div class="d-flex flex-wrap gap-1 mt-1 align-items-center">
+                                                @if($item->stockBatch)
+                                                    <small class="text-muted">الباركود: <code>{{ $item->stockBatch->internal_barcode }}</code></small>
+                                                @endif
+                                                <span class="badge {{ $itemMainQty > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-dark border border-warning-subtle' }}">
+                                                    المتبقي بالمخزن الرئيسي: {{ $itemMainQty }}
+                                                </span>
+                                                @if($itemDisplacedQty > 0 && $itemMainQty == 0)
+                                                    <small class="text-muted">(منقولة للأقسام — أي زيادة ستضاف للمخزن الرئيسي)</small>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td>
                                             <input type="number" name="items[{{ $idx }}][qty]" class="form-control" value="{{ $item->qty }}" min="1" required>
