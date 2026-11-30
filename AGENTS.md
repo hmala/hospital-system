@@ -56,6 +56,19 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 342: تصحيح طباعة وصولات العمليات الجراحية لمرضى الضمان الصحي وقوى الأمن الداخلي بإظهار حصة المريض بدلاً من السعر الكلي، وضبط بنود الباقة المشمولة، وتطابق مجاميع الوصل Fix Surgery Cashier Receipt Print for Insured Patients to Display Accurate Patient Copay Share, Zero-Priced Package Items & Perfect Row Totals Reconciliation)
+
+### Done
+- **قالب الطباعة الحرارية للوصول ومتحكم الكاشير ([receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * تشخيص المشكلة: في وصل 6691 وما شابهه لمرضى الضمان، كان يُطبع السعر الإجمالي الكلي للعملية الجراحية (875,000 د.ع) بدلاً من حصة المريض (131,250 د.ع بنسبة 15%)، مما يجعل مجموع بنود الجدول لا يتطابق مع الإجمالي المقبوض أسفل الوصل (246,250 د.ع).
+  * احتساب حصة المريض الفعلية لسطر العملية: `$price = round($price * ($copayPct / 100));` وتوثيق نسبة التحمل في اسم الخدمة: `رسوم العملية: [نوع العملية] (حصة المريض [النسبة]%)`.
+  * ضبط تمييز البنود المشمولة بالباقة لتأخذ سعر `0 د.ع` وتكتب بجانبها `(مشمول بالباقة)`.
+  * تحديث `CashierController::processSurgeryPayment` ليسجل صافي حصة المريض الصريحة في نص `مدفوع` لسطر العملية مع حفظ إجمالي التسعيرة ونسبة التحمل توثيقياً للعمليات الجديدة.
+- **ضمان الجودة**:
+  * مطابقة الوصل رقم 6691 بنجاح تام: سطر العملية أصبح `131,250 د.ع`، ومجموع جدول الخدمات المطبوعة أصبح `246,250 د.ع` مساوياً بالفلس للمبلغ المقبوض.
+  * اجتياز اختبارات كاشير العمليات `CashierSurgeryVoidAndReceiptTest` بنجاح (`4 passed, 17 assertions`).
+  * تنسيق الكود وفحصه بـ Laravel Pint (PASS).
+
 ## Session log (2026-11-30 — المرحلة 341: بناء منظومة تسوية وتدقيق مستحقات الكوادر الطبية Doctor & Staff Settlement Hub الموحدة مع شجرة الحسابات، وتطوير واجهة السندات العامة بالـ T-Account والـ Omni-Search)
 
 ### Done

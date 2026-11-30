@@ -79,6 +79,19 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 342 (2026-11-30 — `main`) — تصحيح طباعة وصولات العمليات الجراحية لمرضى الضمان الصحي وقوى الأمن الداخلي بإظهار حصة المريض بدلاً من السعر الكلي، وضبط بنود الباقة المشمولة، وتطابق مجاميع الوصل (Fix Surgery Cashier Receipt Print for Insured Patients to Display Accurate Patient Copay Share, Zero-Priced Package Items & Perfect Row Totals Reconciliation)**:
+  * **تشخيص المشكلة**:
+    - في قالب الطباعة الحرارية [receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php)، كان يُطبع السعر الإجمالي الكلي للعملية الجراحية (مثل `875,000 د.ع`) بدلاً من حصة المريض الفعلية (`131,250 د.ع` بنسبة تحمل 15%) في حين أن المجموع النهائي المقبوض أسفل الوصل هو `246,250 د.ع`، مما يسبب عدم تطابق بين مجموع السطور والمقبوض بالصندوق.
+    - كذلك كانت بعض التحاليل المشمولة بالباقة تُسعر بأسعارها الفردية بسبب خلل في مطابقة Regex نصوص الباقة.
+  * **الحل والتنفيذ ([receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**:
+    - احتساب حصة المريض الفعلية لسطر العملية: `$price = round($price * ($copayPct / 100));` وتوثيق نسبة التحمل في اسم الخدمة: `رسوم العملية: [نوع العملية] (حصة المريض [النسبة]%)`.
+    - ضبط تمييز البنود المشمولة بالباقة لتأخذ سعر `0 د.ع` وتكتب بجانبها `(مشمول بالباقة)`.
+    - تحديث `CashierController::processSurgeryPayment` ليسجل صافي حصة المريض الصريحة في نص `مدفوع` لسطر العملية مع حفظ إجمالي التسعيرة ونسبة التحمل توثيقياً.
+  * **ضمان الجودة**:
+    - مطابقة الوصل رقم 6691 بنجاح تام: سطر العملية أصبح `131,250 د.ع`، ومجموع جدول الخدمات المطبوعة أصبح `246,250 د.ع` مساوياً بالفلس للمبلغ المقبوض.
+    - اجتياز اختبارات كاشير العمليات `CashierSurgeryVoidAndReceiptTest` بنجاح (`4 passed, 17 assertions`).
+    - تنسيق الكود وفحصه بـ Laravel Pint (PASS).
+
 - **المرحلة 341 (2026-11-30) — بناء منظومة تسوية وتدقيق مستحقات الكوادر الطبية (Doctor & Staff Settlement Hub) الموحدة مع شجرة الحسابات، وتطوير واجهة السندات العامة بالـ T-Account والـ Omni-Search**:
   * **محرك التسويات المركزي وسندات الصرف الرسمية (`doctor_settlements` و `doctor_settlement_items` و `FinancialRoutingService::recordDoctorPayoutVoucher`)**:
     - بناء جدولين معتمدين لتتبع دفعات التسوية وبنود الخدمات المسددة (العمليات، التخدير، مساعدو الصالة، كشفيات العيادات، الطوارئ، والخدج).

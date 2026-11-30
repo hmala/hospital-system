@@ -4672,7 +4672,6 @@ class CashierController extends Controller
                     } else {
                         $surgeryFeePaidThisTime = $remainingSurgeryFee;
                     }
-                    $paidItems[] = 'رسوم العملية الجراحية (الأساسية والإضافية)'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($surgeryFeePaidThisTime, 0).' د.ع';
                     $actualAmount += $surgeryFeePaidThisTime;
                 }
             }
@@ -4739,9 +4738,11 @@ class CashierController extends Controller
 
                     $surgeryPatientShare = $primaryPatShare + $additionalPatShare;
                     $surgeryInsuranceShare = $primaryInsShare + $additionalInsShare;
+                    $paidItems[] = 'رسوم العملية الجراحية (الأساسية والإضافية)'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($surgeryPatientShare, 0).' د.ع (إجمالي التسعيرة: '.number_format($surgeryApproved, 0).' د.ع | نسبة التحمل: '.$surgeryCopay.'%)';
                 } else {
                     $surgeryPatientShare = $surgeryApproved;
                     $surgeryInsuranceShare = 0.0;
+                    $paidItems[] = 'رسوم العملية الجراحية (الأساسية والإضافية)'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($surgeryPatientShare, 0).' د.ع';
                 }
             }
 

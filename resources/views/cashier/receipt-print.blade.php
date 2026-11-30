@@ -380,11 +380,14 @@
                     $doctorName = $surgery->surgeon_name;
                 }
 
+                $isInsured = $payment->insurance_type && $payment->insurance_type !== 'none';
+                $copayPct = (float)($payment->copay_percentage ?? 0);
+
                 if (preg_match('/العناصر المدفوعة:\n(.+)/s', $payment->description, $descMatches)) {
                     $itemLines = explode("\n", trim($descMatches[1]));
                     foreach ($itemLines as $line) {
                         $line = trim(str_replace('- ', '', $line));
-                        if (empty($line) || str_starts_with($line, 'تغطية الضمان:') || str_starts_with($line, 'حصة المريض:')) {
+                        if (empty($line) || str_starts_with($line, 'تغطية الضمان:') || str_starts_with($line, 'حصة المريض:') || str_starts_with($line, 'نوع التسديد:') || str_starts_with($line, 'طريقة السداد:')) {
                             continue;
                         }
 
@@ -397,19 +400,38 @@
                             } else {
                                 $price = $surgery->surgery_fee ?? 0;
                             }
-                            $serviceName = __('رسوم العملية:') . ' ' . $surgery->surgery_type;
-                        } elseif (str_contains($line, 'أجور الغرفة')) {
-                            if (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $pm)) {
+
+                            if ($isInsured && $copayPct > 0) {
+                                if ($price > (float)$payment->amount || (isset($surgery->surgery_fee) && $price >= (float)$surgery->surgery_fee)) {
+                                    $price = round($price * ($copayPct / 100));
+                                }
+                                $serviceName = __('رسوم العملية:') . ' ' . $surgery->surgery_type . ' (' . __('حصة المريض') . ' ' . $copayPct . '%)';
+                            } else {
+                                $serviceName = __('رسوم العملية:') . ' ' . $surgery->surgery_type;
+                            }
+                        } elseif (str_contains($line, 'أجور الغرفة') || str_contains($line, 'أجور الإقامة')) {
+                            $isPkg = (str_contains($line, 'مشمول') && !str_contains($line, 'غير مشمول')) || preg_match('/(^|[^\d])0\s*د\.ع/u', $line);
+                            if ($isPkg && !preg_match('/مدفوع:\s*[1-9]/u', $line)) {
+                                $price = 0;
+                            } elseif (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $pm)) {
                                 $price = (float)str_replace(',', '', $pm[1]);
                             } else {
                                 $price = $surgery->room_fee ?? 0;
                             }
                             $roomInfo = $surgery->room ? (' (' . $surgery->room->room_type_name . ' - ' . __('رقم') . ' ' . $surgery->room->room_number . ')') : '';
-                            $serviceName = __('أجور الغرفة') . $roomInfo;
+                            $serviceName = __('أجور الغرفة') . $roomInfo . ($price == 0 ? ' (' . __('مشمولة بالباقة') . ')' : '');
                         } elseif (str_contains($line, 'تحليل:')) {
-                            if (preg_match('/تحليل:\s*(.+?)\s*\(([\d,]+)\s*د\.ع\)/', $line, $lm)) {
-                                $serviceName = __('تحليل:') . ' ' . trim($lm[1]);
-                                $price = (float)str_replace(',', '', $lm[2]);
+                            $isPkg = (str_contains($line, 'مشمول') && !str_contains($line, 'غير مشمول')) || preg_match('/(^|[^\d])0\s*د\.ع/u', $line);
+                            if ($isPkg && !preg_match('/مدفوع:\s*[1-9]/u', $line)) {
+                                $price = 0;
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace('تحليل:', '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('تحليل:') . ' ' . $cleanName . ' (' . __('مشمول بالباقة') . ')';
+                            } elseif (preg_match('/([\d,]+)\s*د\.ع/', $line, $lm)) {
+                                $price = (float)str_replace(',', '', $lm[1]);
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace('تحليل:', '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('تحليل:') . ' ' . $cleanName;
                             } else {
                                 $name = trim(str_replace('تحليل:', '', $line));
                                 $serviceName = __('تحليل:') . ' ' . $name;
@@ -421,9 +443,17 @@
                                 }
                             }
                         } elseif (str_contains($line, 'أشعة:')) {
-                            if (preg_match('/أشعة:\s*(.+?)\s*\(([\d,]+)\s*د\.ع\)/', $line, $rm)) {
-                                $serviceName = __('أشعة:') . ' ' . trim($rm[1]);
-                                $price = (float)str_replace(',', '', $rm[2]);
+                            $isPkg = (str_contains($line, 'مشمول') && !str_contains($line, 'غير مشمول')) || preg_match('/(^|[^\d])0\s*د\.ع/u', $line);
+                            if ($isPkg && !preg_match('/مدفوع:\s*[1-9]/u', $line)) {
+                                $price = 0;
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace('أشعة:', '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('أشعة:') . ' ' . $cleanName . ' (' . __('مشمولة بالباقة') . ')';
+                            } elseif (preg_match('/([\d,]+)\s*د\.ع/', $line, $rm)) {
+                                $price = (float)str_replace(',', '', $rm[1]);
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace('أشعة:', '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('أشعة:') . ' ' . $cleanName;
                             } else {
                                 $name = trim(str_replace('أشعة:', '', $line));
                                 $serviceName = __('أشعة:') . ' ' . $name;
@@ -435,10 +465,33 @@
                                 }
                             }
                         } elseif (str_contains($line, 'خدمة إضافية:')) {
-                            if (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $em)) {
+                            $isPkg = (str_contains($line, 'مشمول') && !str_contains($line, 'غير مشمول')) || preg_match('/(^|[^\d])0\s*د\.ع/u', $line);
+                            if ($isPkg && !preg_match('/مدفوع:\s*[1-9]/u', $line)) {
+                                $price = 0;
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace('خدمة إضافية:', '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('خدمة إضافية:') . ' ' . $cleanName . ' (' . __('مشمولة بالباقة') . ')';
+                            } elseif (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $em)) {
                                 $price = (float)str_replace(',', '', $em[1]);
+                                $cleanName = preg_replace('/\s*-\s*مدفوع.*$/u', '', str_replace('خدمة إضافية:', '', $line));
+                                $serviceName = __('خدمة إضافية:') . ' ' . trim($cleanName);
+                            } else {
+                                $serviceName = preg_replace('/\s*-\s*مدفوع.*$/u', '', $line);
                             }
-                            $serviceName = preg_replace('/\s*-\s*مدفوع.*$/', '', $line);
+                        } elseif (str_contains($line, 'استشارة سريرية:') || str_contains($line, 'استشارة:')) {
+                            $isPkg = (str_contains($line, 'مشمول') && !str_contains($line, 'غير مشمول')) || preg_match('/(^|[^\d])0\s*د\.ع/u', $line);
+                            if ($isPkg && !preg_match('/مدفوع:\s*[1-9]/u', $line)) {
+                                $price = 0;
+                                $cleanName = preg_replace('/\(.*?\)/u', '', str_replace(['استشارة سريرية:', 'استشارة:'], '', $line));
+                                $cleanName = trim(preg_replace('/\[.*?\]/u', '', $cleanName));
+                                $serviceName = __('استشارة سريرية:') . ' ' . $cleanName . ' (' . __('مشمولة بالباقة') . ')';
+                            } elseif (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $cm)) {
+                                $price = (float)str_replace(',', '', $cm[1]);
+                                $cleanName = preg_replace('/\s*-\s*مدفوع.*$/u', '', str_replace(['استشارة سريرية:', 'استشارة:'], '', $line));
+                                $serviceName = __('استشارة سريرية:') . ' ' . trim($cleanName);
+                            } else {
+                                $serviceName = preg_replace('/\s*-\s*مدفوع.*$/u', '', $line);
+                            }
                         }
                         $lineItems[] = ['name' => $serviceName, 'qty' => 1, 'price' => $price];
                     }
