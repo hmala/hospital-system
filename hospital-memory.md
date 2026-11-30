@@ -79,6 +79,35 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 345 (2026-11-30 — `main`) — تدقيق ومعالجة صرف المستلزمات الطبية من المخازن الفرعية والعهد السريرية، تصحيح إحصائيات استهلاك المرضى الشهرية، واستعادة المخزون التلقائي عند الحذف (Sub-Store Patient Dispensing Audit, Monthly Consumption Sync, Treatment Deletion Stock Reversal & Floor Sub-Store Auto-Fallback)**:
+  * **تشخيص المشكلة وأسئلة النظام**:
+    - استفسار المستخدم: هل صرف المواد للمرضى من المخازن الفرعية ينقص من رصيد المخزن الفرعي؟
+    - بالتدقيق التقني: آلية الصرف السريري (`dispenseOperationItem` في العمليات، `dispenseFloorItem` في الطوابق، و `dispenseNicuStoreSupply` في الخدج) تقوم بخصم الرصيد فعلياً عبر `$batch->decrement('current_qty', $qty)` وتسجل حركة مخزنية من نوع `issue_to_patient`.
+    - مع ذلك ظهرت 3 ثغرات جوهرية أوهمت الكوادر بعدم الخصم وسببت خللاً إحصائياً ومخزنياً:
+      1. شاشات ولوحات تحكم المخازن الفرعية (`NursingSubStoreController` و `SurgeryStoreController`) كانت تحسب كرت "سحوبات المرضى والاستهلاك الشهري" بالشرط الضيق `where('type', 'dispense')` فقط متجاهلة حركات `issue_to_patient`، فظهر الاستهلاك الشهري دائماً صفر حركات وصفر كمية.
+      2. عند قيام الكادر التمريضي أو الطبي بحذف مستلزم طبي مصروف للمريض من المحطة السريرية (`ClinicalStationController::deleteTreatment`)، كان الكود القديم ينفذ `$treatment->delete()` فقط دون إعادة الرصيد إلى وجبة المخزن الفرعي ودون تسجيل حركة عكسية، مما يتسبب في ضياع المخزون المسترجع.
+      3. مرضى الرقود السريري المحولين بدون تحديد طابق صريح للغرفة كانوا يواجهون رسالة خطأ "لم يتم العثور على مخزن فرعي مرتبط بطابق غرفة هذا المريض" بسبب عدم وجود آلية fallback تستند إلى موقع المستخدم أو مخازن التمريض العامة.
+  * **التعديلات والحلول المعمارية**:
+    - **تصحيح استعلامات الإحصائيات الشهرية ([NursingSubStoreController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/NursingSubStoreController.php), [SurgeryStoreController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryStoreController.php))**:
+      * تعديل استعلام `monthlyConsumptions` ليصبح `whereIn('type', ['dispense', 'issue_to_patient'])` ليعكس بدقة كافة سحوبات وصرفيات المرضى الجراحية والسريرية.
+      * تحسين استعلام حركات المخزن `movements` في `NursingSubStoreController::show` بالتحميل المسبق `surgery.patient.user` و `surgery.room`.
+    - **تحديث واجهة تفاصيل المخزن الفرعي ([resources/views/nursing-sub-stores/show.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/nursing-sub-stores/show.blade.php))**:
+      * إضافة شارة تمييزية واضحة لـ `issue_to_patient` (`صرف مريض`) وشارة لـ `return` (`إرجاع للعهدة`) مع إظهار اسم المريض ورقم غرفته في جدول الحركات.
+    - **استعادة رصيد المخزن الفرعي آلياً عند حذف المستلزم ([ClinicalStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/ClinicalStationController.php))**:
+      * إعادة كتابة دالة `deleteTreatment` داخل `DB::transaction` بحجز قفل `lockForUpdate`: إذا كان البند مستلزماً طبياً مرتبطاً بوجبة مخزنية (`batch_id`) وكمية أكبر من صفر، يتم زيادة رصيد الوجبة آلياً `$batch->increment('current_qty', $treatment->quantity)`، وتسجيل حركة مخزنية رسمية من نوع `return` لتوثيق الإرجاع إلى عهدة المخزن الفرعي، ثم حذف سجل المستلزم من ملف المريض.
+    - **الحل الذكي والـ Fallback للمخازن الفرعية ([Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php), [ClinicalStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/ClinicalStationController.php))**:
+      * تمرير المستخدم القائم بالعملية `$user` إلى `getFloorSubStoreLocation($user)`.
+      * ترتيب أولويات استنتاج الموقع: (1) موقع عهدة الممرض/المستخدم القائم بالإجراء `user->location_id`، (2) مخزن العملية، (3) مطابقة طابق الغرفة، (4) Fallback تلقائي لأول مخزن تمريض أو أجنحة أو ردهة طوابق لتفادي تعطيل الرعاية السريرية.
+  * **ضمان الجودة والاختبارات الآلية**:
+    - إنشاء حزمة اختبارات ميزة متكاملة في `tests/Feature/SubStorePatientDispenseAndReversalTest.php`:
+      * `test_dispense_floor_item_decrements_sub_store_stock_and_logs_issue_to_patient_movement` (PASS)
+      * `test_delete_dispensed_treatment_restores_stock_and_logs_return_movement` (PASS)
+      * `test_monthly_consumptions_includes_issue_to_patient_in_nursing_sub_stores` (PASS)
+      * `test_monthly_consumptions_includes_issue_to_patient_in_surgery_store_index` (PASS)
+      * `test_floor_sub_store_location_fallback_for_inpatient_without_room_floor` (PASS)
+    - التحقق من عدم تأثر أي وظائف سابقة بإعادة تشغيل `CashierSurgeryVoidAndReceiptTest` (`5 passed, 32 assertions`).
+    - تنسيق وفحص الأكواد بالكامل بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 344 (2026-11-30) — تطوير شيت تصفية العمليات الجراحية للمحاسب بحصر التوزيع على أجور العملية المسجلة، إبراز تنبيهات الباقة المنفصلة والمشمولة، إظهار أسماء متفرقات الكاشير، قسم الملاحظات الجراحية والأجهزة، تمييز كادر الصالة بالأحمر، واحتساب الاستقطاعات الإلزامية للضمان الصحي (15%) وقوى الأمن الداخلي (الداخلية 2%)**:
   * **حصر المبلغ المستهدف بالتوزيع في شيت التصفية على أجور العملية الجراحية المسجلة ([AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php), [review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php))**:
     - قصر هدف التوزيع المالي ومطابقة الشيت على أجور العملية المسجلة (`registeredSurgeryFee` = `$surgery->getTotalSurgeryPatientFee()`) لمنع تداخل الخدمات الإضافية المنفصلة في الكاشير وتشويه باقة العملية.

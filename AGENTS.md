@@ -56,6 +56,24 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 345: تدقيق ومعالجة صرف المستلزمات الطبية من المخازن الفرعية والعهد السريرية، تصحيح إحصائيات استهلاك المرضى الشهرية، واستعادة المخزون التلقائي عند الحذف Sub-Store Patient Dispensing Audit, Monthly Consumption Sync, Treatment Deletion Stock Reversal & Floor Sub-Store Auto-Fallback)
+
+### Done
+- **تصحيح استعلامات الإحصائيات الشهرية بالمخازن الفرعية ([NursingSubStoreController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/NursingSubStoreController.php), [SurgeryStoreController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryStoreController.php))**:
+  * تشخيص سبب المشكلة: كرت سحوبات واستهلاك المرضى كان يعتمد حصراً على `where('type', 'dispense')` متجاهلاً حركات صرف المرضى `issue_to_patient`، فظهر الاستهلاك 0 دائمًا.
+  * تحديث الاستعلام في كلا المتحكمين إلى `whereIn('type', ['dispense', 'issue_to_patient'])` لعكس كافة السحوبات الشهرية بدقة.
+  * تزويد حركات المخزن الفرعي بالتحميل المسبق لبيانات المريض والغرفة.
+- **تحديث واجهة تفاصيل المخزن الفرعي ([resources/views/nursing-sub-stores/show.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/nursing-sub-stores/show.blade.php))**:
+  * إضافة شارات تمييزية لحركات `issue_to_patient` (صرف مريض) و `return` (إرجاع للعهدة) مع عرض اسم المريض والغرفة.
+- **استعادة الرصيد آلياً عند حذف المستلزم ([ClinicalStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/ClinicalStationController.php))**:
+  * إعادة صياغة دالة `deleteTreatment` في معاملة ذرية `DB::transaction`: إذا كان المستلزم مرتبطاً بوجبة مخزنية (`batch_id`)، يتم إعادة الرصيد فوراً بـ `$batch->increment('current_qty', $treatment->quantity)` وتسجيل حركة `return` رسمية للمخزن الفرعي لمنع ضياع العهد المسترجعة.
+- **الاستنتاج الذكي والـ Fallback لمخزن الطابق ([Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php), [ClinicalStationController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/ClinicalStationController.php))**:
+  * حل مشكلة مرضى الرقود بدون طابق صريح بتمرير `$user` واختيار مخزن عهدة الممرض، أو مطابقة الطابق، أو الرجوع التلقائي لمخزن تمريض عام بدلاً من إيقاف الصرف.
+- **ضمان الجودة**:
+  * كتابة واجتياز اختبار الميزة الشامل `tests/Feature/SubStorePatientDispenseAndReversalTest.php` بـ 5 اختبارات و 24 تأكيد بنجاح تام (`5 passed, 24 assertions`).
+  * إعادة فحص اختبارات كاشير العمليات `CashierSurgeryVoidAndReceiptTest.php` (`5 passed, 32 assertions`).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 344: تطوير شيت تصفية العمليات الجراحية للمحاسب بحصر التوزيع على أجور العملية المسجلة، إبراز تنبيهات الباقة المنفصلة والمشمولة، إظهار أسماء متفرقات الكاشير، قسم الملاحظات الجراحية والأجهزة، تمييز كادر الصالة بالأحمر، واحتساب الاستقطاعات الإلزامية للضمان الصحي 15% وقوى الأمن الداخلي الداخلية 2%)
 
 ### Done
