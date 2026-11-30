@@ -494,25 +494,39 @@ class NicuController extends Controller
             'insurance_type' => 'required|in:none,hi,moi,health_insurance',
             'policy_category' => 'nullable|string|max:50',
             'insurance_card_no' => 'nullable|string|max:100',
+            'moi_insurance_card_no' => 'nullable|string|max:100',
             'encounter_number' => 'nullable|string|max:100',
+            'moi_copay_percentage' => 'nullable|in:0,15',
+            'custom_copay_percentage' => 'nullable|numeric|min:0|max:100',
             'conversion_scope' => 'required|in:retroactive,from_now',
             'notes' => 'nullable|string|max:1000',
         ]);
+
+        $cardNo = $validated['insurance_card_no'] ?? null;
+        if (empty($cardNo) && ! empty($validated['moi_insurance_card_no'])) {
+            $cardNo = $validated['moi_insurance_card_no'];
+        }
 
         $this->billingService->convertInsurance(
             $reservation,
             $validated['insurance_type'],
             $validated['policy_category'] ?? null,
-            $validated['insurance_card_no'] ?? null,
+            $cardNo,
             $validated['encounter_number'] ?? null,
             $validated['conversion_scope'],
             $validated['notes'] ?? null,
-            Auth::id()
+            Auth::id(),
+            isset($validated['moi_copay_percentage']) && $validated['moi_copay_percentage'] !== null ? (float) $validated['moi_copay_percentage'] : null,
+            isset($validated['custom_copay_percentage']) && $validated['custom_copay_percentage'] !== null && $validated['custom_copay_percentage'] !== '' ? (float) $validated['custom_copay_percentage'] : null
         );
 
-        $msg = $validated['insurance_type'] === 'none'
-            ? 'تم تحويل حالة الطفل إلى نقدي (كاش) بنجاح وتحديث كشف الحساب والكاشير.'
-            : 'تم تحويل حالة الطفل إلى الضمان الصحي بنجاح وتحديث أسعار الباقات وحصة المريض في الكاشير.';
+        if ($validated['insurance_type'] === 'none') {
+            $msg = 'تم تحويل حالة الطفل إلى نقدي (كاش) بنجاح وتحديث كشف الحساب والكاشير.';
+        } elseif ($validated['insurance_type'] === 'moi') {
+            $msg = 'تم تحويل حالة الطفل إلى ضمان قوى الأمن الداخلي بنجاح وتحديث تسعيرة الباقات ونسبة التحمل والكاشير.';
+        } else {
+            $msg = 'تم تحويل حالة الطفل إلى الضمان الصحي بنجاح وتحديث أسعار الباقات وحصة المريض في الكاشير.';
+        }
 
         return $this->redirectBackWithActiveState($request, 'servicePane')->with('success', $msg);
     }
@@ -1669,6 +1683,112 @@ class NicuController extends Controller
     }
 
     /**
+     * إذن الخروج الطبي وتفريغ الحاضنة وتجميد العداد المالي (المرحلة الأولى من مسار التخريج)
+     */
+    public function medicalDischarge(Request $request, IncubatorReservation $reservation)
+    {
+        $this->authorizeNicuAction(['discharge incubator reservations', 'manage nicu clinical'], ['nicu_doctor', 'doctor']);
+
+        if ($reservation->status === IncubatorReservation::STATUS_DISCHARGED) {
+            return redirect()->back()->with('error', '⛔ تم تسجيل الخروج النهائي وأرشفة إضبارة الطفل مسبقاً.');
+        }
+
+        if ($reservation->medical_discharged_at !== null) {
+            return redirect()->back()->with('error', '⚠️ تم تسجيل إذن الخروج الطبي وتفريغ الحاضنة للطفل مسبقاً.');
+        }
+
+        $request->validate([
+            'discharge_type' => 'required|in:improved,step_down,transferred_out,dama,expired',
+            'discharge_notes' => 'nullable|string|max:1000',
+        ]);
+
+        $now = now();
+
+        // 1. إغلاق السجل الفندقي المفتوح إن وجد
+        $lastOpenLog = $reservation->serviceLogs()->whereNull('end_time')->latest('start_time')->first();
+        if ($lastOpenLog) {
+            $lastOpenLog->update([
+                'end_time' => $now,
+                'notes' => trim(($lastOpenLog->notes ? $lastOpenLog->notes.' | ' : '').'تم إنهاء الخدمة عند الخروج الطبي: '.$now->format('Y-m-d H:i')),
+            ]);
+        }
+
+        // 2. توثيق الخروج الطبي وتجميد العداد المالي
+        $reservation->update([
+            'medical_discharged_at' => $now,
+            'medical_discharged_by' => Auth::id(),
+            'medical_discharge_notes' => $request->discharge_notes,
+            'discharge_type' => $request->discharge_type,
+            'discharge_date' => $reservation->discharge_date ?: $now->toDateString(),
+            'discharge_time' => $reservation->discharge_time ?: $now->format('H:i'),
+        ]);
+
+        // 3. تفريغ الحاضنة فوراً لتصبح متاحة للاستقبال
+        if ($reservation->incubator) {
+            $reservation->incubator->update(['status' => Incubator::STATUS_AVAILABLE]);
+        }
+
+        // 4. إعادة احتساب الفاتورة وتجميدها عند هذه اللحظة
+        $stayDetails = $this->billingService->calculateStayDetails($reservation);
+        $reservation->updateQuietly([
+            'total_cost' => $stayDetails['grand_total'],
+        ]);
+
+        return redirect()->back()
+            ->with('success', '🩺 تم تسجيل إذن الخروج الطبي للطفل بنجاح وتفريغ الحاضنة. تم تجميد العداد المالي والحالة الآن بانتظار تصفية الكاشير وبراءة الذمة.');
+    }
+
+    /**
+     * إلغاء إذن الخروج الطبي واستئناف إشغال الحاضنة إن كانت متاحة
+     */
+    public function undoMedicalDischarge(Request $request, IncubatorReservation $reservation)
+    {
+        $this->authorizeNicuAction(['discharge incubator reservations', 'manage nicu clinical'], ['nicu_doctor', 'doctor']);
+
+        if ($reservation->status === IncubatorReservation::STATUS_DISCHARGED) {
+            return redirect()->back()->with('error', '⛔ لا يمكن التراجع عن الخروج الطبي بعد إتمام براءة الذمة والتخريج النهائي من الكاشير.');
+        }
+
+        if ($reservation->medical_discharged_at === null) {
+            return redirect()->back()->with('error', 'الطفل لم يصدر له إذن خروج طبي أصلاً.');
+        }
+
+        // فحص توفر الحاضنة الأصلية
+        if ($reservation->incubator && ! $reservation->incubator->isAvailable()) {
+            return redirect()->back()->with('error', '⛔ لا يمكن التراجع عن الخروج الطبي لأن الحاضنة الأصلية (#'.$reservation->incubator->incubator_number.') أصبحت مشغولة بمريض آخر. يرجى نقل الطفل أو اختيار حاضنة شاغرة.');
+        }
+
+        $reservation->update([
+            'medical_discharged_at' => null,
+            'medical_discharged_by' => null,
+            'medical_discharge_notes' => null,
+        ]);
+
+        if ($reservation->incubator) {
+            $reservation->incubator->update(['status' => Incubator::STATUS_OCCUPIED]);
+        }
+
+        // إعادة فتح سجل خدمة جديد إن لزم
+        $service = $reservation->nicuService;
+        if ($service) {
+            NicuServiceLog::create([
+                'reservation_id' => $reservation->id,
+                'nicu_service_id' => $service->id,
+                'daily_fee' => (float) $service->getEffectiveFee($reservation->insurance_type ?? 'none'),
+                'start_time' => now(),
+                'days_count' => 1,
+                'total_cost' => (float) $service->getEffectiveFee($reservation->insurance_type ?? 'none'),
+                'reason_for_switch' => 'استئناف الرقود بعد إلغاء إذن الخروج الطبي',
+                'switched_by' => Auth::id(),
+            ]);
+        }
+
+        $this->billingService->calculateStayDetails($reservation);
+
+        return redirect()->back()->with('success', 'تم إلغاء إذن الخروج الطبي واستئناف رعاية الطفل في الحاضنة بنجاح.');
+    }
+
+    /**
      * أمر الخروج الطبي وحساب التصفية
      */
     public function discharge(Request $request, IncubatorReservation $reservation)
@@ -1691,12 +1811,20 @@ class NicuController extends Controller
         $now = now();
         $reservation->update([
             'status' => IncubatorReservation::STATUS_DISCHARGED,
-            'discharge_date' => $now->toDateString(),
-            'discharge_time' => $now->format('H:i'),
+            'discharge_date' => $reservation->discharge_date ?: $now->toDateString(),
+            'discharge_time' => $reservation->discharge_time ?: $now->format('H:i'),
+            'medical_discharged_at' => $reservation->medical_discharged_at ?: $now,
+            'medical_discharged_by' => $reservation->medical_discharged_by ?: Auth::id(),
+            'final_discharged_at' => $now,
+            'final_discharged_by' => Auth::id(),
             'discharge_type' => $request->discharge_type,
             'discharge_notes' => $request->discharge_notes,
             'total_cost' => $stayDetails['grand_total'],
         ]);
+
+        if ($reservation->incubator) {
+            $reservation->incubator->update(['status' => Incubator::STATUS_AVAILABLE]);
+        }
 
         return redirect()->route('nicu.statement', $reservation)
             ->with('success', 'تم تسجيل الخروج الطبي للطفل بنجاح والحاضنة الآن في مرحلة التعقيم.');

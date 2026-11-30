@@ -917,7 +917,7 @@ class LabStaffController extends Controller
     public function printNicuOrder(NicuMedicalOrder $order)
     {
         $user = Auth::user();
-        if (! $user->hasAnyRole(['lab_staff', 'admin', 'doctor', 'nurse', 'receptionist'])) {
+        if (! $user->hasAnyRole(['lab_staff', 'admin', 'hospital_admin', 'doctor', 'nurse', 'nicu_doctor', 'nicu_nurse', 'receptionist']) && ! $user->can('view lab tests')) {
             abort(403, 'غير مصرح لك بطباعة هذا الفحص');
         }
 

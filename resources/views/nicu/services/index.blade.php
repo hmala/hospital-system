@@ -169,12 +169,14 @@
                             <th class="text-center" style="width: 50px;">#</th>
                             <th>اسم باقة الخدمة / المطالبة</th>
                             <th>الرمز البرمجي</th>
-                            <th class="text-end" style="width: 170px;">أجرة الكاش اليومية</th>
-                            <th class="text-end" style="width: 170px;">تسعيرة الضمان (HIA)</th>
-                            <th class="text-center" style="width: 120px;">مرات الاستخدام</th>
-                            <th class="text-center" style="width: 130px;">حالة التفعيل</th>
-                            <th style="width: 220px;">الوصف والتجهيزات</th>
-                            <th class="text-center" style="width: 110px;">الإجراءات</th>
+                            <th class="text-end" style="width: 150px;">أجرة الكاش اليومية</th>
+                            <th class="text-end" style="width: 150px;">تسعيرة الضمان (HIA)</th>
+                            <th class="text-end" style="width: 150px;">تسعيرة الداخلية (MOI)</th>
+                            <th class="text-center" style="width: 120px;">استقطاع ثابت</th>
+                            <th class="text-center" style="width: 110px;">مرات الاستخدام</th>
+                            <th class="text-center" style="width: 120px;">حالة التفعيل</th>
+                            <th style="width: 200px;">الوصف والتجهيزات</th>
+                            <th class="text-center" style="width: 100px;">الإجراءات</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -218,6 +220,25 @@
                                         <span class="badge bg-success-subtle text-success small d-block">معتمد الضمان</span>
                                     @else
                                         <span class="text-muted small">غير مفعل للضمان</span>
+                                    @endif
+                                </td>
+                                <td class="text-end">
+                                    @if($service->moi_price > 0 && $service->is_moi_active)
+                                        <span class="price-pill text-info">
+                                            {{ number_format($service->moi_price, 0) }}
+                                        </span>
+                                        <span class="badge bg-info-subtle text-info small d-block">قوى الأمن (MOI)</span>
+                                    @else
+                                        <span class="badge bg-light text-muted border small d-block">سعر الكاش التلقائي</span>
+                                    @endif
+                                </td>
+                                <td class="text-center">
+                                    @if($service->fixed_copay_percentage !== null)
+                                        <span class="badge bg-warning-subtle text-dark border border-warning fw-bold px-2 py-1">
+                                            {{ number_format($service->fixed_copay_percentage, 0) }}% ثابت
+                                        </span>
+                                    @else
+                                        <span class="text-muted small" title="تعتمد مصفوفة العمر الحملي وفئة الضمان">مصفوفة افتراضية</span>
                                     @endif
                                 </td>
                                 <td class="text-center">
@@ -409,6 +430,31 @@
                         </div>
                     </div>
 
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-info">
+                                <i class="fas fa-user-shield me-1"></i>
+                                تسعيرة قوى الأمن الداخلي (MOI)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="500" name="moi_price" id="edit_service_moi_price" class="form-control fw-bold text-info" placeholder="سعر الداخلية أو تركه فارغاً">
+                                <span class="input-group-text fw-bold">د.ع</span>
+                            </div>
+                            <small class="text-muted">إذا تركت فارغة أو 0، يُعتمد سعر الكاش التلقائي.</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-dark">
+                                <i class="fas fa-percentage me-1 text-warning"></i>
+                                نسبة استقطاع ضمان ثابتة (%)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="1" min="0" max="100" name="fixed_copay_percentage" id="edit_service_fixed_copay_percentage" class="form-control fw-bold" placeholder="مثال: 15 (اختياري)">
+                                <span class="input-group-text fw-bold">%</span>
+                            </div>
+                            <small class="text-muted">إذا حُددت، تُستقطع نسبة ثابتة، وإذا تُركت فارغة تُعتمد مصفوفة العمر الحملي الأصلية.</small>
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label fw-bold">المسمى الرسمي للمطالبة في الضمان الصحي</label>
                         <input type="text" name="official_claim_name" id="edit_service_official_claim_name" class="form-control" placeholder="اسم الخدمة كما يظهر في نظام المطالبات">
@@ -427,7 +473,11 @@
                         </div>
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" role="switch" name="is_hi_active" id="edit_service_is_hi_active" value="1">
-                            <label class="form-check-label fw-bold text-primary" for="edit_service_is_hi_active">تفعيل تسعير الضمان الصحي</label>
+                            <label class="form-check-label fw-bold text-primary" for="edit_service_is_hi_active">تفعيل الضمان الصحي</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" name="is_moi_active" id="edit_service_is_moi_active" value="1">
+                            <label class="form-check-label fw-bold text-info" for="edit_service_is_moi_active">تفعيل قوى الأمن (MOI)</label>
                         </div>
                     </div>
                 </div>
@@ -489,6 +539,31 @@
                         </div>
                     </div>
 
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-info">
+                                <i class="fas fa-user-shield me-1"></i>
+                                تسعيرة قوى الأمن الداخلي (MOI)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="500" name="moi_price" class="form-control fw-bold text-info" placeholder="سعر الداخلية أو تركه فارغاً">
+                                <span class="input-group-text fw-bold">د.ع</span>
+                            </div>
+                            <small class="text-muted">إذا تركت فارغة أو 0، يُعتمد سعر الكاش التلقائي.</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-dark">
+                                <i class="fas fa-percentage me-1 text-warning"></i>
+                                نسبة استقطاع ضمان ثابتة (%)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="1" min="0" max="100" name="fixed_copay_percentage" class="form-control fw-bold" placeholder="مثال: 15 (اختياري)">
+                                <span class="input-group-text fw-bold">%</span>
+                            </div>
+                            <small class="text-muted">إذا تركت فارغة تُعتمد مصفوفة الخداجة الرسمية.</small>
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label fw-bold">المسمى الرسمي للمطالبة في الضمان الصحي</label>
                         <input type="text" name="official_claim_name" class="form-control" placeholder="اسم المطالبة المعتمد في هيئة الضمان">
@@ -507,6 +582,10 @@
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" role="switch" name="is_hi_active" id="create_service_is_hi_active" value="1" checked>
                             <label class="form-check-label fw-bold text-primary" for="create_service_is_hi_active">تفعيل للضمان الصحي</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" name="is_moi_active" id="create_service_is_moi_active" value="1" checked>
+                            <label class="form-check-label fw-bold text-info" for="create_service_is_moi_active">تفعيل قوى الأمن (MOI)</label>
                         </div>
                     </div>
                 </div>
@@ -532,10 +611,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const editCode = document.getElementById('edit_service_code');
     const editFee = document.getElementById('edit_service_daily_fee');
     const editHiPrice = document.getElementById('edit_service_hi_price');
+    const editMoiPrice = document.getElementById('edit_service_moi_price');
+    const editFixedCopay = document.getElementById('edit_service_fixed_copay_percentage');
     const editClaimName = document.getElementById('edit_service_official_claim_name');
     const editDesc = document.getElementById('edit_service_description');
     const editActive = document.getElementById('edit_service_is_active');
     const editHiActive = document.getElementById('edit_service_is_hi_active');
+    const editMoiActive = document.getElementById('edit_service_is_moi_active');
 
     document.querySelectorAll('.edit-service-btn').forEach(button => {
         button.addEventListener('click', function () {
@@ -545,10 +627,13 @@ document.addEventListener('DOMContentLoaded', function () {
             editCode.value = service.code || '';
             editFee.value = parseFloat(service.daily_fee) || 0;
             editHiPrice.value = parseFloat(service.hi_price) || 0;
+            if (editMoiPrice) editMoiPrice.value = parseFloat(service.moi_price) || 0;
+            if (editFixedCopay) editFixedCopay.value = (service.fixed_copay_percentage !== null && service.fixed_copay_percentage !== undefined) ? service.fixed_copay_percentage : '';
             editClaimName.value = service.official_claim_name || '';
             editDesc.value = service.description || '';
             editActive.checked = Boolean(service.is_active);
             editHiActive.checked = Boolean(service.is_hi_active);
+            if (editMoiActive) editMoiActive.checked = Boolean(service.is_moi_active !== undefined ? service.is_moi_active : true);
         });
     });
 

@@ -3541,6 +3541,12 @@ class CashierController extends Controller
             return (bool) $surgery->is_inpatient && $surgery->status !== 'cancelled';
         })->values();
 
+        // أطفال ورعاية الخدج النشطون بانتظار التسوية المالية أو براءة الذمة
+        $inpatientNicus = IncubatorReservation::with(['patient.user', 'incubator.room', 'nicuService', 'medicalDischargedBy'])
+            ->whereIn('status', [IncubatorReservation::STATUS_ADMITTED, IncubatorReservation::STATUS_PENDING])
+            ->latest('admission_date')
+            ->get();
+
         // تجميع العمليات المعلقة حسب المريض
         $surgeriesByPatient = $pendingSurgeries->groupBy('patient_id');
         $cashierSurgeries = $pendingSurgeries;
@@ -3553,6 +3559,8 @@ class CashierController extends Controller
             'inpatient_count' => $inpatientSurgeries->count(),
             'bed_admissions_count' => $bedAdmissions->count(),
             'medically_cleared_count' => $inpatientSurgeries->whereNotNull('medical_discharged_at')->count(),
+            'nicu_inpatient_count' => $inpatientNicus->count(),
+            'nicu_medically_cleared_count' => $inpatientNicus->whereNotNull('medical_discharged_at')->count(),
             'today_paid' => Payment::whereDate('paid_at', $today)
                 ->where('payment_type', 'surgery')
                 ->count(),
@@ -3561,7 +3569,7 @@ class CashierController extends Controller
                 ->sum('amount'),
         ];
 
-        return view('cashier.surgeries.index', compact('pendingSurgeries', 'cashierSurgeries', 'surgeriesByPatient', 'inpatientSurgeries', 'bedAdmissions', 'surgeryStats'));
+        return view('cashier.surgeries.index', compact('pendingSurgeries', 'cashierSurgeries', 'surgeriesByPatient', 'inpatientSurgeries', 'bedAdmissions', 'surgeryStats', 'inpatientNicus'));
     }
 
     /**
@@ -3636,6 +3644,68 @@ class CashierController extends Controller
         broadcast(new \App\Events\SurgeryUpdated($surgery));
 
         return redirect()->back()->with('success', 'تمت براءة الذمة والتخريج النهائي للمريض بنجاح، وأُغلقت إضبارة العملية مالياً.');
+    }
+
+    /**
+     * براءة الذمة والتخريج النهائي للطفل الخديج من الكاشير بعد تصفية الحساب
+     */
+    public function finalNicuDischarge(Request $request, IncubatorReservation $reservation)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        $canDischarge = $isAdmin || ($user && (
+            $user->can('discharge incubator reservations') ||
+            $user->can('process cashier payments') ||
+            $user->can('view cashier nicu') ||
+            $user->hasRole(['cashier', 'cashier_manager', 'accountant', 'chief_accountant', 'hospital_manager'])
+        ));
+
+        if (! $canDischarge) {
+            abort(403, 'غير مصرح لك بإجراء براءة الذمة وتخريج الخديج');
+        }
+
+        if ($reservation->status === IncubatorReservation::STATUS_DISCHARGED) {
+            return redirect()->back()->with('info', 'تم إجراء براءة الذمة وتخريج هذا الطفل نهائياً مسبقاً.');
+        }
+
+        $billingService = app(\App\Services\NicuBillingService::class);
+        $stayDetails = $billingService->calculateStayDetails($reservation);
+
+        // التحقق من تصفية الرصيد المالي كاملاً
+        if (($stayDetails['net_balance'] ?? 0) > 0) {
+            return redirect()->back()->with('error', '⛔ لا يمكن إتمام براءة الذمة لوجود رصيد مالي متبقي بذمة الحاضنة بمبلغ ('.number_format($stayDetails['net_balance']).' د.ع). يرجى استيفاء المبلغ كاملاً أولاً.');
+        }
+
+        $now = now();
+        $reservation->update([
+            'status' => IncubatorReservation::STATUS_DISCHARGED,
+            'discharge_date' => $reservation->discharge_date ?: $now->toDateString(),
+            'discharge_time' => $reservation->discharge_time ?: $now->format('H:i'),
+            'final_discharged_at' => $now,
+            'final_discharged_by' => $user->id,
+            'total_cost' => $stayDetails['grand_total'],
+        ]);
+
+        if ($reservation->incubator && $reservation->incubator->status === \App\Models\Incubator::STATUS_OCCUPIED) {
+            $reservation->incubator->update(['status' => \App\Models\Incubator::STATUS_AVAILABLE]);
+        }
+
+        if (class_exists(\App\Services\UserActivityLogger::class)) {
+            \App\Services\UserActivityLogger::log(
+                action: 'nicu_final_cashier_discharge',
+                category: 'cashier',
+                description: "تمت براءة الذمة والتخريج النهائي للطفل الخديج #{$reservation->id} ({$reservation->baby_name}) وإغلاق الملف مالياً.",
+                subject: $reservation,
+                isSensitive: false,
+                properties: [
+                    'discharged_at' => $now,
+                    'discharged_by' => $user->id,
+                ],
+                user: $user
+            );
+        }
+
+        return redirect()->back()->with('success', '🚪 تمت براءة الذمة والتخريج النهائي للطفل (#'.$reservation->id.' - '.$reservation->baby_name.') وأرشفة الإضبارة بنجاح.');
     }
 
     /**

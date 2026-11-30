@@ -144,27 +144,40 @@
 
             <div class="rx-symbol">℞</div>
 
+            @php
+                $activeMeds = $reservation->medicalOrders
+                    ->where('order_type', 'medication')
+                    ->filter(function($med) {
+                        return is_null($med->stopped_at) && $med->status !== 'cancelled';
+                    })
+                    ->values();
+            @endphp
+
             <table class="medications-table">
                 <thead>
                     <tr>
                         <th style="width: 35px;">#</th>
                         <th>اسم الدواء / العلاج</th>
                         <th>الجرعة والتعليمات</th>
-                        <th>التاريخ</th>
+                        <th style="width: 110px;">مدة الاستخدام</th>
+                        <th style="width: 110px;">تاريخ البدء</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($reservation->medicalOrders as $idx => $med)
+                    @forelse($activeMeds as $idx => $med)
                         <tr>
                             <td>{{ $idx + 1 }}</td>
                             <td><strong style="color: #0f172a;">{{ $med->item_name }}</strong></td>
                             <td>{{ $med->instructions ?? 'حسب إرشادات الطبيب المشرف' }}</td>
+                            <td style="color: #0284c7; font-weight: bold;">
+                                {{ $med->duration_days ? $med->duration_days . ' أيام' : 'مستمر' }}
+                            </td>
                             <td style="color: #64748b; font-size: 10px;">{{ $med->ordered_at ? $med->ordered_at->format('Y-m-d H:i') : '' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" style="text-align: center; padding: 25px; color: #94a3b8;">
-                                لا توجد أدوية مسجلة في هذه الوصفة حتى الآن.
+                            <td colspan="5" style="text-align: center; padding: 25px; color: #94a3b8;">
+                                لا توجد أدوية أو علاجات نشطة حالياً في هذه الوصفة.
                             </td>
                         </tr>
                     @endforelse

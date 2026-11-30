@@ -468,9 +468,10 @@ label.incubator-card {
 
                         <!-- نوع الحساب والتغطية المالية -->
                         @php
-                            $initInsuranceType = old('insurance_type', (isset($patient) && $patient->insurance_type === 'hi') ? 'hi' : 'none');
+                            $initInsuranceType = old('insurance_type', (isset($patient) && in_array($patient->insurance_type, ['hi', 'moi'])) ? $patient->insurance_type : 'none');
                             $initPolicyCategory = old('policy_category', (isset($patient) && $patient->healthInsuranceCategory?->code) ? $patient->healthInsuranceCategory->code : 'E');
                             $initInsuranceCardNo = old('insurance_card_no', isset($patient) ? ($patient->insurance_card_no ?: ($patient->insurance_number ?: $patient->insurance_booklet_number)) : '');
+                            $initMoiCopay = old('moi_copay_percentage', '0');
                         @endphp
                         <div class="card p-3 mb-4 bg-light border-0 shadow-sm" style="border-radius: 12px;">
                             <div class="row align-items-center">
@@ -479,7 +480,7 @@ label.incubator-card {
                                         <i class="fas fa-file-invoice-dollar text-primary me-1"></i>
                                         نوع الحساب والتغطية المالية <span class="text-danger">*</span>
                                     </label>
-                                    <p class="text-muted small mb-0">حدد ما إذا كان الحجز كاش (خاص) أو مشمولاً بالضمان الصحي العراقي (HIA)</p>
+                                    <p class="text-muted small mb-0">حدد ما إذا كان الحجز كاش (خاص) أو مشمولاً بالضمان الصحي أو قوى الأمن</p>
                                 </div>
                                 <div class="col-md-7">
                                     <div class="btn-group w-100 shadow-sm" role="group">
@@ -492,8 +493,48 @@ label.incubator-card {
                                         <label class="btn btn-outline-success fw-bold py-2" for="type_hi">
                                             <i class="fas fa-shield-alt me-1"></i> ضمان صحي (HIA)
                                         </label>
+
+                                        <input type="radio" class="btn-check" name="insurance_type" id="type_moi" value="moi" autocomplete="off" {{ $initInsuranceType === 'moi' ? 'checked' : '' }}>
+                                        <label class="btn btn-outline-info fw-bold py-2" for="type_moi">
+                                            <i class="fas fa-id-badge me-1"></i> قوى الأمن (MOI)
+                                        </label>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- قسم تفاصيل ضمان قوى الأمن الداخلي (الداخلية - MOI) -->
+                        <div id="moiDetailsSection" class="card border border-info-subtle bg-info bg-opacity-10 p-3 mb-4 {{ $initInsuranceType === 'moi' ? '' : 'd-none' }}" style="border-radius: 12px;">
+                            <h6 class="fw-bold text-info mb-3">
+                                <i class="fas fa-id-badge me-2"></i> بيانات وتغطية ضمان قوى الأمن الداخلي (وزارة الداخلية)
+                            </h6>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold mb-2">نسبة تحمل المريض لقوى الأمن الداخلي <span class="text-danger">*</span></label>
+                                    <div class="d-flex gap-3">
+                                        <div class="form-check p-2 border rounded bg-white flex-fill">
+                                            <input class="form-check-input ms-1" type="radio" name="moi_copay_percentage" id="moi_copay_0" value="0" {{ $initMoiCopay == '0' ? 'checked' : '' }}>
+                                            <label class="form-check-label fw-bold text-success cursor-pointer" for="moi_copay_0">
+                                                تحمل 0% (تغطية 100% داخلية / يدفع صفر)
+                                            </label>
+                                        </div>
+                                        <div class="form-check p-2 border rounded bg-white flex-fill">
+                                            <input class="form-check-input ms-1" type="radio" name="moi_copay_percentage" id="moi_copay_15" value="15" {{ $initMoiCopay == '15' ? 'checked' : '' }}>
+                                            <label class="form-check-label fw-bold text-primary cursor-pointer" for="moi_copay_15">
+                                                تحمل 15% (يسدد المريض 15% نقداً)
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <small class="text-muted d-block mt-1">تحدد نسبة الخصم لمطالبة الداخلية بالباقة.</small>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="moi_card_no" class="form-label fw-bold">رقم بطاقة / هوية قوى الأمن الداخلي</label>
+                                    <input type="text" name="insurance_card_no" id="moi_card_no" class="form-control" value="{{ $initInsuranceCardNo }}" placeholder="رقم هوية أو بطاقة الداخلية">
+                                </div>
+                            </div>
+                            <div class="alert alert-warning py-2 px-3 small mt-3 mb-0 border-warning-subtle">
+                                <i class="fas fa-exclamation-triangle text-warning me-1"></i>
+                                <strong>تنبيه مالي ملزم:</strong> كافة الخدمات المتفرقة واستدعاء الطبيب الخارجي لا تدخل ضمن تغطية ضمان الداخلية وتُدفع نقداً (كاش 100%) على ذمة المريض.
                             </div>
                         </div>
 
@@ -522,7 +563,7 @@ label.incubator-card {
                                 <i class="fas fa-id-card me-2"></i> بيانات وثيقة الضمان الصحي والمطالبة الإلكترونية
                             </h6>
                             <div class="row g-3">
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label for="policy_category" class="form-label fw-bold">فئة المشمول بالضمان <span class="text-danger">*</span></label>
                                     <select name="policy_category" id="policy_category" class="form-select border-success">
                                         @foreach($categoriesList as $cat)
@@ -536,9 +577,14 @@ label.incubator-card {
                                     </select>
                                     <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">الفئة الافتراضية للخدج هي الفئة E (الأطفال دون سن الخامسة).</small>
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label for="insurance_card_no" class="form-label fw-bold">رقم بطاقة الضمان الصحي</label>
                                     <input type="text" name="insurance_card_no" id="insurance_card_no" class="form-control" placeholder="مثال: HIA-987654321" value="{{ $initInsuranceCardNo }}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="custom_copay_percentage" class="form-label fw-bold">استقطاع ثابت مخصص (%) <small class="text-muted">(اختياري)</small></label>
+                                    <input type="number" step="1" min="0" max="100" name="custom_copay_percentage" id="custom_copay_percentage" class="form-control" value="{{ old('custom_copay_percentage') }}" placeholder="اتركه فارغاً للاعتماد التلقائي">
+                                    <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">إذا تُرك فارغاً يُطبّق النظام نسب العمر الحملي وفئة الضمان تلقائياً.</small>
                                 </div>
                                 <div class="col-12">
                                     <div class="alert alert-info py-2 px-3 mb-0 small" id="tierPreviewAlert">
@@ -673,6 +719,8 @@ label.incubator-card {
                                                 data-name="{{ $service->name }}"
                                                 data-cash="{{ $service->daily_fee }}"
                                                 data-hi="{{ $service->hi_price > 0 && $service->is_hi_active ? $service->hi_price : $service->daily_fee }}"
+                                                data-moi="{{ $service->moi_price > 0 && $service->is_moi_active ? $service->moi_price : $service->daily_fee }}"
+                                                data-fixed-copay="{{ $service->fixed_copay_percentage ?? '' }}"
                                                 data-claim="{{ $service->official_claim_name ?? '' }}"
                                                 {{ old('nicu_service_id') == $service->id ? 'selected' : '' }}>
                                             {{ $service->name }} — {{ number_format($service->daily_fee) }} د.ع/يوم
@@ -1292,6 +1340,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // التبديل الديناميكي بين الكاش والضمان الصحي
     const typeRadios = document.querySelectorAll('input[name="insurance_type"]');
     const insuranceDetails = document.getElementById('insuranceDetailsSection');
+    const moiDetails = document.getElementById('moiDetailsSection');
     const serviceSelect = document.getElementById('nicu_service_id');
     const gestationalSelect = document.getElementById('gestational_age');
     const policyCategorySelect = document.getElementById('policy_category');
@@ -1300,15 +1349,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateServicePrices() {
         const isHi = document.getElementById('type_hi') && document.getElementById('type_hi').checked;
+        const isMoi = document.getElementById('type_moi') && document.getElementById('type_moi').checked;
         if (serviceSelect) {
             Array.from(serviceSelect.options).forEach(opt => {
                 if (!opt.value) return;
                 const name = opt.getAttribute('data-name') || opt.text.split('—')[0].trim();
                 const cashFee = parseFloat(opt.getAttribute('data-cash')) || 0;
                 const hiFee = parseFloat(opt.getAttribute('data-hi')) || cashFee;
+                const moiFee = parseFloat(opt.getAttribute('data-moi')) || cashFee;
 
                 if (isHi) {
                     opt.text = `${name} — ${hiFee.toLocaleString('en-US')} د.ع/يوم (تسعيرة الضمان المعتمدة)`;
+                } else if (isMoi) {
+                    opt.text = `${name} — ${moiFee.toLocaleString('en-US')} د.ع/يوم (تسعيرة قوى الأمن MOI)`;
                 } else {
                     opt.text = `${name} — ${cashFee.toLocaleString('en-US')} د.ع/يوم`;
                 }
@@ -1359,8 +1412,13 @@ document.addEventListener('DOMContentLoaded', function() {
         radio.addEventListener('change', function() {
             if (this.checked && this.value === 'hi') {
                 insuranceDetails.classList.remove('d-none');
+                if (moiDetails) moiDetails.classList.add('d-none');
+            } else if (this.checked && this.value === 'moi') {
+                insuranceDetails.classList.add('d-none');
+                if (moiDetails) moiDetails.classList.remove('d-none');
             } else {
                 insuranceDetails.classList.add('d-none');
+                if (moiDetails) moiDetails.classList.add('d-none');
             }
             updateServicePrices();
             updateTierPreview();

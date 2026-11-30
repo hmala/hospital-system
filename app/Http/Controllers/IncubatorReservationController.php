@@ -151,6 +151,8 @@ class IncubatorReservationController extends Controller
             'policy_category' => 'nullable|string|max:50',
             'encounter_number' => 'nullable|string|max:100',
             'insurance_card_no' => 'nullable|string|max:100',
+            'moi_copay_percentage' => 'nullable|numeric|in:0,15',
+            'custom_copay_percentage' => 'nullable|numeric|min:0|max:100',
             'birth_certificate_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:10240',
             'scanned_birth_certificate' => 'nullable|string',
             'parent_id_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:10240',

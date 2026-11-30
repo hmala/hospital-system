@@ -61,7 +61,7 @@
                         </div>
                     </div>
 
-                    <!-- 2. حقول بيانات الضمان (تظهر عند اختيار ضمان) -->
+                    <!-- 2. حقول بيانات الضمان الصحي (HIA) -->
                     <div id="insuranceDetailsSection" class="p-3 bg-light rounded-3 border mb-4">
                         <div class="row g-3">
                             <div class="col-md-6">
@@ -96,17 +96,55 @@
                             </div>
 
                             <div class="col-md-6">
+                                <label for="convert_custom_copay_percentage" class="form-label small fw-bold text-dark">
+                                    <i class="fas fa-percentage text-warning me-1"></i> {{ __('نسبة استقطاع ثابتة مخصصة (%):') }}
+                                </label>
+                                <input type="number" step="1" min="0" max="100" name="custom_copay_percentage" id="convert_custom_copay_percentage" class="form-control form-control-sm" placeholder="اختياري (اتركه فارغاً للاعتماد التلقائي)">
+                                <small class="text-muted" style="font-size: 11px;">{{ __('إذا تُرك فارغاً يُطبّق النظام نسب العمر الحملي وفئة الضمان تلقائياً.') }}</small>
+                            </div>
+
+                            <div class="col-md-6">
                                 <label for="convert_encounter_number" class="form-label small fw-bold text-dark">
                                     <i class="fas fa-hashtag text-info me-1"></i> {{ __('رقم الإحالة / المطالبة الإلكترونية (Encounter):') }}
                                 </label>
                                 <input type="text" name="encounter_number" id="convert_encounter_number" class="form-control form-control-sm" placeholder="اختياري (رمز الإحالة في منصة الضمان)">
                             </div>
+                        </div>
+                    </div>
 
-                            <div class="col-md-6 d-flex align-items-center">
-                                <div class="alert alert-info py-2 px-3 small w-100 mb-0 border-info-subtle" style="font-size: 11px;">
-                                    <i class="fas fa-info-circle me-1"></i>
-                                    {{ __('يتم احتساب أيام الحاضنة وفق مصفوفة العمر الحملي الوزارية وتخفيض الأجرة لتسعيرة الضمان.') }}
+                    <!-- 2.ب حقول بيانات ضمان قوى الأمن الداخلي (MOI) -->
+                    <div id="moiDetailsSection" class="p-3 bg-info bg-opacity-10 rounded-3 border border-info-subtle mb-4 d-none">
+                        <h6 class="fw-bold text-info mb-3">
+                            <i class="fas fa-id-badge me-2"></i> {{ __('بيانات وتغطية ضمان قوى الأمن الداخلي (وزارة الداخلية)') }}
+                        </h6>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark mb-1">
+                                    {{ __('نسبة تحمل المريض لحساب الداخلية:') }} <span class="text-danger">*</span>
+                                </label>
+                                <div class="d-flex gap-2">
+                                    <div class="form-check p-2 border rounded bg-white flex-fill">
+                                        <input class="form-check-input ms-1" type="radio" name="moi_copay_percentage" id="convert_moi_copay_0" value="0" checked>
+                                        <label class="form-check-label small fw-bold text-success cursor-pointer" for="convert_moi_copay_0">
+                                            {{ __('تحمل 0% (تغطية 100% داخلية)') }}
+                                        </label>
+                                    </div>
+                                    <div class="form-check p-2 border rounded bg-white flex-fill">
+                                        <input class="form-check-input ms-1" type="radio" name="moi_copay_percentage" id="convert_moi_copay_15" value="15">
+                                        <label class="form-check-label small fw-bold text-primary cursor-pointer" for="convert_moi_copay_15">
+                                            {{ __('تحمل 15% (يسدد 15% نقداً)') }}
+                                        </label>
+                                    </div>
                                 </div>
+                                <small class="text-muted d-block mt-1" style="font-size: 11px;">{{ __('تحدد نسبة استقطاع المريض من باقة خدمة الحاضنة.') }}</small>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="convert_moi_card_no" class="form-label small fw-bold text-dark">
+                                    <i class="fas fa-id-card text-info me-1"></i> {{ __('رقم هوية / بطاقة قوى الأمن:') }}
+                                </label>
+                                <input type="text" name="moi_insurance_card_no" id="convert_moi_card_no" class="form-control form-control-sm" placeholder="رقم هوية أو بطاقة الداخلية">
+                                <small class="text-muted" style="font-size: 11px;">{{ __('الرقم التعريفي للمنتسب لدى قوى الأمن الداخلي.') }}</small>
                             </div>
                         </div>
                     </div>
@@ -232,6 +270,13 @@ function openConvertInsuranceModal(data) {
     }
     document.getElementById('convert_insurance_card_no').value = data.insurance_card_no || '';
     document.getElementById('convert_encounter_number').value = data.encounter_number || '';
+    document.getElementById('convert_custom_copay_percentage').value = (data.custom_copay_percentage !== null && data.custom_copay_percentage !== undefined) ? data.custom_copay_percentage : '';
+    if (data.moi_copay_percentage == 15) {
+        document.getElementById('convert_moi_copay_15').checked = true;
+    } else {
+        document.getElementById('convert_moi_copay_0').checked = true;
+    }
+    document.getElementById('convert_moi_card_no').value = data.moi_insurance_card_no || data.insurance_card_no || '';
     document.getElementById('convert_notes').value = '';
 
     // فتح المودال
@@ -241,17 +286,21 @@ function openConvertInsuranceModal(data) {
 
 function handleInsuranceTypeChange(type) {
     document.querySelectorAll('.insurance-type-card').forEach(card => card.classList.remove('active'));
-    const detailsSection = document.getElementById('insuranceDetailsSection');
+    const hiDetailsSection = document.getElementById('insuranceDetailsSection');
+    const moiDetailsSection = document.getElementById('moiDetailsSection');
 
     if (type === 'moi') {
         document.querySelector('label[for="ins_type_moi"]').classList.add('active');
-        if (detailsSection) detailsSection.classList.remove('d-none');
+        if (hiDetailsSection) hiDetailsSection.classList.add('d-none');
+        if (moiDetailsSection) moiDetailsSection.classList.remove('d-none');
     } else if (type === 'none') {
         document.querySelector('label[for="ins_type_none"]').classList.add('active');
-        if (detailsSection) detailsSection.classList.add('d-none');
+        if (hiDetailsSection) hiDetailsSection.classList.add('d-none');
+        if (moiDetailsSection) moiDetailsSection.classList.add('d-none');
     } else {
         document.querySelector('label[for="ins_type_hi"]').classList.add('active');
-        if (detailsSection) detailsSection.classList.remove('d-none');
+        if (hiDetailsSection) hiDetailsSection.classList.remove('d-none');
+        if (moiDetailsSection) moiDetailsSection.classList.add('d-none');
     }
 }
 

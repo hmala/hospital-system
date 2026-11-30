@@ -44,14 +44,18 @@ class NicuServiceController extends Controller
             'code' => 'required|string|max:100|unique:nicu_services,code',
             'daily_fee' => 'required|numeric|min:0',
             'hi_price' => 'nullable|numeric|min:0',
+            'moi_price' => 'nullable|numeric|min:0',
+            'fixed_copay_percentage' => 'nullable|numeric|min:0|max:100',
             'official_claim_name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'is_active' => 'nullable',
             'is_hi_active' => 'nullable',
+            'is_moi_active' => 'nullable',
         ]);
 
         $validated['is_active'] = $request->boolean('is_active', true);
         $validated['is_hi_active'] = $request->boolean('is_hi_active', true);
+        $validated['is_moi_active'] = $request->boolean('is_moi_active', true);
 
         NicuService::create($validated);
 
@@ -69,14 +73,18 @@ class NicuServiceController extends Controller
             'name' => 'required|string|max:255',
             'daily_fee' => 'required|numeric|min:0',
             'hi_price' => 'nullable|numeric|min:0',
+            'moi_price' => 'nullable|numeric|min:0',
+            'fixed_copay_percentage' => 'nullable|numeric|min:0|max:100',
             'official_claim_name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'is_active' => 'nullable',
             'is_hi_active' => 'nullable',
+            'is_moi_active' => 'nullable',
         ]);
 
         $validated['is_active'] = $request->has('is_active');
         $validated['is_hi_active'] = $request->has('is_hi_active');
+        $validated['is_moi_active'] = $request->has('is_moi_active');
 
         $service->update($validated);
 

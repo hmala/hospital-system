@@ -146,14 +146,32 @@
                 </div>
                 <div>
                     @if($reservation->status === 'admitted')
-                        <button type="button" class="btn btn-sm btn-danger shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#dischargeModal">
-                            <i class="fas fa-sign-out-alt me-1"></i> أمر الخروج الطبي وتصفية الحساب
-                        </button>
+                        @if($reservation->medical_discharged_at)
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-warning text-dark fw-bold px-3 py-2 shadow-xs">
+                                    <i class="fas fa-stethoscope me-1"></i>
+                                    صادر إذن خروج طبي ({{ \Carbon\Carbon::parse($reservation->medical_discharged_at)->format('Y-m-d H:i') }})
+                                </span>
+                                <form action="{{ route('nicu.undo-medical-discharge', $reservation) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من إلغاء إذن الخروج الطبي واستئناف إشغال الحاضنة؟');">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold shadow-xs">
+                                        <i class="fas fa-undo me-1"></i> تراجع عن الخروج الطبي
+                                    </button>
+                                </form>
+                                <a href="{{ route('cashier.nicu.payment.form', $reservation) }}" class="btn btn-sm btn-success fw-bold shadow-sm" target="_blank">
+                                    <i class="fas fa-cash-register me-1"></i> كاشير وبراءة ذمة
+                                </a>
+                            </div>
+                        @else
+                            <button type="button" class="btn btn-sm btn-primary shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#medicalDischargeModal">
+                                <i class="fas fa-stethoscope me-1"></i> إذن خروج طبي وتفريغ الحاضنة
+                            </button>
+                        @endif
                     @elseif($isDischarged)
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge bg-light text-dark fw-bold px-3 py-2 shadow-xs">
                                 <i class="fas fa-check-circle text-success me-1"></i>
-                                تم تسجيل الخروج الطبي ({{ $reservation->discharge_date ? $reservation->discharge_date->format('Y-m-d') : 'مؤرشف' }})
+                                تم إجراء براءة الذمة والتخريج النهائي ({{ $reservation->discharge_date ? $reservation->discharge_date->format('Y-m-d') : 'مؤرشف' }})
                             </span>
                             <a href="{{ route('nicu.reservations.index', ['view' => 'archived', 'status' => 'discharged']) }}" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm">
                                 <i class="fas fa-archive me-1"></i> السجلات وأرشفة المرضى
@@ -164,6 +182,29 @@
             </div>
         </div>
     </div>
+
+    @if($reservation->medical_discharged_at && ! $isDischarged)
+        <div class="alert alert-info border-2 border-info shadow-sm d-flex align-items-center justify-content-between p-3 mb-4 flex-wrap gap-3" style="border-radius: 12px; background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%);">
+            <div class="d-flex align-items-center gap-3">
+                <div class="p-3 bg-info bg-opacity-25 rounded-circle text-info-emphasis">
+                    <i class="fas fa-stethoscope fa-2x"></i>
+                </div>
+                <div>
+                    <h5 class="fw-bold text-dark mb-1">
+                        🩺 صادر إذن خروج طبي وتفريغ الحاضنة (العداد المالي مجمد)
+                    </h5>
+                    <p class="mb-0 text-muted small">
+                        أصدر الطبيب المشرف ({{ optional($reservation->medicalDischargedBy)->name ?? 'طبيب الخدج' }}) إذن الخروج الطبي للطفل بتاريخ: <strong>{{ \Carbon\Carbon::parse($reservation->medical_discharged_at)->format('Y-m-d H:i') }}</strong>. تم تفريغ الحاضنة لتصبح متاحة لمريض آخر، وتجميد العداد المالي وحساب الأيام الفندقية، والحالة الآن بانتظار تسوية الكاشير وبراءة الذمة النهائية.
+                    </p>
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ route('cashier.nicu.payment.form', $reservation) }}" class="btn btn-success fw-bold shadow-sm" target="_blank">
+                    <i class="fas fa-door-open me-1"></i> تسوية وبراءة ذمة بالكاشير
+                </a>
+            </div>
+        </div>
+    @endif
 
     @if($isDischarged)
         <!-- تنبيه الإضبارة المؤرشفة والمغلقة للمطالعة فقط -->
@@ -4039,6 +4080,45 @@
                     <i class="fas fa-save me-1"></i> حفظ الباقة
                 </button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal إذن الخروج الطبي وتفريغ الحاضنة (المرحلة الأولى) -->
+<div class="modal fade" id="medicalDischargeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="border-radius: 12px;">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold"><i class="fas fa-stethoscope me-2"></i> إذن الخروج الطبي وتفريغ الحاضنة</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="{{ route('nicu.medical-discharge', $reservation) }}" method="POST">
+                @csrf
+                <div class="modal-body p-4">
+                    <div class="alert alert-info small mb-3">
+                        <i class="fas fa-info-circle me-1"></i>
+                        عند تسجيل إذن الخروج الطبي، سيتم <strong>تفريغ الحاضنة فوراً</strong> لتصبح شاغرة لاستقبال طفل جديد، و<strong>تجميد العداد المالي</strong> للأيام الفندقية حتى لحظة الخروج، وتتحول الحالة إلى بانتظار تصفية الكاشير.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">حالة الطفل ومسار الخروج الطبي:</label>
+                        <select name="discharge_type" class="form-select" required>
+                            <option value="improved">خروج تحسن واستقرار (بصحة وعافية لحضن الأم)</option>
+                            <option value="step_down">تنزيل إلى ردهة الأطفال العادية (رقود عادي)</option>
+                            <option value="transferred_out">تحويل إلى مستشفى خارجي تخصصي</option>
+                            <option value="dama">خروج على مسؤولية الأهل (DAMA)</option>
+                            <option value="expired">وفاة المولود (Expired)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">تقرير وتوصيات الطبيب السريرية:</label>
+                        <textarea name="discharge_notes" rows="3" class="form-control" placeholder="حالة الطفل السريرية، وزن الخروج، تعليمات الرضاعة والعلاج المنزلي..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary fw-bold">🩺 تأكيد إذن الخروج وتفريغ الحاضنة</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

@@ -533,6 +533,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/nicu/receipt/{nicuPayment}', [\App\Http\Controllers\CashierController::class, 'showNicuReceipt'])->name('nicu.receipt');
         Route::get('/nicu/receipt/{nicuPayment}/print', [\App\Http\Controllers\CashierController::class, 'printNicuReceipt'])->name('nicu.receipt.print');
         Route::get('/nicu/{reservation}/itemized-receipt/print', [\App\Http\Controllers\CashierController::class, 'printNicuItemizedReceipt'])->name('nicu.itemized-receipt.print');
+        Route::post('/nicu/{reservation}/final-discharge', [\App\Http\Controllers\CashierController::class, 'finalNicuDischarge'])->name('nicu.final-discharge');
         Route::get('/nicu/financial-movements', [\App\Http\Controllers\CashierController::class, 'nicuFinancialMovements'])->name('nicu.financial-movements');
         Route::get('/nicu/statements', [\App\Http\Controllers\CashierController::class, 'nicuStatements'])->name('nicu.statements');
         Route::get('/nicu/doctor-accounts', [\App\Http\Controllers\CashierController::class, 'nicuDoctorAccounts'])->name('nicu.doctor-accounts');
@@ -1047,6 +1048,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/attachments/{attachment}/download', [\App\Http\Controllers\NicuController::class, 'downloadAttachment'])->name('attachments.download');
         Route::delete('/attachments/{attachment}', [\App\Http\Controllers\NicuController::class, 'destroyAttachment'])->name('attachments.destroy');
 
+        Route::post('/reservations/{reservation}/medical-discharge', [\App\Http\Controllers\NicuController::class, 'medicalDischarge'])->name('medical-discharge');
+        Route::post('/reservations/{reservation}/undo-medical-discharge', [\App\Http\Controllers\NicuController::class, 'undoMedicalDischarge'])->name('undo-medical-discharge');
         Route::post('/reservations/{reservation}/discharge', [\App\Http\Controllers\NicuController::class, 'discharge'])->name('discharge');
         Route::post('/incubators/{incubator}/sterilized', [\App\Http\Controllers\NicuController::class, 'markSterilized'])->name('incubators.sterilized');
         Route::post('/reservations/{reservation}/cam-token', [\App\Http\Controllers\NicuController::class, 'generateBabyCamToken'])->name('cam-token');

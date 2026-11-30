@@ -34,7 +34,7 @@ class NicuBillingService
                 $reservation->discharge_date->format('Y-m-d').' '.
                 ($reservation->discharge_time ? $reservation->discharge_time->format('H:i') : '23:59')
             )
-            : now();
+            : ($reservation->medical_discharged_at ? Carbon::parse($reservation->medical_discharged_at) : now());
 
         $totalHours = max(0, $admissionDateTime->diffInHours($endDateTime));
 
@@ -94,7 +94,11 @@ class NicuBillingService
                             $fee,
                             $gestationalWeeks,
                             $policyCategory,
-                            $serviceCode
+                            $serviceCode,
+                            $reservation->custom_copay_percentage,
+                            $log->nicuService?->fixed_copay_percentage,
+                            $reservation->insurance_type ?? 'hi',
+                            $reservation->moi_copay_percentage
                         );
                         $logPatientShare += $cov['patient_share'];
                         $logInsuranceShare += $cov['hia_share'];
@@ -162,7 +166,11 @@ class NicuBillingService
                         $dailyFee,
                         $gestationalWeeks,
                         $policyCategory,
-                        $serviceCode
+                        $serviceCode,
+                        $reservation->custom_copay_percentage,
+                        $reservation->nicuService?->fixed_copay_percentage,
+                        $reservation->insurance_type ?? 'hi',
+                        $reservation->moi_copay_percentage
                     );
                     $totalPatientServiceShare += $cov['patient_share'];
                     $totalInsuranceServiceShare += $cov['hia_share'];
@@ -202,14 +210,26 @@ class NicuBillingService
             $totalConsultationsCost += $fee;
 
             if ($isInsured && $con->consultation_type === 'internal') {
-                // استشارة داخلية: مشمولة بالضمان وفق الفئة A (معفاة 100%) أو الفئات الاعتيادية (10% مريض / 90% ضمان)
-                $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
-                $patShare = $isCategoryA ? 0.0 : round($fee * 0.10, 2);
-                $insShare = $isCategoryA ? $fee : round($fee * 0.90, 2);
-                $isCovered = true;
-                $covPercent = $isCategoryA ? 100.0 : 90.0;
-                $statusText = $isCategoryA ? 'مشمولة بالضمان (100% إعفاء تام)' : 'مشمولة بالضمان (90%)';
-                $badgeClass = 'bg-success text-white';
+                if ($reservation->insurance_type === 'moi') {
+                    $moiCopay = (float) ($reservation->moi_copay_percentage ?? 0);
+                    $patPct = ($moiCopay >= 15.0) ? 15.0 : 0.0;
+                    $insPct = 100.0 - $patPct;
+                    $patShare = round($fee * ($patPct / 100), 2);
+                    $insShare = round($fee - $patShare, 2);
+                    $isCovered = true;
+                    $covPercent = $insPct;
+                    $statusText = $patPct == 0 ? 'مشمولة بضمان قوى الأمن (100% داخلية)' : 'مشمولة بضمان قوى الأمن (85% داخلية / 15% مريض)';
+                    $badgeClass = 'bg-info text-white';
+                } else {
+                    // استشارة داخلية: مشمولة بالضمان وفق الفئة A (معفاة 100%) أو الفئات الاعتيادية (10% مريض / 90% ضمان)
+                    $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
+                    $patShare = $isCategoryA ? 0.0 : round($fee * 0.10, 2);
+                    $insShare = $isCategoryA ? $fee : round($fee * 0.90, 2);
+                    $isCovered = true;
+                    $covPercent = $isCategoryA ? 100.0 : 90.0;
+                    $statusText = $isCategoryA ? 'مشمولة بالضمان (100% إعفاء تام)' : 'مشمولة بالضمان (90%)';
+                    $badgeClass = 'bg-success text-white';
+                }
             } else {
                 // استشارة خارجية أو غير مضمون: 100% كاش على المريض دائماً حتى وإن كان الطفل مشمولاً بالضمان
                 $patShare = $fee;
@@ -265,30 +285,60 @@ class NicuBillingService
             $badgeClass = 'bg-secondary text-white';
 
             if ($isInsured) {
-                $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
-                if ($ord->order_type === 'lab') {
-                    // فحص مختبر: إذا كان مشمولاً وفعالاً بالضمان
-                    $test = $ord->labTest;
-                    if ($test && $test->is_hi_active && (float) $test->hi_price > 0) {
-                        $isCovered = true;
-                        $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
-                        $approvedPrice = (float) $test->hi_price;
-                        $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
-                        $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
-                        $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
-                        $badgeClass = 'bg-success text-white';
+                if ($reservation->insurance_type === 'moi') {
+                    $moiCopay = (float) ($reservation->moi_copay_percentage ?? 0);
+                    $patPct = ($moiCopay >= 15.0) ? 15.0 : 0.0;
+                    $insPct = 100.0 - $patPct;
+
+                    if ($ord->order_type === 'lab') {
+                        $test = $ord->labTest;
+                        if ($test && $test->is_moi_active && (float) ($test->moi_price ?? $test->price) > 0) {
+                            $isCovered = true;
+                            $approvedPrice = (float) ($test->moi_price > 0 ? $test->moi_price : $test->price);
+                            $patShare = round($approvedPrice * ($patPct / 100), 2);
+                            $insShare = round($approvedPrice - $patShare, 2);
+                            $covPercent = $insPct;
+                            $statusText = $patPct == 0 ? 'مشمول بضمان قوى الأمن (100% داخلية)' : 'مشمول بضمان قوى الأمن (85% داخلية / 15% مريض)';
+                            $badgeClass = 'bg-info text-white';
+                        }
+                    } elseif ($ord->order_type === 'radiology') {
+                        $rad = $ord->radiologyType;
+                        if ($rad && $rad->is_moi_active && (float) ($rad->moi_price ?? $rad->price) > 0) {
+                            $isCovered = true;
+                            $approvedPrice = (float) ($rad->moi_price > 0 ? $rad->moi_price : $rad->price);
+                            $patShare = round($approvedPrice * ($patPct / 100), 2);
+                            $insShare = round($approvedPrice - $patShare, 2);
+                            $covPercent = $insPct;
+                            $statusText = $patPct == 0 ? 'مشمول بضمان قوى الأمن (100% داخلية)' : 'مشمول بضمان قوى الأمن (85% داخلية / 15% مريض)';
+                            $badgeClass = 'bg-info text-white';
+                        }
                     }
-                } elseif ($ord->order_type === 'radiology') {
-                    // فحص أشعة وسونار: إذا كان مشمولاً وفعالاً بالضمان
-                    $rad = $ord->radiologyType;
-                    if ($rad && $rad->is_hi_active && (float) $rad->hi_price > 0) {
-                        $isCovered = true;
-                        $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
-                        $approvedPrice = (float) $rad->hi_price;
-                        $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
-                        $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
-                        $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
-                        $badgeClass = 'bg-info text-white';
+                } else {
+                    $isCategoryA = strtoupper(trim(str_replace('الفئة', '', (string) $policyCategory))) === 'A';
+                    if ($ord->order_type === 'lab') {
+                        // فحص مختبر: إذا كان مشمولاً وفعالاً بالضمان
+                        $test = $ord->labTest;
+                        if ($test && $test->is_hi_active && (float) $test->hi_price > 0) {
+                            $isCovered = true;
+                            $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
+                            $approvedPrice = (float) $test->hi_price;
+                            $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
+                            $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
+                            $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
+                            $badgeClass = 'bg-success text-white';
+                        }
+                    } elseif ($ord->order_type === 'radiology') {
+                        // فحص أشعة وسونار: إذا كان مشمولاً وفعالاً بالضمان
+                        $rad = $ord->radiologyType;
+                        if ($rad && $rad->is_hi_active && (float) $rad->hi_price > 0) {
+                            $isCovered = true;
+                            $covPercent = $isCategoryA ? 100.0 : 75.0; // الفئة A إعفاء 100%، والفئات الأخرى استقطاع 25% مريض / 75% ضمان
+                            $approvedPrice = (float) $rad->hi_price;
+                            $insShare = $isCategoryA ? $approvedPrice : round($approvedPrice * 0.75, 2);
+                            $patShare = $isCategoryA ? 0.0 : round($approvedPrice * 0.25, 2);
+                            $statusText = $isCategoryA ? 'مشمول بالضمان (100% إعفاء)' : 'مشمول بالضمان (75%)';
+                            $badgeClass = 'bg-info text-white';
+                        }
                     }
                 }
             } else {
@@ -501,11 +551,36 @@ class NicuBillingService
         float $dailyFee,
         ?int $gestationalWeeks = null,
         string $policyCategory = 'E',
-        string $serviceCode = ''
+        string $serviceCode = '',
+        ?float $customCopayPercentage = null,
+        ?float $serviceFixedCopayPercentage = null,
+        string $insuranceType = 'hi',
+        ?float $moiCopayPercentage = null
     ): array {
+        $insType = strtolower($insuranceType);
+
+        // 1. ضمان قوى الأمن الداخلي (الداخلية - MOI)
+        if ($insType === 'moi') {
+            $moiCopay = $moiCopayPercentage !== null ? (float) $moiCopayPercentage : 0.0;
+            $patPct = ($moiCopay >= 15.0) ? 15.0 : 0.0;
+            $insPct = 100.0 - $patPct;
+            $patShare = round($dailyFee * ($patPct / 100), 2);
+            $insShare = round($dailyFee - $patShare, 2);
+
+            return [
+                'hia_percent' => $insPct,
+                'patient_percent' => $patPct,
+                'hia_share' => $insShare,
+                'patient_share' => $patShare,
+                'tier_label' => $patPct == 0
+                    ? 'ضمان قوى الأمن (100% داخلية / 0% مريض)'
+                    : 'ضمان قوى الأمن (85% داخلية / 15% مريض)',
+            ];
+        }
+
         $category = strtoupper(trim(str_replace('الفئة', '', $policyCategory)));
 
-        // 1. الفئة A (الرعاية الاجتماعية، ذوي الشهداء) معفاة 100%
+        // 2. الفئة A (الرعاية الاجتماعية، ذوي الشهداء) معفاة 100%
         if ($category === 'A') {
             return [
                 'hia_percent' => 100.0,
@@ -516,7 +591,33 @@ class NicuBillingService
             ];
         }
 
-        // 2. إذا كانت الخدمة رقود اعتيادي خارج الخدج (ردهة أطفال / غرفة منفردة)
+        // 3. نسبة استقطاع مخصصة ثابتة (Custom Copay Override) سواء على مستوى الحجز أو الخدمة
+        $effectiveFixedCopay = null;
+        if ($customCopayPercentage !== null && $customCopayPercentage !== '') {
+            $effectiveFixedCopay = (float) $customCopayPercentage;
+        } elseif ($serviceFixedCopayPercentage !== null && $serviceFixedCopayPercentage !== '') {
+            $effectiveFixedCopay = (float) $serviceFixedCopayPercentage;
+        }
+
+        if ($effectiveFixedCopay !== null) {
+            $patPct = max(0.0, min(100.0, $effectiveFixedCopay));
+            $insPct = 100.0 - $patPct;
+            $patShare = round($dailyFee * ($patPct / 100), 2);
+            $insShare = round($dailyFee - $patShare, 2);
+            $sourceLabel = ($customCopayPercentage !== null && $customCopayPercentage !== '')
+                ? 'استقطاع حجز مخصص'
+                : 'استقطاع خدمة ثابت';
+
+            return [
+                'hia_percent' => $insPct,
+                'patient_percent' => $patPct,
+                'hia_share' => $insShare,
+                'patient_share' => $patShare,
+                'tier_label' => "{$sourceLabel} ({$patPct}% مريض / {$insPct}% ضمان)",
+            ];
+        }
+
+        // 4. إذا كانت الخدمة رقود اعتيادي خارج الخدج (ردهة أطفال / غرفة منفردة)
         if ($serviceCode === 'pediatric_inpatient') {
             return [
                 'hia_percent' => 90.0,
@@ -798,7 +899,9 @@ class NicuBillingService
         ?string $encounterNumber = null,
         string $scope = 'retroactive',
         ?string $notes = null,
-        ?int $userId = null
+        ?int $userId = null,
+        ?float $moiCopayPercentage = null,
+        ?float $customCopayPercentage = null
     ): array {
         $oldInsuranceType = $reservation->insurance_type ?? 'none';
         $normalizedType = in_array(strtolower($insuranceType), ['hi', 'moi', 'health_insurance'], true) ? strtolower($insuranceType) : 'none';
@@ -817,6 +920,12 @@ class NicuBillingService
         $reservation->policy_category = $policyCategory;
         $reservation->insurance_card_no = $insuranceCardNo;
         $reservation->encounter_number = $encounterNumber ?: $reservation->encounter_number;
+        if ($normalizedType === 'moi') {
+            $reservation->moi_copay_percentage = $moiCopayPercentage !== null ? (float) $moiCopayPercentage : ($reservation->moi_copay_percentage ?? 0);
+        }
+        if ($normalizedType === 'hi' || $normalizedType === 'health_insurance') {
+            $reservation->custom_copay_percentage = $customCopayPercentage !== null ? (float) $customCopayPercentage : null;
+        }
         $reservation->saveQuietly();
 
         // 2. تحديث سجل المريض إن وجد لتوثيق رقم البطاقة ونوع التأمين

@@ -203,20 +203,53 @@
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-2">
+                            @if(!$isDischarged && $reservation->medical_discharged_at)
+                                <form action="{{ route('cashier.nicu.final-discharge', $reservation->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للطفل (:name) وإغلاق حسابه وأرشفة الإضبارة؟', ['name' => $babyTitle]) }}');">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-success fw-bold shadow-xs">
+                                        <i class="fas fa-door-open me-1"></i> {{ __('براءة ذمة وتخريج نهائي') }}
+                                    </button>
+                                </form>
+                            @endif
                             <a href="{{ route('cashier.nicu.itemized-receipt.print', $reservation->id) }}" class="btn btn-sm btn-outline-light" target="_blank">
                                 <i class="fas fa-print me-1"></i> {{ __('وصل تفصيلي') }}
                             </a>
                             <a href="{{ route('nicu.statement', $reservation) }}" class="btn btn-sm btn-outline-light" target="_blank">
                                 <i class="fas fa-file-invoice-dollar me-1"></i> {{ __('كشف الحساب') }}
                             </a>
-                            <a href="{{ route('cashier.index') }}#tab-nicu" class="btn btn-sm btn-light text-teal fw-bold">
-                                <i class="fas fa-arrow-right me-1"></i> {{ __('العودة للكاشير') }}
+                            <a href="{{ route('cashier.surgeries.index', ['tab' => 'inpatient']) }}" class="btn btn-sm btn-light text-teal fw-bold">
+                                <i class="fas fa-arrow-right me-1"></i> {{ __('العودة لقائمة النزلاء') }}
                             </a>
                         </div>
                     </div>
                 </div>
 
                 <div class="card-body p-4 bg-light">
+                    @if(!$isDischarged && $reservation->medical_discharged_at)
+                        <div class="alert alert-warning border border-warning shadow-xs d-flex align-items-center justify-content-between p-3 mb-3 rounded-3 flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="fas fa-stethoscope fa-2x text-warning"></i>
+                                <div>
+                                    <strong class="d-block text-dark">{{ __('صادر إذن خروج طبي وتفريغ للحاضنة بتاريخ: :date', ['date' => \Carbon\Carbon::parse($reservation->medical_discharged_at)->format('Y-m-d H:i')]) }}</strong>
+                                    <small class="text-muted">{{ __('العداد المالي وحساب الأيام الفندقية مجمد عند لحظة الخروج الطبي. عند تصفية الرصيد يمكن الضغط على زر براءة الذمة أدناه لأرشفة الحالة نهائياً.') }}</small>
+                                </div>
+                            </div>
+                            <div>
+                                @if(($stayDetails['net_balance'] ?? 0) <= 0)
+                                    <form action="{{ route('cashier.nicu.final-discharge', $reservation->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للطفل (:name) وإغلاق حسابه وأرشفة الإضبارة؟', ['name' => $babyTitle]) }}');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-success fw-bold px-3 py-1.5 shadow-sm">
+                                            <i class="fas fa-door-open me-1"></i> {{ __('إتمام براءة الذمة والتخريج النهائي 🚪') }}
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="badge bg-danger py-2 px-3 fw-bold">
+                                        <i class="fas fa-exclamation-circle me-1"></i> {{ __('متبقي بذمة الحاضنة: :amount د.ع', ['amount' => number_format($stayDetails['net_balance'])]) }}
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                     <!-- Flash Messages -->
                     @if(session('success'))
                         <div class="alert alert-success alert-dismissible fade show border-0 shadow-xs mb-3" role="alert">

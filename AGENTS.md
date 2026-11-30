@@ -56,6 +56,35 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 349: إدراج ضمان قوى الأمن الداخلي الداخلية في قسم الخدج وتسعيرة الخدمات، نسب الاستقطاع المخصصة وتوحيد أسعار الضمان، المسار الثنائي للتخريج وتجميد العداد المالي، تصفية طباعة الوصفة، وصلاحيات طباعة التحاليل NICU MOI Insurance Pricing & Copay, Custom Health Insurance Copay & Parity, Two-Step Discharge Workflow with Financial Stay Freezing, Prescription Print Filtering & Lab Results Print Authorization)
+
+### Done
+- **المحور الأول: تسعيرة وتغطية ضمان قوى الأمن الداخلي (الداخلية - MOI) في الخدج ([NicuService.php](file:///c:/get/hospital-system/app/Models/NicuService.php), [IncubatorReservation.php](file:///c:/get/hospital-system/app/Models/IncubatorReservation.php), [NicuBillingService.php](file:///c:/get/hospital-system/app/Services/NicuBillingService.php))**:
+  * ترقية جدول خدمات الخدج (`nicu_services`) بإضافة حقل تسعيرة ضمان الداخلية `moi_price` وحالة التفعيل `is_moi_active`. في حال عدم تحديد سعر للداخلية، يعتمد النظام تلقائياً سعر الكاش اليومي للمستشفى (`daily_fee`).
+  * إضافة حقل نسبة تحمل المريض لضمان الداخلية `moi_copay_percentage` في حجز الخدج (`incubator_reservations`).
+  * دعم خيارين صريحين لنسبة تحمل المريض عند اختيار ضمان الداخلية:
+    1. الخيار (أ): نسبة تحمل 0% (تغطية كاملة 100% على ضمان الداخلية، المريض لا يدفع شيئاً عن الإقامة والأوامر الطبية).
+    2. الخيار (ب): نسبة تحمل 15% (المريض يسدد 15% نقداً بالصندوق، و 85% تُقيد كمطالبة على حساب قوى الأمن الداخلي).
+  * تطبيق القاعدة الصارمة: كافة الخدمات المتفرقة والإضافية والاستدعاءات الخارجية للأطباء غير مشمولة بالضمان نهائياً وتُحسب نقداً 100% كاش على عاتق المريض.
+- **المحور الثاني: نسب استقطاع الضمان الصحي والأسعار المعتمدة ([create.blade.php](file:///c:/get/hospital-system/resources/views/incubator_reservations/create.blade.php), [convert-insurance-modal.blade.php](file:///c:/get/hospital-system/resources/views/nicu/partials/convert-insurance-modal.blade.php))**:
+  * إتاحة تحديد نسبة استقطاع مخصصة ثابتة `fixed_copay_percentage` على مستوى الخدمة، و `custom_copay_percentage` على مستوى حجز الخديج.
+  * برمجة قاعدة الـ Fallback التلقائي الذكية: إذا تُرك الحقل فارغاً، يعتمد النظام تلقائياً النسب والمصفوفة الوزارية الأصلية (حسب فئة الضمان والعمر الحملي للطفل بالأسبوع من 28 حتى 37 أسبوعاً).
+  * استمرار إعفاء فئة الضمان (A) بنسبة 100%، وتوحيد أسعار الفحوصات المخبرية والإشعاعية مع تسعيرة الضمان الصحي المعتمدة في المستشفى.
+- **المحور الثالث: المسار الثنائي للتخريج وتجميد العداد المالي (Two-Step Discharge Workflow) ([NicuController.php](file:///c:/get/hospital-system/app/Http/Controllers/NicuController.php), [CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php), [surgeries/index.blade.php](file:///c:/get/hospital-system/resources/views/cashier/surgeries/index.blade.php))**:
+  * **المرحلة الأولى: التخريج الطبي / الأولي (`medical_discharge`)**:
+    - يقوم طبيب أو كادر الخدج بإصدار إذن خروج طبي عند تعافي الطفل، وتسجيل توقيت الخروج الطبي `medical_discharged_at` والكادر المنفذ `medical_discharged_by`.
+    - تفريغ الحاضنة فورياً لتصبح حالتها شاغرة (`available`) لاستقبال أطفال جدد دون انتظار التسديد المالي.
+    - تجميد العداد المالي لحساب الأيام الفندقية (`NicuBillingService::calculateStayDetails`) عند لحظة التخريج الطبي بالضبط، بحيث إذا تأخرت العائلة أياماً للتسديد يبقى السعر ثابتاً ومجمداً ولا تزيد الفاتورة فلساً واحداً.
+  * **المرحلة الثانية: التخريج النهائي وبراءة الذمة (`final_discharge`)**:
+    - إظهار أطفال الخدج الذين تم تخريجهم طبياً ضمن تبويب النزلاء في الكاشير (`cashier/surgeries` تبويب نزلاء الردهة والخدج) وشاشة تسديد الخدج (`cashier/nicu/{reservation}/payment`).
+    - التحقق من براءة الذمة المالية وتسديد الرصيد الصافي بالكامل (أو استرجاع التأمين) قبل السماح بالنقر على `[ 🚪 براءة ذمة وتخريج نهائي ]` لأرشفة الحالة وتحديث `status = discharged`.
+- **المحور الرابع: تصفية طباعة الوصفة الطبية وصلاحيات طباعة التحاليل ([prescription.blade.php](file:///c:/get/hospital-system/resources/views/nicu/print/prescription.blade.php), [RolesAndPermissionsSeeder.php](file:///c:/get/hospital-system/database/seeders/RolesAndPermissionsSeeder.php), [LabStaffController.php](file:///c:/get/hospital-system/app/Http/Controllers/LabStaffController.php))**:
+  * تصفية العلاجات في نموذج طباعة الوصفة لاستثناء الأدوية المتوقفة أو الملغاة (`stopped_at IS NULL && status !== 'cancelled'`)، وإضافة عمود مدة الاستخدام (`duration_days`).
+  * حل مشكلة الخطأ 403 Forbidden عند محاولة طباعة نتائج التحاليل من إضبارة الخديج: منح صلاحية `view lab tests` و `view radiology` لأدوار `nicu_doctor` و `nicu_nurse` في `RolesAndPermissionsSeeder` وتحديث شروط التحقق في `LabStaffController` و `RadiologyStaffController`.
+- **ضمان الجودة**:
+  * كتابة حزمة اختبارات ميزة متكاملة `tests/Feature/NicuMoiInsuranceAndTwoStepDischargeTest.php` واجتياز كافة الاختبارات الـ 7 بنجاح تام (7 passed, 36 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 348: إصلاح وتطوير اختيار العمليات الإضافية في شاشة حجز وتعديل العمليات الجراحية، دعم البحث الذكي للصنف والعملية بـ Select2، حل انحصار القوائم داخل الجدول، والمزامنة الثنائية الآمنة Robust Additional Operation Row Select2 Sync, Table Dropdown Boundary Fix & Auto-Selection in Surgery Booking and Edit)
 
 ### Done

@@ -18,6 +18,9 @@ class NicuService extends Model
         'daily_fee',
         'hi_price',
         'is_hi_active',
+        'moi_price',
+        'is_moi_active',
+        'fixed_copay_percentage',
         'official_claim_name',
         'hotel_fee',
         'nursing_fee',
@@ -30,6 +33,9 @@ class NicuService extends Model
         'daily_fee' => 'decimal:2',
         'hi_price' => 'decimal:2',
         'is_hi_active' => 'boolean',
+        'moi_price' => 'decimal:2',
+        'is_moi_active' => 'boolean',
+        'fixed_copay_percentage' => 'decimal:2',
         'hotel_fee' => 'decimal:2',
         'nursing_fee' => 'decimal:2',
         'device_fee' => 'decimal:2',
@@ -37,12 +43,18 @@ class NicuService extends Model
     ];
 
     /**
-     * الحصول على الأجرة المعتمدة بناءً على نوع الدخول (كاش أو ضمان)
+     * الحصول على الأجرة المعتمدة بناءً على نوع الدخول (كاش أو ضمان صحي أو قوى أمن داخلي)
      */
     public function getEffectiveFee(string $insuranceType = 'none'): float
     {
-        if (in_array(strtolower($insuranceType), ['hi', 'health_insurance']) && $this->is_hi_active && (float) $this->hi_price > 0) {
+        $type = strtolower($insuranceType);
+
+        if (in_array($type, ['hi', 'health_insurance'], true) && $this->is_hi_active && (float) $this->hi_price > 0) {
             return (float) $this->hi_price;
+        }
+
+        if (in_array($type, ['moi', 'police'], true) && $this->is_moi_active && (float) $this->moi_price > 0) {
+            return (float) $this->moi_price;
         }
 
         return (float) $this->daily_fee;

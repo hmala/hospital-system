@@ -49,9 +49,16 @@ class IncubatorReservation extends Model
         'policy_category',
         'encounter_number',
         'insurance_card_no',
+        'moi_copay_percentage',
+        'custom_copay_percentage',
         'patient_share_amount',
         'insurance_share_amount',
         'coverage_summary',
+        'medical_discharged_at',
+        'medical_discharged_by',
+        'medical_discharge_notes',
+        'final_discharged_at',
+        'final_discharged_by',
     ];
 
     protected $casts = [
@@ -63,12 +70,16 @@ class IncubatorReservation extends Model
         'total_cost' => 'decimal:2',
         'patient_share_amount' => 'decimal:2',
         'insurance_share_amount' => 'decimal:2',
+        'moi_copay_percentage' => 'decimal:2',
+        'custom_copay_percentage' => 'decimal:2',
         'coverage_summary' => 'array',
         'expected_duration' => 'integer',
         'current_weight' => 'integer',
         'camera_active' => 'boolean',
         'is_independent_patient' => 'boolean',
         'admission_info_updated_at' => 'datetime',
+        'medical_discharged_at' => 'datetime',
+        'final_discharged_at' => 'datetime',
     ];
 
     /**
@@ -87,11 +98,35 @@ class IncubatorReservation extends Model
     }
 
     /**
-     * فحص هل الحجز مشمول بالضمان الصحي
+     * فحص هل الحجز مشمول بالضمان الصحي أو قوى الأمن
      */
     public function getIsInsuredAttribute(): bool
     {
         return in_array(strtolower((string) ($this->insurance_type ?? 'none')), ['hi', 'moi', 'health_insurance']);
+    }
+
+    /**
+     * فحص هل تم إعطاء إذن خروج طبي وتفريغ الحاضنة
+     */
+    public function getIsMedicallyDischargedAttribute(): bool
+    {
+        return $this->medical_discharged_at !== null;
+    }
+
+    /**
+     * العلاقة مع المستخدم الذي أصدر الإذن الطبي بالخروج
+     */
+    public function medicalDischargedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'medical_discharged_by');
+    }
+
+    /**
+     * العلاقة مع المستخدم/الكاشير الذي أصدر براءة الذمة والتخريج النهائي
+     */
+    public function finalDischargedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'final_discharged_by');
     }
 
     /**

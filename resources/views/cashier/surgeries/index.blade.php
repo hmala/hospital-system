@@ -258,11 +258,14 @@
                 <li class="nav-item" role="presentation">
                     <button class="nav-link {{ $activeTabKey === 'inpatient' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-inpatient-btn" data-bs-toggle="pill" data-bs-target="#tab-inpatient-pane" type="button" role="tab">
                         <i class="fas fa-bed text-success"></i>
-                        <span>{{ __('نزلاء الردهة المسددون (قيد الإقامة)') }}</span>
-                        <span class="badge bg-success rounded-pill px-2 py-0.5">{{ isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0 }}</span>
-                        @if(($surgeryStats['medically_cleared_count'] ?? 0) > 0)
-                            <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" title="{{ __('مرضى منحهم المقيم إذن خروج طبي وتفريغ سرير، بانتظار براءة ذمة الكاشير') }}">
-                                <i class="fas fa-stethoscope me-1"></i>{{ $surgeryStats['medically_cleared_count'] }} {{ __('جاهز للتخريج') }}
+                        <span>{{ __('نزلاء الردهة والخدج (قيد الإقامة)') }}</span>
+                        <span class="badge bg-success rounded-pill px-2 py-0.5">{{ (isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0) + (isset($inpatientNicus) ? $inpatientNicus->count() : 0) }}</span>
+                        @php
+                            $totalMedCleared = ($surgeryStats['medically_cleared_count'] ?? 0) + ($surgeryStats['nicu_medically_cleared_count'] ?? 0);
+                        @endphp
+                        @if($totalMedCleared > 0)
+                            <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" title="{{ __('مرضى وأطفال منحهم الطبيب إذن خروج طبي وتفريغ سرير/حاضنة، بانتظار براءة ذمة الكاشير') }}">
+                                <i class="fas fa-stethoscope me-1"></i>{{ $totalMedCleared }} {{ __('جاهز للتخريج') }}
                             </span>
                         @endif
                     </button>
@@ -632,9 +635,37 @@
         </div>
         {{-- نهاية التبويب الأول (المعلقة) --}}
 
-        {{-- التبويب الثاني: نزلاء الردهة المسددون (قيد الإقامة) --}}
+        {{-- التبويب الثاني: نزلاء الردهة المسددون وقسم الخدج (قيد الإقامة) --}}
         <div class="tab-pane fade {{ $activeTabKey === 'inpatient' ? 'show active' : '' }}" id="tab-inpatient-pane" role="tabpanel">
-            @if(isset($inpatientSurgeries) && $inpatientSurgeries->count() > 0)
+            {{-- شريط التنقل الفرعي بين ردهة الجراحة والعمليات وردهة الخدج والحاضنات --}}
+            <div class="p-3 bg-light border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <ul class="nav nav-pills gap-2" id="inpatientTypePills" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active rounded-pill fw-bold px-3 py-1.5 btn-sm d-flex align-items-center gap-1.5" id="inp-surgeries-tab" data-bs-toggle="pill" data-bs-target="#inp-surgeries-subpane" type="button">
+                            <i class="fas fa-procedures text-primary"></i>
+                            <span>{{ __('نزلاء ردهة الجراحة والعمليات') }}</span>
+                            <span class="badge bg-primary rounded-pill px-2 py-0.5">{{ isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0 }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link rounded-pill fw-bold px-3 py-1.5 btn-sm d-flex align-items-center gap-1.5" id="inp-nicu-tab" data-bs-toggle="pill" data-bs-target="#inp-nicu-subpane" type="button">
+                            <i class="fas fa-baby text-info"></i>
+                            <span>{{ __('نزلاء وحالات الخدج والحاضنات') }}</span>
+                            <span class="badge bg-info rounded-pill px-2 py-0.5">{{ isset($inpatientNicus) ? $inpatientNicus->count() : 0 }}</span>
+                            @if(isset($surgeryStats['nicu_medically_cleared_count']) && $surgeryStats['nicu_medically_cleared_count'] > 0)
+                                <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" title="{{ __('أطفال صدر لهم إذن خروج طبي وتفريغ الحاضنة بانتظار براءة ذمة الكاشير') }}">
+                                    <i class="fas fa-stethoscope me-1"></i>{{ $surgeryStats['nicu_medically_cleared_count'] }} {{ __('جاهز للتخريج') }}
+                                </span>
+                            @endif
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="tab-content" id="inpatientTypeContent">
+                {{-- قسم جراحة وردهات --}}
+                <div class="tab-pane fade show active" id="inp-surgeries-subpane" role="tabpanel">
+                    @if(isset($inpatientSurgeries) && $inpatientSurgeries->count() > 0)
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
                         <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
@@ -777,7 +808,143 @@
                 </div>
             @endif
         </div>
-        {{-- نهاية التبويب الثاني --}}
+
+        {{-- قسم الخدج والحاضنات --}}
+        <div class="tab-pane fade" id="inp-nicu-subpane" role="tabpanel">
+            @if(isset($inpatientNicus) && $inpatientNicus->count() > 0)
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
+                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
+                            <tr class="text-uppercase">
+                                <th style="width: 85px;" class="text-center">{{ __('رقم الحجز') }}</th>
+                                <th style="min-width: 220px;">{{ __('الطفل والولي والتغطية') }}</th>
+                                <th style="min-width: 200px;">{{ __('الحاضنة وباقة الخدمة') }}</th>
+                                <th style="min-width: 160px;">{{ __('تاريخ الدخول') }}</th>
+                                <th style="min-width: 170px;">{{ __('حالة الإقامة والإذن الطبي') }}</th>
+                                <th class="text-end" style="width: 130px;">{{ __('المسدد / الأمانات') }}</th>
+                                <th class="text-center" style="width: 230px;">{{ __('إجراء الكاشير') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($inpatientNicus as $nicu)
+                                @php
+                                    $nicuPatient = $nicu->patient;
+                                    $nicuBabyName = $nicu->baby_name ?: 'طفل خديج';
+                                    $nicuGuardian = $nicu->guardian_name ?: ($nicuPatient?->user?->name ?? '—');
+                                    $nicuIncubator = $nicu->incubator;
+                                    $nicuService = $nicu->nicuService;
+                                    $nicuBilling = app(\App\Services\NicuBillingService::class)->calculateStayDetails($nicu);
+                                @endphp
+                                <tr class="inpatient-table-row">
+                                    <td class="text-center fw-bold text-dark">
+                                        #{{ $nicu->id }}
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-slate-800">{{ $nicuBabyName }}</div>
+                                        <small class="text-muted d-block">
+                                            <i class="fas fa-user-shield me-1 text-secondary"></i> {{ $nicuGuardian }}
+                                        </small>
+                                        @if($nicu->insurance_type === 'moi')
+                                            <span class="badge bg-info-subtle text-info border border-info px-1.5 py-0.5 mt-1" style="font-size: 10px;">
+                                                <i class="fas fa-shield-alt me-1"></i> قوى الأمن ({{ $nicu->moi_copay_percentage == 15 ? 'تحمل 15%' : 'تغطية 100%' }})
+                                            </span>
+                                        @elseif($nicu->insurance_type === 'hi' || $nicu->insurance_type === 'health_insurance')
+                                            <span class="badge bg-success-subtle text-success border border-success px-1.5 py-0.5 mt-1" style="font-size: 10px;">
+                                                <i class="fas fa-file-medical me-1"></i> ضمان صحي ({{ $nicu->policy_category ?: 'E' }})
+                                            </span>
+                                        @else
+                                            <span class="badge bg-secondary-subtle text-secondary px-1.5 py-0.5 mt-1" style="font-size: 10px;">
+                                                نقدي (كاش)
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-dark">
+                                            حاضنة #{{ $nicuIncubator ? $nicuIncubator->incubator_number : '—' }}
+                                        </div>
+                                        <small class="text-muted d-block">
+                                            {{ $nicuService ? $nicuService->name : 'حاضنة رعاية الخدج' }}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        <span class="text-dark small fw-semibold">{{ $nicu->admission_date ? $nicu->admission_date->format('Y-m-d') : '—' }}</span>
+                                        <small class="text-muted d-block">{{ $nicu->admission_time ? $nicu->admission_time->format('H:i') : '' }}</small>
+                                    </td>
+                                    <td>
+                                        @if($nicu->medical_discharged_at)
+                                            <span class="badge bg-warning text-dark border border-warning px-2 py-1 shadow-2xs d-inline-flex align-items-center gap-1">
+                                                <i class="fas fa-stethoscope"></i>
+                                                <span>{{ __('صادر خروج طبي (مجمد)') }}</span>
+                                            </span>
+                                            <small class="text-muted d-block mt-0.5" style="font-size: 10px;">
+                                                {{ \Carbon\Carbon::parse($nicu->medical_discharged_at)->format('Y-m-d H:i') }}
+                                            </small>
+                                        @else
+                                            <span class="badge bg-success-subtle text-success border border-success px-2 py-1 d-inline-flex align-items-center gap-1">
+                                                <i class="fas fa-baby"></i>
+                                                <span>{{ __('قيد الرعاية بالحاضنة') }}</span>
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="fw-bold text-success">{{ number_format($nicuBilling['total_paid'] ?? 0) }} {{ __('د.ع') }}</div>
+                                        @if(($nicuBilling['net_balance'] ?? 0) > 0)
+                                            <small class="text-danger fw-bold d-block" style="font-size: 10px;">
+                                                متبقي: {{ number_format($nicuBilling['net_balance']) }} د.ع
+                                            </small>
+                                        @else
+                                            <small class="text-success fw-bold d-block" style="font-size: 10px;">
+                                                مسدد بالكامل ✓
+                                            </small>
+                                        @endif
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="d-flex align-items-center justify-content-center gap-1.5 flex-wrap">
+                                            <a href="{{ route('cashier.nicu.payment.form', $nicu->id) }}" 
+                                               class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1 shadow-2xs">
+                                                <i class="fas fa-cash-register"></i>
+                                                <span>{{ __('كاشير الخدج') }}</span>
+                                            </a>
+
+                                            @if($nicu->medical_discharged_at)
+                                                <form action="{{ route('cashier.nicu.final-discharge', $nicu->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للطفل (:name) وإغلاق الحساب وأرشفة الإضبارة؟', ['name' => $nicuBabyName]) }}');">
+                                                    @csrf
+                                                    <button type="submit" 
+                                                            class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
+                                                            title="{{ __('إتمام براءة الذمة وتخريج الطفل نهائياً من المستشفى وأرشفة الإضبارة') }}">
+                                                        <i class="fas fa-sign-out-alt"></i>
+                                                        <span>{{ __('تخريج وبراءة ذمة') }}</span>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <button type="button" 
+                                                        class="btn btn-sm btn-secondary rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 opacity-60" 
+                                                        disabled
+                                                        title="{{ __('غير متاح: بانتظار قيام طبيب الخدج بمنح إذن الخروج الطبي وتفريغ الحاضنة أولاً') }}">
+                                                    <i class="fas fa-lock text-warning"></i>
+                                                    <span>{{ __('تخريج وبراءة ذمة') }}</span>
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-center py-5 px-3">
+                    <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 70px; height: 70px;">
+                        <i class="fas fa-baby fa-2x"></i>
+                    </div>
+                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد حالات خدج نشطة حالياً') }}</h5>
+                    <p class="text-muted small mb-0">{{ __('أطفال الخدج الراقدون في الحاضنات سيظهرون هنا لإضافة خدمات أو تسوية الحساب وبراءة الذمة.') }}</p>
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
+{{-- نهاية التبويب الثاني --}}
 
         {{-- التبويب الثالث: حالات الرقود السريري (بدون عملية جراحية) --}}
         <div class="tab-pane fade {{ $activeTabKey === 'bed_admissions' ? 'show active' : '' }}" id="tab-bed-admissions-pane" role="tabpanel">
