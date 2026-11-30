@@ -5509,15 +5509,12 @@ class CashierController extends Controller
             $packageIncludedLab = $request->input('package_included.lab', []);
             foreach ($surgery->labTests as $labTest) {
                 if (in_array($labTest->id, $selectedLabIds)) {
-                    $price = (float) ($labTest->included_deductible_price ?: ($labTest->labTest?->price ?? 0));
                     $isPkgIncluded = ! empty($packageIncludedLab[$labTest->id]);
                     $price = $isPkgIncluded ? 0 : (float) ($labTest->included_deductible_price ?: ($labTest->labTest?->price ?? 0));
                     $labTest->update([
                         'payment_status' => 'paid',
                         'status' => 'completed',
                     ]);
-                    $totalDeductions += $price;
-                    $deductedDescriptions[] = '- تحليل: '.($labTest->labTest?->name ?? 'فحص مخبري').' ('.number_format($price, 0).' د.ع)';
                     if ($price > 0) {
                         $totalDeductions += $price;
                         $deductedDescriptions[] = '- تحليل: '.($labTest->labTest?->name ?? 'فحص مخبري').' ('.number_format($price, 0).' د.ع)';
@@ -5532,15 +5529,12 @@ class CashierController extends Controller
             $packageIncludedRad = $request->input('package_included.radiology', []);
             foreach ($surgery->radiologyTests as $radTest) {
                 if (in_array($radTest->id, $selectedRadIds)) {
-                    $price = (float) ($radTest->radiologyType?->base_price ?? 0);
                     $isPkgIncluded = ! empty($packageIncludedRad[$radTest->id]);
                     $price = $isPkgIncluded ? 0 : (float) ($radTest->radiologyType?->base_price ?? 0);
                     $radTest->update([
                         'payment_status' => 'paid',
                         'status' => 'completed',
                     ]);
-                    $totalDeductions += $price;
-                    $deductedDescriptions[] = '- أشعة: '.($radTest->radiologyType?->name ?? 'فحص أشعة').' ('.number_format($price, 0).' د.ع)';
                     if ($price > 0) {
                         $totalDeductions += $price;
                         $deductedDescriptions[] = '- أشعة: '.($radTest->radiologyType?->name ?? 'فحص أشعة').' ('.number_format($price, 0).' د.ع)';
