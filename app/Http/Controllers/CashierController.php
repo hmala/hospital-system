@@ -4251,12 +4251,16 @@ class CashierController extends Controller
 
         $hasRemainingRoomFee = ! $isCancelled && (($targetRoomFee - ($surgery->room_fee_paid_amount ?? 0)) > 0);
         $hasExcessRoomFee = (($surgery->room_fee_paid_amount ?? 0) - ($isCancelled ? 0 : $targetRoomFee)) > 0;
-        $totalSurgeryFee = $isCancelled ? 0 : $surgery->getTotalSurgeryPatientFee();
-        $hasExcessSurgeryFee = (($surgery->surgery_fee_paid_amount ?? 0) - $totalSurgeryFee) > 0;
+        $totalSurgeryFee = $surgery->getTotalSurgeryPatientFee();
+        $hasExcessSurgeryFee = (($surgery->surgery_fee_paid_amount ?? 0) - ($isCancelled ? 0 : $totalSurgeryFee)) > 0;
         $hasRemainingSurgeryFee = ! $isCancelled && (($totalSurgeryFee - ($surgery->surgery_fee_paid_amount ?? 0)) > 0);
-        $hasPendingExtraServices = ! $isCancelled && $surgery->extraServices()->where('payment_status', '!=', 'paid')->exists();
-        $hasPendingLab = ! $isCancelled && $surgery->labTests()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
-        $hasPendingRad = ! $isCancelled && $surgery->radiologyTests()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
+        $hasPendingExtraServices = $surgery->extraServices()->where('payment_status', '!=', 'paid')->exists();
+        $hasPendingLab = $isCancelled
+            ? $surgery->labTests()->where('payment_status', '!=', 'paid')->exists()
+            : $surgery->labTests()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
+        $hasPendingRad = $isCancelled
+            ? $surgery->radiologyTests()->where('payment_status', '!=', 'paid')->exists()
+            : $surgery->radiologyTests()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
         $hasPendingConsultations = ! $isCancelled && $surgery->consultations()->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->exists();
         $isPricePendingReview = ! $isCancelled && $surgery->billing_status === 'pending_review';
 
@@ -4737,8 +4741,8 @@ class CashierController extends Controller
                     throw new \Exception('تم تعديل نوع أو تفاصيل هذه العملية وما زالت بانتظار اعتماد التسعيرة الجديدة من الحسابات؛ يمكنك استلام أجور الغرفة والفحوصات الآن.');
                 }
                 $surgery->load(['additionalOperations']);
-                $totalSurgeryFee = $surgery->getTotalSurgeryPatientFee();
-                $remainingSurgeryFee = max(0, $totalSurgeryFee - ($surgery->surgery_fee_paid_amount ?? 0));
+                $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
+                $remainingSurgeryFee = max(0, $targetSurgeryFee - ($surgery->surgery_fee_paid_amount ?? 0));
                 if ($remainingSurgeryFee > 0) {
                     if ($request->input('surgery_payment_type') === 'partial') {
                         $customAmount = floatval($request->input('surgery_custom_amount'));
@@ -5243,7 +5247,7 @@ class CashierController extends Controller
 
             // تحديث مبالغ وحالة رسوم العملية
             if ($paySurgery) {
-                $totalSurgeryFee = $surgery->getTotalSurgeryPatientFee();
+                $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
                 if ($isPartialPayment) {
                     $ancillariesPaid = $roomPatientShare + $labPatientShare + $radPatientShare + $extraPatientShare;
                     $creditedToSurgery = max(0.0, $patientPaidAmount - $ancillariesPaid);
@@ -5251,7 +5255,7 @@ class CashierController extends Controller
                 } else {
                     $newSurgeryFeePaidAmount = ($surgery->surgery_fee_paid_amount ?? 0) + $surgeryFeePaidThisTime;
                 }
-                $surgeryFeePaidStatus = $newSurgeryFeePaidAmount >= $totalSurgeryFee ? 'paid' : 'partial';
+                $surgeryFeePaidStatus = $newSurgeryFeePaidAmount >= $targetSurgeryFee ? 'paid' : 'partial';
 
                 $surgery->update([
                     'surgery_fee_paid_amount' => $newSurgeryFeePaidAmount,
@@ -5490,11 +5494,86 @@ class CashierController extends Controller
         $isCancelled = $surgery->status === 'cancelled';
 
         if ($isCancelled) {
-            // للمريض: استرجاع المبلغ النقدي الفعلي الذي دفعه المريض فقط (حصة المريض وليس كامل سعر الضمان)
-            $netPatientPaidCash = (float) $surgery->payments()->sum('amount');
-            $totalExcessAmount = $netPatientPaidCash > 0
+            // للمريض: استرجاع المبلغ النقدي الفعلي الذي دفعه المريض فقط مخصوماً منه أي خدمات تم تنفيذها وتحديدها للاستقطاع
+            $netPatientPaidCash = (float) $surgery->payments()->whereNull('voided_at')->where('amount', '>', 0)->sum('amount');
+            $totalPaidAmount = $netPatientPaidCash > 0
                 ? $netPatientPaidCash
                 : (($surgery->surgery_fee_paid_amount ?? 0) + ($surgery->room_fee_paid_amount ?? 0));
+
+            // استقطاع الخدمات والفحوصات المنفذة المحددة من قبل الكاشير لصالح المستشفى
+            $totalDeductions = 0;
+            $deductedDescriptions = [];
+
+            // 1. التحاليل المخبرية المستقطعة
+            $selectedLabIds = $request->input('pay_lab_tests', []);
+            $packageIncludedLab = $request->input('package_included.lab', []);
+            foreach ($surgery->labTests as $labTest) {
+                if (in_array($labTest->id, $selectedLabIds)) {
+                    $price = (float) ($labTest->included_deductible_price ?: ($labTest->labTest?->price ?? 0));
+                    $isPkgIncluded = ! empty($packageIncludedLab[$labTest->id]);
+                    $price = $isPkgIncluded ? 0 : (float) ($labTest->included_deductible_price ?: ($labTest->labTest?->price ?? 0));
+                    $labTest->update([
+                        'payment_status' => 'paid',
+                        'status' => 'completed',
+                    ]);
+                    $totalDeductions += $price;
+                    $deductedDescriptions[] = '- تحليل: '.($labTest->labTest?->name ?? 'فحص مخبري').' ('.number_format($price, 0).' د.ع)';
+                    if ($price > 0) {
+                        $totalDeductions += $price;
+                        $deductedDescriptions[] = '- تحليل: '.($labTest->labTest?->name ?? 'فحص مخبري').' ('.number_format($price, 0).' د.ع)';
+                    } else {
+                        $deductedDescriptions[] = '- تحليل: '.($labTest->labTest?->name ?? 'فحص مخبري').' (مشمول 0 د.ع)';
+                    }
+                }
+            }
+
+            // 2. فحوصات الأشعة المستقطعة
+            $selectedRadIds = $request->input('pay_radiology_tests', []);
+            $packageIncludedRad = $request->input('package_included.radiology', []);
+            foreach ($surgery->radiologyTests as $radTest) {
+                if (in_array($radTest->id, $selectedRadIds)) {
+                    $price = (float) ($radTest->radiologyType?->base_price ?? 0);
+                    $isPkgIncluded = ! empty($packageIncludedRad[$radTest->id]);
+                    $price = $isPkgIncluded ? 0 : (float) ($radTest->radiologyType?->base_price ?? 0);
+                    $radTest->update([
+                        'payment_status' => 'paid',
+                        'status' => 'completed',
+                    ]);
+                    $totalDeductions += $price;
+                    $deductedDescriptions[] = '- أشعة: '.($radTest->radiologyType?->name ?? 'فحص أشعة').' ('.number_format($price, 0).' د.ع)';
+                    if ($price > 0) {
+                        $totalDeductions += $price;
+                        $deductedDescriptions[] = '- أشعة: '.($radTest->radiologyType?->name ?? 'فحص أشعة').' ('.number_format($price, 0).' د.ع)';
+                    } else {
+                        $deductedDescriptions[] = '- أشعة: '.($radTest->radiologyType?->name ?? 'فحص أشعة').' (مشمول 0 د.ع)';
+                    }
+                }
+            }
+
+            // 3. الخدمات الإضافية وفتح الطبلة
+            $selectedExtraIds = $request->input('pay_extra_services', []);
+            $packageIncludedExtra = $request->input('package_included.extra', []);
+            $extraPrices = $request->input('extra_service_prices', []);
+            foreach ($surgery->extraServices as $extraService) {
+                if (in_array($extraService->id, $selectedExtraIds)) {
+                    $isPkgIncluded = ! empty($packageIncludedExtra[$extraService->id]);
+                    $customPrice = isset($extraPrices[$extraService->id]) ? (float) $extraPrices[$extraService->id] : (float) ($extraService->total_amount ?? 0);
+                    $price = $isPkgIncluded ? 0 : $customPrice;
+                    $extraService->update([
+                        'price' => $customPrice,
+                        'total_amount' => $customPrice,
+                        'payment_status' => 'paid',
+                    ]);
+                    if ($price > 0) {
+                        $totalDeductions += $price;
+                        $deductedDescriptions[] = '- خدمة إضافية: '.($extraService->name ?? 'خدمة').' ('.number_format($price, 0).' د.ع)';
+                    } else {
+                        $deductedDescriptions[] = '- خدمة إضافية: '.($extraService->name ?? 'خدمة').' (مشمولة 0 د.ع)';
+                    }
+                }
+            }
+
+            $totalExcessAmount = max(0, $totalPaidAmount - $totalDeductions);
             $excessSurgeryFee = $totalExcessAmount;
             $excessRoomFee = 0;
 
@@ -5544,20 +5623,37 @@ class CashierController extends Controller
             }
 
             // إنشاء وصف الاسترجاع
-            $description = ($isCancelled ? 'إرجاع المبلغ النقدي الفعلي المسدد لعملية ملغاة: ' : 'إرجاع مبلغ زائد مدفوع للعملية الجراحية: ').
-                           $surgery->surgery_type.' (ID: #'.$surgery->id.")\n".
-                           'المبلغ المعاد للمريض: '.number_format($totalExcessAmount, 0).' د.ع'.
-                           ($isInsurance ? ' (تغطية الضمان: '.($surgery->insurance_type === 'moi' ? 'قوى الأمن الداخلي' : 'الضمان الصحي').' - تم إلغاء المطالبة)' : '').
-                           ($excessRoomFee > 0 ? ' (يشمل استرجاع رسوم الغرفة: '.number_format($excessRoomFee, 0).' د.ع)' : '').
-                           $itemizedNote;
+            if ($isCancelled) {
+                $description = 'وصل استرجاع مالي وتسوية لعملية جراحية ملغاة: '.$surgery->surgery_type.' (ID: #'.$surgery->id.")\n".
+                    'المبلغ المقبوض سابقاً من المريض: '.number_format($totalPaidAmount, 0)." د.ع\n";
+                if (! empty($deductedDescriptions)) {
+                    $description .= 'الخدمات المنفذة المستقطعة لصالح المستشفى ('.number_format($totalDeductions, 0)." د.ع):\n".
+                        implode("\n", $deductedDescriptions)."\n";
+                }
+                if (! empty($itemizedNote)) {
+                    $description .= $itemizedNote."\n";
+                }
+                $description .= 'صافي المبلغ المعاد للمريض: '.number_format($totalExcessAmount, 0).' د.ع';
+            } else {
+                $description = 'إرجاع مبلغ زائد مدفوع للعملية الجراحية: '.
+                               $surgery->surgery_type.' (ID: #'.$surgery->id.")\n".
+                               'المبلغ المعاد للمريض: '.number_format($totalExcessAmount, 0).' د.ع'.
+                               ($isInsurance ? ' (تغطية الضمان: '.($surgery->insurance_type === 'moi' ? 'قوى الأمن الداخلي' : 'الضمان الصحي').' - تم إلغاء المطالبة)' : '').
+                               ($excessRoomFee > 0 ? ' (يشمل استرجاع رسوم الغرفة: '.number_format($excessRoomFee, 0).' د.ع)' : '').
+                               $itemizedNote;
+            }
 
             // إنشاء سجل الدفع بقيمة سالبة
+            $isCashMethod = ($request->payment_method === 'cash');
+            $isCardMethod = ($request->payment_method === 'card');
             $payment = Payment::create([
                 'patient_id' => $surgery->patient_id,
                 'cashier_id' => $user->id,
                 'surgery_id' => $surgery->id,
                 'receipt_number' => Payment::generateReceiptNumber(),
                 'amount' => -$totalExcessAmount,
+                'cash_amount' => $isCashMethod ? -$totalExcessAmount : 0,
+                'card_amount' => $isCardMethod ? -$totalExcessAmount : 0,
                 'total_amount' => -$totalExcessAmount,
                 'patient_share' => -$totalExcessAmount,
                 'insurance_share' => -$totalInsuranceClaim,
@@ -5573,9 +5669,9 @@ class CashierController extends Controller
             ]);
 
             if ($isCancelled) {
-                // تصفير المبالغ المدفوعة وتعيين الحالة كمسترجعة بالكامل
+                // ضبط المبالغ المدفوعة وتعيين الحالة كمسترجعة ومسواة
                 $surgery->update([
-                    'surgery_fee_paid_amount' => 0,
+                    'surgery_fee_paid_amount' => $totalDeductions,
                     'room_fee_paid_amount' => 0,
                     'surgery_fee_paid' => 'refunded',
                     'payment_status' => 'refunded',
@@ -5583,7 +5679,7 @@ class CashierController extends Controller
 
                 // إلغاء أي مستحقات غير مدفوعة للجراح مرتبطة بالعملية المسترجعة
                 $paymentIds = $surgery->payments()->pluck('id')->filter()->toArray();
-                DoctorDue::where('status', 'pending')
+                $pendingDues = DoctorDue::where('status', 'pending')
                     ->where(function ($q) use ($surgery, $paymentIds) {
                         if (! empty($paymentIds)) {
                             $q->whereIn('payment_id', $paymentIds)
@@ -5592,10 +5688,14 @@ class CashierController extends Controller
                             $q->where('notes', 'like', "%#{$surgery->id}%");
                         }
                     })
-                    ->update([
+                    ->get();
+
+                foreach ($pendingDues as $due) {
+                    $due->update([
                         'status' => 'cancelled',
-                        'notes' => DB::raw("CONCAT(COALESCE(notes, ''), ' [أُلغيت المستحقات لاسترجاع رسوم العملية للمريض]')"),
+                        'notes' => trim(($due->notes ?? '').' [أُلغيت المستحقات لاسترجاع رسوم العملية للمريض]'),
                     ]);
+                }
             } else {
                 // تحديث مبالغ الدفع وحالتها في الجراحة
                 $surgery->update([
@@ -5620,8 +5720,8 @@ class CashierController extends Controller
 
             DB::commit();
 
-            return redirect()->route('cashier.surgeries.index')
-                ->with('success', 'تم إرجاع المبلغ بنجاح بقيمة '.number_format($totalExcessAmount, 0).' د.ع. رقم الإيصال: '.$payment->receipt_number);
+            return redirect()->route('cashier.receipt', $payment->id)
+                ->with('success', 'تم اعتماد التسوية وإصدار وصل استرجاع مالي للمريض بمبلغ '.number_format($totalExcessAmount, 0).' د.ع بنجاح. رقم الإيصال: '.$payment->receipt_number);
 
         } catch (\Exception $e) {
             DB::rollBack();

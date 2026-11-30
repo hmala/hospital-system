@@ -79,6 +79,20 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 351 (2026-11-30 — `main`) — إتمام واجهة استرجاع وتسوية العمليات الجراحية الملغاة وتفعيل تفاعل أزرار (مشمول/منفصل) وحساب الاستقطاع المالي بدقة (Cancelled Surgery Settlement & Partial Refund Interactivity, Package Inclusion Controls & Negative Voucher Issuance)**:
+  * **تفعيل التفاعل الحي للأزرار وأدوات التحكم (`payment-form.blade.php`)**:
+    - إزالة التوقف المبكر القديم في `calculateSelectedAmount()` والسماح بحلقة تدقيق البنود `.item-row` بالعمل الكامل.
+    - تفاعل أزرار التبديل الراديو (`مشمول` و `منفصل`): عند تحديد "مشمول" تظهر شارة خضراء `مشمول ومُعفى (لا يُستقطع)` ويصبح استقطاع المريض 0 د.ع؛ وعند تحديد "منفصل" تظهر شارة حمراء `منفصل (يُستقطع من الاسترجاع)` ويُحتسب سعر الفحص ضمن الاستقطاعات من المبلغ المسترجع.
+    - إعادة احتساب لحظية دقيقة لمجموع الاستقطاعات وصافي المبلغ المسترجع للمريض وتحديث قيمة حقل الاعتماد `amountInput` وزر التأكيد.
+  * **معالجة الاسترجاع وضبط الاستقطاعات في المتحكم (`CashierController::processSurgeryRefund`)**:
+    - قراءة مصفوفة الباقة `package_included` للفحوصات والتحاليل والخدمات؛ فإذا كانت مشمولة لا تُستقطع، وإذا كانت منفصلة تُستقطع من المبلغ المسترجع وتُسجل كـ `paid`.
+    - معالجة إلغاء مستحقات الأطباء غير المدفوعة بأمان متوافق مع كافة قواعد البيانات عبر Eloquent دون `DB::raw("CONCAT(...)")`.
+    - إنشاء سجل دفع سالب رسمي يمثل **وصل استرجاع مالي** مرتبط بالوصل الأصلي.
+    - قفل العملية كـ `refunded`.
+  * **ضمان الجودة**:
+    - إضافة واجتياز اختبار الميزة الشامل `test_cancelled_surgery_refund_processes_deductions_and_package_inclusion` في `CashierSurgeryVoidAndReceiptTest` (5 passed, 28 assertions).
+    - تنسيق وفحص الأكواد بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 350 (2026-11-30 — `main`) — تخصيص مسار التغطية ونسب التحمل للعمليات الإضافية وفق مظلة قوى الأمن الداخلي والضمان، واحتساب تفصيل المطالبة ديناميكياً لكافة العمليات (Tailored MOI & Insurance Coverage Paths for Additional Operations, Dynamic Patient/Claim Share Calculation Across All Operations)**:
   * **تخصيص مسار التغطية وفق مظلة قوى الأمن الداخلي والضمان ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php))**:
     - توليد خيارات مسار التغطية (`getCoverageOptionsHtml`) ديناميكياً بحسب مظلة التأمين المطبقة للمريض:

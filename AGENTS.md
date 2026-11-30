@@ -56,6 +56,22 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-11-30 — المرحلة 351: إتمام واجهة استرجاع وتسوية العمليات الجراحية الملغاة وتفعيل تفاعل أزرار مشمول/منفصل وحساب الاستقطاع المالي بدقة Cancelled Surgery Settlement & Partial Refund Interactivity, Package Inclusion Controls & Negative Voucher Issuance)
+
+### Done
+- **تفعيل التفاعل اللحظي لأدوات التحكم وأزرار مشمول/منفصل ([payment-form.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/surgeries/payment-form.blade.php))**:
+  * إزالة التوقف المبكر القديم في `calculateSelectedAmount()` والسماح بحلقة تدقيق البنود `.item-row` بالعمل الكامل وتحديث الواجهة لحظياً.
+  * تفاعل أزرار التبديل الراديو (`مشمول` و `منفصل`): عند تحديد "مشمول" تظهر شارة خضراء `مشمول ومُعفى (لا يُستقطع)` ويصبح استقطاع المريض 0 د.ع؛ وعند تحديد "منفصل" تظهر شارة حمراء `منفصل (يُستقطع من الاسترجاع)` ويُحتسب سعر الفحص ضمن الاستقطاعات من المبلغ المسترجع.
+  * إعادة احتساب لحظية دقيقة لمجموع الاستقطاعات وصافي المبلغ المسترجع للمريض وتحديث قيمة حقل الاعتماد `amountInput` وزر التأكيد.
+- **معالجة الاسترجاع وضبط الاستقطاعات في المتحكم ([CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * قراءة مصفوفة الباقة `package_included` للفحوصات والتحاليل والخدمات؛ فإذا كانت مشمولة لا تُستقطع، وإذا كانت منفصلة تُستقطع من المبلغ المسترجع وتُسجل كـ `paid`.
+  * معالجة إلغاء مستحقات الأطباء غير المدفوعة بأمان متوافق مع كافة قواعد البيانات عبر Eloquent دون `DB::raw("CONCAT(...)")`.
+  * إنشاء سجل دفع سالب رسمي يمثل **وصل استرجاع مالي** مرتبط بالوصل الأصلي.
+  * قفل العملية كـ `refunded`.
+- **ضمان الجودة والاختبارات الآلية ([CashierSurgeryVoidAndReceiptTest.php](file:///c:/wamp64/www/hospital-system/tests/Feature/CashierSurgeryVoidAndReceiptTest.php))**:
+  * إضافة واجتياز اختبار الميزة الشامل `test_cancelled_surgery_refund_processes_deductions_and_package_inclusion` (5 passed, 28 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 350: تخصيص مسار التغطية ونسب التحمل للعمليات الإضافية وفق مظلة قوى الأمن الداخلي والضمان، واحتساب تفصيل المطالبة ديناميكياً لكافة العمليات Tailored MOI & Insurance Coverage Paths for Additional Operations, Dynamic Patient/Claim Share Calculation Across All Operations)
 
 ### Done

@@ -160,18 +160,9 @@
 </style>
 @php
     $isCancelled = $surgery->status === 'cancelled';
-    $netPatientPaidCash = (float) $surgery->payments()->sum('amount');
+    $netPatientPaidCash = (float) $surgery->payments()->whereNull('voided_at')->where('amount', '>', 0)->sum('amount');
+    $isRefundMode = $isCancelled && ($netPatientPaidCash > 0 || ($surgery->surgery_fee_paid_amount ?? 0) > 0);
 
-    // حساب التكاليف مع تتبع حالة الدفع (الأجهزة الطبية لا تضاف لفاتورة المريض وتُحاسب مع الجراح في الحسابات)
-    $surgeryFee = $isCancelled ? 0 : ($surgery->surgery_fee ?? 0);
-    $additionalOpsFee = $isCancelled ? 0 : $surgery->additionalOperations->sum('fee');
-    $devicesFee = 0;
-    $totalSurgeryFee = $isCancelled ? 0 : ($surgeryFee + $additionalOpsFee);
-    $surgeryFeePaidAmount = $surgery->surgery_fee_paid_amount ?? 0;
-    $remainingSurgeryFee = $isCancelled ? 0 : max(0, $totalSurgeryFee - $surgeryFeePaidAmount);
-    $excessSurgeryFee = $isCancelled ? ($netPatientPaidCash > 0 ? $netPatientPaidCash : $surgeryFeePaidAmount) : ($surgeryFeePaidAmount > $totalSurgeryFee ? ($surgeryFeePaidAmount - $totalSurgeryFee) : 0);
-    $surgeryFeePaid = $isCancelled ? ($surgeryFeePaidAmount <= 0) : ($surgery->surgery_fee_paid === 'paid' || ($remainingSurgeryFee <= 0 && $excessSurgeryFee <= 0));
-    
     // بيانات التأمين والضمان الصحي
     $patient = $surgery->patient;
     $defaultInsurance = $surgery->insurance_type ?? $patient->insurance_type ?? 'none';
@@ -185,6 +176,19 @@
     } else {
         $defaultCopay = (float)($patient->copay_percentage ?? 15.0);
     }
+
+    // حساب التكاليف مع تتبع حالة الدفع (الأجهزة الطبية لا تضاف لفاتورة المريض وتُحاسب مع الجراح في الحسابات)
+    $surgeryFee = ($surgery->surgery_fee ?? 0);
+    $additionalOpsFee = $surgery->additionalOperations->sum('fee');
+    $devicesFee = 0;
+    $totalSurgeryFee = ($surgeryFee + $additionalOpsFee);
+    $targetPatientSurgeryFee = $isInsurance && in_array($defaultInsurance, ['hi', 'moi']) 
+        ? round($totalSurgeryFee * ($defaultCopay / 100)) 
+        : $totalSurgeryFee;
+    $surgeryFeePaidAmount = (float) ($surgery->surgery_fee_paid_amount ?? 0);
+    $remainingSurgeryFee = $isCancelled ? 0 : max(0, $targetPatientSurgeryFee - $surgeryFeePaidAmount);
+    $excessSurgeryFee = $isCancelled ? ($netPatientPaidCash > 0 ? $netPatientPaidCash : $surgeryFeePaidAmount) : ($surgeryFeePaidAmount > $targetPatientSurgeryFee ? ($surgeryFeePaidAmount - $targetPatientSurgeryFee) : 0);
+    $surgeryFeePaid = $isCancelled ? ($surgeryFeePaidAmount <= 0) : ($surgery->surgery_fee_paid === 'paid' || ($remainingSurgeryFee <= 0 && $excessSurgeryFee <= 0));
 
     // رسوم الغرفة الفندقية (الليلة الأولى + الليالي الإضافية بعد 12 ظهراً مع استقطاع الضمان المتدرج)
     $stayDetails = $surgery->calculateStayDetails();
@@ -201,20 +205,22 @@
     $totalExcess = $excessSurgeryFee + $excessRoomFee;
     
     // تحاليل معلقة ومدفوعة
-    $pendingLabTests = $isCancelled ? collect() : $surgery->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
-    $paidLabTests = $surgery->labTests->filter(function($test) use ($isCancelled) {
-        return $test->payment_status === 'paid' || !empty($test->payment_id) || ($isCancelled && $test->labTest);
+    $pendingLabTests = $isCancelled 
+        ? ($isRefundMode ? $surgery->labTests->where('payment_status', '!=', 'paid') : collect())
+        : $surgery->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+    $paidLabTests = $surgery->labTests->filter(function($test) use ($isCancelled, $isRefundMode) {
+        return $test->payment_status === 'paid' || !empty($test->payment_id) || ($isCancelled && !$isRefundMode && $test->labTest);
     });
-    $isPostOpLabDefault = ($surgery->surgery_fee_paid === 'paid') || ($surgery->status === 'completed') || ($surgery->postOpResidentStation !== null);
+    $isPostOpLabDefault = $isRefundMode || ($surgery->surgery_fee_paid === 'paid') || ($surgery->status === 'completed') || ($surgery->postOpResidentStation !== null);
     $labCopayPct = match($defaultInsurance) {
         'hi' => ($patient?->getCopayPercentageFor('lab') ?? 15),
         'moi' => (float)($patient?->copay_percentage ?? 15),
         default => 100
     };
-    $pendingLabFee = $isCancelled ? 0 : $pendingLabTests->sum(function($test) use ($defaultInsurance, $labCopayPct) {
+    $pendingLabFee = $pendingLabTests->sum(function($test) use ($defaultInsurance, $labCopayPct) {
         $m = $test->labTest;
         if (!$m) return 0;
-        $base = (float)($m->price ?? 0);
+        $base = (float)($test->included_deductible_price ?: ($m->price ?? 0));
         if (!in_array($defaultInsurance, ['hi', 'moi'])) {
             return $base;
         }
@@ -231,16 +237,18 @@
     });
     
     // أشعة معلقة ومدفوعة
-    $pendingRadiologyTests = $isCancelled ? collect() : $surgery->radiologyTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
-    $paidRadiologyTests = $surgery->radiologyTests->filter(function($test) use ($isCancelled) {
-        return $test->payment_status === 'paid' || !empty($test->payment_id) || ($isCancelled && $test->radiologyType);
+    $pendingRadiologyTests = $isCancelled 
+        ? ($isRefundMode ? $surgery->radiologyTests->where('payment_status', '!=', 'paid') : collect())
+        : $surgery->radiologyTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+    $paidRadiologyTests = $surgery->radiologyTests->filter(function($test) use ($isCancelled, $isRefundMode) {
+        return $test->payment_status === 'paid' || !empty($test->payment_id) || ($isCancelled && !$isRefundMode && $test->radiologyType);
     });
     $radCopayPct = match($defaultInsurance) {
         'hi' => ($patient?->getCopayPercentageFor('radiology') ?? 15),
         'moi' => (float)($patient?->copay_percentage ?? 15),
         default => 100
     };
-    $pendingRadiologyFee = $isCancelled ? 0 : $pendingRadiologyTests->sum(function($test) use ($defaultInsurance, $radCopayPct) {
+    $pendingRadiologyFee = $pendingRadiologyTests->sum(function($test) use ($defaultInsurance, $radCopayPct) {
         $m = $test->radiologyType;
         if (!$m) return 0;
         $base = (float)($m->base_price ?? 0);
@@ -260,9 +268,11 @@
     });
     
     // خدمات إضافية وفندقية معلقة ومدفوعة
-    $pendingExtraServices = $isCancelled ? collect() : $surgery->extraServices->where('payment_status', '!=', 'paid');
+    $pendingExtraServices = $isCancelled 
+        ? ($isRefundMode ? $surgery->extraServices->where('payment_status', '!=', 'paid') : collect())
+        : $surgery->extraServices->where('payment_status', '!=', 'paid');
     $paidExtraServices = $surgery->extraServices->where('payment_status', 'paid');
-    $pendingExtraFee = $isCancelled ? 0 : $pendingExtraServices->sum('total_amount');
+    $pendingExtraFee = $pendingExtraServices->sum('total_amount');
     $paidExtraFee = $paidExtraServices->sum(function($extra) {
         if ($extra->is_package_included) {
             return 0;
@@ -271,9 +281,11 @@
     });
 
     // استشارات سريرية معلقة ومدفوعة
-    $pendingConsultations = $isCancelled ? collect() : $surgery->consultations->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+    $pendingConsultations = $isCancelled 
+        ? ($isRefundMode ? $surgery->consultations->where('payment_status', '!=', 'paid') : collect())
+        : $surgery->consultations->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
     $paidConsultations = $surgery->consultations->where('payment_status', 'paid');
-    $pendingConsultationsFee = $isCancelled ? 0 : $pendingConsultations->sum('fee');
+    $pendingConsultationsFee = $pendingConsultations->sum('fee');
     $paidConsultationsFee = $paidConsultations->sum(function($c) {
         if ($c->is_package_included) {
             return 0;
@@ -286,10 +298,10 @@
     $insurancePaidAmount = (float) $surgery->payments->sum('insurance_share');
 
     // المبالغ (تشمل رسوم الغرفة وتعتمد على المبالغ المدفوعة جزئياً والخدمات الإضافية والاستشارات)
-    $hasPendingItems = ($remainingSurgeryFee > 0) || ($remainingRoomFee > 0) || ($pendingLabTests->count() > 0) || ($pendingRadiologyTests->count() > 0) || ($pendingExtraServices->count() > 0) || ($pendingConsultations->count() > 0);
-    $pendingAmount = $isCancelled ? 0 : ($remainingSurgeryFee + $remainingRoomFee + $pendingLabFee + $pendingRadiologyFee + $pendingExtraFee + $pendingConsultationsFee);
+    $hasPendingItems = ($remainingSurgeryFee > 0) || ($remainingRoomFee > 0) || ($pendingLabTests->count() > 0) || ($pendingRadiologyTests->count() > 0) || ($pendingExtraServices->count() > 0) || ($pendingConsultations->count() > 0) || $isRefundMode;
+    $pendingAmount = $isRefundMode ? $excessSurgeryFee : ($remainingSurgeryFee + $remainingRoomFee + $pendingLabFee + $pendingRadiologyFee + $pendingExtraFee + $pendingConsultationsFee);
     $paidAmount = $surgeryFeePaidAmount + $roomFeePaidAmount + $paidLabFee + $paidRadiologyFee + $paidExtraFee + $paidConsultationsFee;
-    $totalAmount = $isCancelled ? 0 : ($totalSurgeryFee + $roomFee + $pendingLabFee + $paidLabFee + $pendingRadiologyFee + $paidRadiologyFee + $pendingExtraFee + $paidExtraFee + $pendingConsultationsFee + $paidConsultationsFee);
+    $totalAmount = $isRefundMode ? $totalSurgeryFee : ($targetPatientSurgeryFee + $roomFee + $pendingLabFee + $paidLabFee + $pendingRadiologyFee + $paidRadiologyFee + $pendingExtraFee + $paidExtraFee + $pendingConsultationsFee + $paidConsultationsFee);
 @endphp
 
 <div class="container-fluid">
@@ -493,7 +505,9 @@
                                         <td class="text-end">
                                             {{ number_format($surgeryFeePaidAmount, 0) }}
                                             @if($remainingSurgeryFee > 0)
-                                                <br><small class="text-muted">{{ __('من إجمالي') }} {{ number_format($surgeryFee, 0) }}</small>
+                                                <br><small class="text-muted">{{ __('من حصة المريض المطلوبة') }} {{ number_format($targetPatientSurgeryFee, 0) }}</small>
+                                            @elseif($isInsurance && in_array($defaultInsurance, ['hi', 'moi']))
+                                                <br><small class="text-muted">{{ __('(كامل حصة المريض المعتمدة بنسبة') }} {{ (float)$defaultCopay }}%)</small>
                                             @endif
                                         </td>
                                         <td class="text-center">
@@ -642,36 +656,6 @@
                     @endif
 
                     @if($totalExcess > 0)
-                    @php
-                        $lastPaidSurgeryPayment = $surgery->payments()->where('amount', '>', 0)->whereNull('voided_at')->latest()->first()
-                            ?: $surgery->payments()->where('amount', '>', 0)->latest()->first();
-                    @endphp
-
-                    @if($isCancelled && $lastPaidSurgeryPayment)
-                    <!-- بطاقة إعادة فتح وتصفية بنود الوصل الذكية -->
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 p-3.5 bg-white border border-2 border-primary rounded-4 shadow-sm">
-                        <div class="d-flex align-items-center gap-3">
-                            <span class="badge bg-primary text-white p-3 rounded-circle fs-5">
-                                <i class="fas fa-balance-scale"></i>
-                            </span>
-                            <div>
-                                <div class="d-flex align-items-center gap-2 mb-1">
-                                    <h5 class="fw-bold text-dark mb-0">{{ __('إعادة فتح وتصفية بنود الوصل للتسوية والاسترجاع الجزئي') }}</h5>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill small">{{ $lastPaidSurgeryPayment->receipt_number }}</span>
-                                </div>
-                                <p class="text-muted small mb-0">
-                                    {{ __('يتيح تفكيك بنود الوصل واسترجاع رسوم العملية الملغاة فقط للمريض، واستبقاء مبالغ التحاليل المنفذة بالمختبر وفتح الطبلة في إيرادات المستشفى.') }}
-                                </p>
-                            </div>
-                        </div>
-                        <div>
-                            <a href="{{ route('cashier.payments.void.form', $lastPaidSurgeryPayment->id) }}" class="btn btn-primary btn-lg fw-bold px-4 py-2.5 rounded-pill shadow">
-                                <i class="fas fa-list-check me-2"></i> {{ __('فتح شاشة تصفية وتسوية الوصل') }}
-                            </a>
-                        </div>
-                    </div>
-                    @endif
-
                     <!-- نموذج إرجاع المبلغ (Refund) -->
                     <div class="alert {{ $isCancelled ? 'alert-danger border-danger' : 'alert-info border-info' }} shadow-sm mb-4">
                         <div class="d-flex align-items-center">
@@ -700,6 +684,7 @@
                         </div>
                     </div>
 
+                    @if(!$isRefundMode)
                     <div class="card {{ $isCancelled ? 'border-danger' : 'border-info' }} mb-4 shadow-sm">
                         <div class="card-header {{ $isCancelled ? 'bg-danger' : 'bg-info' }} text-white fw-bold d-flex justify-content-between align-items-center">
                             <span><i class="fas fa-undo me-2"></i> {{ __('معالجة إرجاع المبلغ (Refund)') }}</span>
@@ -709,14 +694,7 @@
                             <form action="{{ route('cashier.surgeries.payment.refund', $surgery->id) }}" method="POST">
                                 @csrf
                                 <div class="row g-3">
-                                    <div class="col-md-4">
-                                        <div class="p-3 border rounded bg-light">
-                                            <label class="form-label fw-bold">{{ __('المبلغ المسترجع للمريض (د.ع)') }} <span class="text-danger">*</span></label>
-                                            <input type="number" name="refund_amount" class="form-control fw-bold fs-5 text-danger" value="{{ (int)$totalExcess }}" max="{{ (int)$totalExcess }}" min="1" required>
-                                            <small class="text-muted">{{ __('يمكنك تعديل المبلغ إذا تم استقطاع خدمات منفذة.') }}</small>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-6">
                                         <div class="p-3 border rounded bg-light">
                                             <label class="form-label fw-bold">{{ __('طريقة إرجاع المبلغ') }} <span class="text-danger">*</span></label>
                                             <div class="d-flex gap-4 mt-2">
@@ -731,24 +709,25 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-6">
                                         <div class="p-3 border rounded bg-light">
                                             <label for="refund_notes" class="form-label fw-bold">{{ __('ملاحظات الاسترجاع') }}</label>
-                                            <textarea class="form-control" id="refund_notes" name="notes" rows="2" placeholder="{{ __('ملاحظات حول سبب الاسترجاع والخدمات المستقطعة...') }}"></textarea>
+                                            <textarea class="form-control" id="refund_notes" name="notes" rows="2" placeholder="{{ __('ملاحظات حول سبب الاسترجاع...') }}"></textarea>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="text-end mt-3">
                                     <button type="submit" class="btn {{ $isCancelled ? 'btn-danger' : 'btn-info text-white' }} btn-lg fw-bold px-5 shadow">
-                                        <i class="fas fa-check-circle me-2"></i> {{ __('تأكيد استرجاع المبلغ للمريض') }}
+                                        <i class="fas fa-check-circle me-2"></i> {{ __('تأكيد استرجاع') }} {{ number_format($totalExcess, 0) }} {{ __('د.ع للمريض') }}
                                     </button>
                                 </div>
                             </form>
                         </div>
                     </div>
                     @endif
+                    @endif
 
-                    @if(!$isCancelled)
+                    @if(!$isCancelled || $isRefundMode)
                     <!-- صندوق إضافة الخدمات الإضافية والفندقية الذكي -->
                     <div class="card border border-warning border-opacity-75 rounded-4 mb-4 shadow-sm bg-white overflow-visible position-relative" style="z-index: 1050;">
                         <div class="card-header bg-gradient bg-warning bg-opacity-10 border-bottom border-warning border-opacity-25 py-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -883,9 +862,9 @@
                         </div>
                     @endif
 
-                    @if(!$isCancelled && ($pendingAmount > 0 || $hasPendingItems))
-                    <!-- نموذج الدفع للعناصر المعلقة -->
-                    <form action="{{ route('cashier.surgeries.payment.process', $surgery->id) }}" method="POST" id="paymentForm" novalidate>
+                    @if((!$isCancelled || $isRefundMode) && ($pendingAmount > 0 || $hasPendingItems))
+                    <!-- نموذج الدفع للعناصر المعلقة / استرجاع وتسوية العملية -->
+                    <form action="{{ $isRefundMode ? route('cashier.surgeries.payment.refund', $surgery->id) : route('cashier.surgeries.payment.process', $surgery->id) }}" method="POST" id="paymentForm" novalidate>
                         @csrf
                         <input type="hidden" name="package_included_submitted" value="1">
 
@@ -1226,6 +1205,40 @@
                                                     <i class="fas fa-procedures me-1"></i>{{ __('أصل العملية الجراحية') }}
                                                 </span>
                                                 <input type="hidden" name="surgery_payment_type" value="full">
+                                            </td>
+                                        </tr>
+                                        @endif
+
+                                        <!-- رسوم العملية (في وضع الاسترجاع للعملية الملغاة) -->
+                                        @if($isRefundMode && $surgeryFeePaidAmount > 0)
+                                        <tr class="table-danger align-middle">
+                                            <td class="text-center">
+                                                <input type="checkbox" class="form-check-input" checked disabled title="{{ __('أجور العملية مسترجعة بالكامل لأن العملية ملغاة') }}">
+                                                <input type="hidden" name="refund_surgery_fee" value="1">
+                                            </td>
+                                            <td>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <i class="fas fa-undo text-danger fs-5"></i>
+                                                    <div>
+                                                        <strong class="text-dark fs-6">{{ $surgery->surgery_type ?? __('عملية جراحية') }}</strong>
+                                                        <span class="badge bg-danger text-white ms-1">{{ __('أجور العملية الجراحية (مسترجعة للمريض - عملية ملغاة)') }}</span>
+                                                        <div class="small text-muted mt-1">
+                                                            {{ __('المبلغ المسدد من المريض:') }} {{ number_format($surgeryFeePaidAmount, 0) }} {{ __('د.ع') }} ({{ __('سيتم إرجاعه كاملاً لعدم إجراء العملية') }})
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="text-end fw-bold text-muted text-decoration-line-through">
+                                                {{ number_format($surgeryFeePaidAmount, 0) }} {{ __('د.ع') }}
+                                            </td>
+                                            <td class="text-end fw-bold text-danger fs-6">
+                                                -{{ number_format($surgeryFeePaidAmount, 0) }} {{ __('د.ع') }}
+                                            </td>
+                                            <td class="text-end text-muted">-</td>
+                                            <td class="text-center">
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1.5 fw-bold">
+                                                    <i class="fas fa-arrow-down me-1"></i> {{ __('مسترجع للمريض بالكامل') }}
+                                                </span>
                                             </td>
                                         </tr>
                                         @endif
@@ -1948,6 +1961,47 @@
                         <input type="hidden" name="amount" id="amountInput" value="{{ $pendingAmount }}">
                         <input type="hidden" name="total_amount" value="{{ $totalAmount }}">
 
+                        @if($isRefundMode)
+                        <!-- بطاقة تسوية واحتساب استرجاع العملية الملغاة -->
+                        <div class="card border border-danger rounded-4 p-3 mb-4 shadow-sm bg-danger-subtle bg-opacity-25" id="refund_summary_box">
+                            <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="fas fa-calculator text-danger fs-5"></i>
+                                    <h6 class="fw-bold mb-0 text-dark">{{ __('ملخص احتساب تسوية واسترجاع العملية الملغاة:') }}</h6>
+                                </div>
+                                <span class="badge bg-danger text-white px-3 py-1.5 fs-6 fw-bold">
+                                    <i class="fas fa-undo me-1"></i> {{ __('تسوية عملية ملغاة') }}
+                                </span>
+                            </div>
+                            <div class="row g-3 text-center align-items-center mt-1">
+                                <div class="col-md-4">
+                                    <div class="p-2.5 rounded-3 bg-white border shadow-xs">
+                                        <span class="text-muted small d-block mb-1">{{ __('إجمالي المسدد من المريض سابقاً:') }}</span>
+                                        <span class="fw-bold text-dark fs-5 font-monospace" id="refund_original_paid_disp">{{ number_format($surgeryFeePaidAmount, 0) }}</span>
+                                        <small class="text-muted">{{ __('د.ع') }}</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2.5 rounded-3 bg-white border border-warning shadow-xs">
+                                        <span class="text-muted small d-block mb-1">
+                                            <i class="fas fa-cut text-warning me-1"></i> {{ __('(-) المستقطع للخدمات المنفذة:') }}
+                                        </span>
+                                        <span class="fw-bold text-warning fs-5 font-monospace" id="refund_deductions_disp">0</span>
+                                        <small class="text-muted">{{ __('د.ع') }}</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2.5 rounded-3 bg-white border border-danger shadow-xs">
+                                        <span class="text-muted small d-block mb-1">
+                                            <i class="fas fa-undo text-danger me-1"></i> {{ __('(=) صافي المسترجع للمريض:') }}
+                                        </span>
+                                        <span class="fw-bolder text-danger fs-4 font-monospace" id="refund_net_return_disp">{{ number_format($surgeryFeePaidAmount, 0) }}</span>
+                                        <small class="text-danger fw-bold">{{ __('د.ع') }}</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @else
                         <!-- بطاقة اختيار نمط السداد الإجمالي: دفع كامل أو دفع جزئي من إجمالي الفاتورة -->
                         <div class="card border rounded-4 p-3 mb-4 shadow-2xs bg-white" id="global_payment_split_card">
                             <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
@@ -1995,6 +2049,7 @@
                                 </div>
                             </div>
                         </div>
+                        @endif
 
                         <div class="row">
                             <div class="col-md-6">
@@ -2107,12 +2162,12 @@
                                     <div>
                                         <span class="me-3 text-muted" id="itemsCount">
                                             <i class="fas fa-check-circle text-success me-1"></i>
-                                            {{ __('تم تحديد') }} <strong id="selectedItemsCount">0</strong> {{ __('عنصر للدفع') }}
+                                            {{ __('تم تحديد') }} <strong id="selectedItemsCount">0</strong> {{ $isRefundMode ? __('خدمة للاستقطاع') : __('عنصر للدفع') }}
                                         </span>
-                                        <button type="submit" class="btn btn-success btn-lg" id="submitBtn">
-                                            <i class="fas fa-money-bill-wave me-2"></i>
-                                            {{ __('تأكيد الدفع') }}
-                                            <span id="submitAmount" class="ms-2">({{ number_format($pendingAmount, 0) }} IQD)</span>
+                                        <button type="submit" class="btn {{ $isRefundMode ? 'btn-danger' : 'btn-success' }} btn-lg" id="submitBtn">
+                                            <i class="fas {{ $isRefundMode ? 'fa-undo' : 'fa-money-bill-wave' }} me-2"></i>
+                                            <span id="submitBtnText">{{ $isRefundMode ? __('تأكيد استرجاع المبلغ للمريض') : __('تأكيد الدفع') }}</span>
+                                            <span id="submitAmount" class="ms-2">({{ number_format($pendingAmount, 0) }} {{ __('د.ع') }})</span>
                                         </button>
                                     </div>
                                 </div>
@@ -2151,6 +2206,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const roomInsuranceShareVal = {{ $stayInsuranceShare }};
     const isInsuranceStayCalculated = {{ $isStayIns ? 'true' : 'false' }};
     const inclusiveCheckbox = document.getElementById('inclusive');
+    const isRefundMode = {{ $isRefundMode ? 'true' : 'false' }};
+    const originalPaidForRefund = {{ (float)($netPatientPaidCash > 0 ? $netPatientPaidCash : $surgeryFeePaidAmount) }};
 
     const primarySurgeryFee = {{ (float)($surgeryFee) }};
     @php
@@ -2492,7 +2549,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Update badge UI
             const badgeContainer = row.querySelector('.package-badge-container');
-            if (isPkgIncluded) {
+            if (isRefundMode) {
+                if (isPkgIncluded) {
+                    if (badgeContainer) {
+                        badgeContainer.innerHTML = '<span class="package-status-badge badge bg-success-subtle text-success border border-success border-opacity-25 rounded-pill px-2 py-0-5 d-inline-flex align-items-center gap-1"><i class="fas fa-box-open"></i> ' + '{{ __('مشمول ومُعفى (لا يُستقطع)') }}' + '</span>';
+                    }
+                } else {
+                    if (badgeContainer) {
+                        badgeContainer.innerHTML = '<span class="package-status-badge badge bg-danger-subtle text-danger border border-danger border-opacity-25 rounded-pill px-2 py-0-5 d-inline-flex align-items-center gap-1"><i class="fas fa-coins me-1"></i>' + '{{ __('منفصل (يُستقطع من الاسترجاع)') }}' + '</span>';
+                    }
+                }
+            } else if (isPkgIncluded) {
                 if (!isIns) {
                     if (badgeContainer) {
                         badgeContainer.innerHTML = '<span class="package-status-badge badge bg-warning-subtle text-danger border border-danger border-opacity-25 rounded-pill px-2 py-0-5 d-inline-flex align-items-center gap-1"><i class="fas fa-cut"></i> ' + '{{ __('استقطاع من حصة الجراح:') }}' + ' <strong>' + numberFormat(basePrice) + '</strong> ' + '{{ __('د.ع') }}</span>';
@@ -2595,7 +2662,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (isPkgIncluded) {
                     patShareCell.innerHTML = '<span class="badge bg-success-subtle text-success border border-success">0 {{ __('د.ع') }} ({{ __('مشمول') }})</span>';
                 } else {
-                    if (currentInsType === 'hi' && (itemType === 'lab' || itemType === 'radiology' || (itemType === 'extra' && isMedical) || itemType === 'consultation')) {
+                    if (isRefundMode) {
+                        patShareCell.innerHTML = '<strong class="text-danger">' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-danger">({{ __('استقطاع') }})</small>';
+                    } else if (currentInsType === 'hi' && (itemType === 'lab' || itemType === 'radiology' || (itemType === 'extra' && isMedical) || itemType === 'consultation')) {
                         let pct = (itemType === 'lab') ? labCopayPct : ((itemType === 'radiology') ? radCopayPct : ((itemType === 'extra') ? ecgCopayPct : consultCopayPct));
                         patShareCell.innerHTML = '<strong>' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-muted">({{ __('تحمل') }} ' + pct + '%)</small>';
                     } else {
@@ -2735,6 +2804,43 @@ document.addEventListener('DOMContentLoaded', function() {
         const selectedCountSpan = document.getElementById('selectedItemsCount');
         const submitBtn = document.getElementById('submitBtn');
         const deferredRow = document.getElementById('deferredRow');
+
+        if (isRefundMode) {
+            const totalDeductions = totalPatientShare;
+            const netRefundAmount = Math.max(0, originalPaidForRefund - totalDeductions);
+
+            const dedDisp = document.getElementById('refund_deductions_disp');
+            if (dedDisp) dedDisp.textContent = numberFormat(totalDeductions);
+
+            const netDisp = document.getElementById('refund_net_return_disp');
+            if (netDisp) netDisp.textContent = numberFormat(netRefundAmount);
+
+            const grandDisp = document.getElementById('grand_patient_total_display');
+            if (grandDisp) grandDisp.textContent = numberFormat(netRefundAmount) + ' {{ __('د.ع') }}';
+
+            if (submitAmountSpan) submitAmountSpan.textContent = '(' + numberFormat(netRefundAmount) + ' {{ __('د.ع') }})';
+            if (inputAmount) inputAmount.value = netRefundAmount;
+            if (selectedCountSpan) selectedCountSpan.textContent = selectedCount;
+
+            if (dispPatient) dispPatient.textContent = numberFormat(netRefundAmount) + ' {{ __('د.ع') }}';
+            if (dispSelected) dispSelected.textContent = numberFormat(netRefundAmount) + ' IQD';
+
+            const tableApproved = document.getElementById('table_total_approved');
+            const tableInsurance = document.getElementById('table_total_insurance');
+            if (tableApproved) tableApproved.textContent = numberFormat(totalDeductions) + ' {{ __('د.ع') }}';
+            if (tableInsurance) tableInsurance.textContent = '0 {{ __('د.ع') }}';
+
+            if (submitBtn) {
+                submitBtn.classList.remove('opacity-50');
+            }
+
+            updateGroupCheckbox('lab-test-item', 'selectAllLab');
+            updateGroupCheckbox('radiology-test-item', 'selectAllRadiology');
+            updateGroupCheckbox('extra-service-item', 'selectAllExtraServices');
+            updateGroupCheckbox('consultation-item', 'selectAllConsultations');
+            updateSplitUI();
+            return;
+        }
 
         let totalDeferredToDisplay = unselectedDeferredAmount + partialDeferredDebt;
 

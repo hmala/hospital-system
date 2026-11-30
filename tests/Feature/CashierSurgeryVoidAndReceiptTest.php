@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Room;
 use App\Models\Surgery;
 use App\Models\SurgeryExtraService;
+use App\Models\SurgeryLabTest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -379,5 +380,90 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         $payResponse->assertRedirect();
         $this->assertEquals('paid', $this->surgery->fresh()->surgery_fee_paid);
         $this->assertEquals(400000, (float) $this->surgery->fresh()->surgery_fee_paid_amount);
+    }
+
+    public function test_cancelled_surgery_refund_processes_deductions_and_package_inclusion(): void
+    {
+        // 1. Initial paid payment for surgery
+        Payment::create([
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'surgery_id' => $this->surgery->id,
+            'receipt_number' => 'REC-ORIG-001',
+            'amount' => 500000,
+            'total_amount' => 500000,
+            'patient_share' => 500000,
+            'insurance_share' => 0,
+            'payment_method' => 'cash',
+            'payment_type' => 'surgery',
+            'description' => 'أجور عملية جراحية',
+            'paid_at' => now(),
+        ]);
+
+        $this->surgery->update([
+            'status' => 'cancelled',
+            'surgery_fee' => 500000,
+            'surgery_fee_paid' => 'paid',
+            'surgery_fee_paid_amount' => 500000,
+            'payment_status' => 'paid',
+        ]);
+
+        $extra = SurgeryExtraService::create([
+            'surgery_id' => $this->surgery->id,
+            'name' => 'فتح طبلة واستشارة',
+            'price' => 50000,
+            'quantity' => 1,
+            'total_amount' => 50000,
+            'payment_status' => 'pending',
+        ]);
+
+        $labModel = \App\Models\LabTest::create([
+            'name' => 'تحليل سكر تراكمي',
+            'code' => 'HBA1C',
+            'price' => 20000,
+            'cost' => 5000,
+            'is_active' => true,
+        ]);
+
+        $surgeryLab = SurgeryLabTest::create([
+            'surgery_id' => $this->surgery->id,
+            'lab_test_id' => $labModel->id,
+            'payment_status' => 'pending',
+            'status' => 'pending',
+            'included_deductible_price' => 20000,
+        ]);
+
+        // 2. Access refund payment form
+        $getRes = $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $this->surgery));
+        $getRes->assertOk();
+        $getRes->assertSee('بطاقة تسوية واحتساب استرجاع العملية الملغاة');
+
+        // 3. Process refund: extra is unbundled (deducted 50k), lab is included in package (0 deduction)
+        $postRes = $this->actingAs($this->admin)->post(route('cashier.surgeries.payment.refund', $this->surgery), [
+            'pay_extra_services' => [$extra->id],
+            'pay_lab_tests' => [$surgeryLab->id],
+            'package_included' => [
+                'lab' => [$surgeryLab->id => '1'], // included -> 0 deduction
+                'extra' => [$extra->id => '0'],     // unbundled -> 50k deduction
+            ],
+            'payment_method' => 'cash',
+            'refund_reason' => 'إلغاء العملية بطلب المريض واستقطاع الفحوصات',
+        ]);
+
+        $postRes->assertSessionHasNoErrors();
+        $postRes->assertRedirect();
+
+        // 4. Verification: Net refund = 500,000 - 50,000 = 450,000 IQD (stored as negative -450,000)
+        $refundPayment = Payment::where('surgery_id', $this->surgery->id)
+            ->where('amount', '<', 0)
+            ->first();
+
+        $this->assertNotNull($refundPayment);
+        $this->assertEquals(-450000, (float) $refundPayment->amount);
+        $this->assertEquals('paid', $extra->fresh()->payment_status);
+        $this->assertEquals('paid', $surgeryLab->fresh()->payment_status);
+        $this->assertEquals('refunded', $this->surgery->fresh()->payment_status);
+        $this->assertEquals('refunded', $this->surgery->fresh()->surgery_fee_paid);
+        $this->assertEquals('cancelled', $this->surgery->fresh()->status);
     }
 }

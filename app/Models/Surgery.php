@@ -790,6 +790,30 @@ class Surgery extends Model
     }
 
     /**
+     * حساب المبلغ المستحق فعلياً نقداً على المريض للعملية الجراحية (مع مراعاة الضمان الصحي وقوى الأمن إن وجد)
+     */
+    public function getTargetPatientSurgeryFee(): float
+    {
+        $totalFee = $this->getTotalSurgeryPatientFee();
+        $insuranceType = $this->insurance_type ?: ($this->patient?->insurance_type ?: 'none');
+
+        if (! in_array($insuranceType, ['hi', 'moi'], true)) {
+            return $totalFee;
+        }
+
+        $copayPercentage = 100.0;
+        if ($this->copay_percentage !== null && is_numeric($this->copay_percentage)) {
+            $copayPercentage = (float) $this->copay_percentage;
+        } elseif ($insuranceType === 'hi' && $this->patient?->healthInsuranceCategory) {
+            $copayPercentage = (float) $this->patient->getCopayPercentageFor('surgery');
+        } elseif ($this->patient?->copay_percentage !== null) {
+            $copayPercentage = (float) $this->patient->copay_percentage;
+        }
+
+        return round($totalFee * ($copayPercentage / 100));
+    }
+
+    /**
      * حساب المستحقات والذمم المالية المعلقة للمريض وبراءة الذمة
      */
     public function calculatePendingItemsBreakdown($asOfTime = null): array
@@ -808,11 +832,12 @@ class Surgery extends Model
         $isPricePendingReview = ($this->billing_status === 'pending_review');
 
         $totalSurgeryFee = $isCancelled ? 0.0 : $this->getTotalSurgeryPatientFee();
+        $targetPatientSurgeryFee = $isCancelled ? 0.0 : $this->getTargetPatientSurgeryFee();
         $surgeryPaidAmount = (float) ($this->surgery_fee_paid_amount ?? 0);
-        $remainingSurgeryFee = $isCancelled ? 0.0 : max(0.0, $totalSurgeryFee - $surgeryPaidAmount);
+        $remainingSurgeryFee = $isCancelled ? 0.0 : max(0.0, $targetPatientSurgeryFee - $surgeryPaidAmount);
         $excessSurgeryFee = $isCancelled
             ? max(0.0, (float) $this->payments()->whereNull('voided_at')->sum('amount'))
-            : max(0.0, $surgeryPaidAmount - $totalSurgeryFee);
+            : max(0.0, $surgeryPaidAmount - $targetPatientSurgeryFee);
 
         $stayDetails = $this->calculateStayDetails($asOfTime);
         $insuranceType = $this->insurance_type ?: ($this->patient?->insurance_type ?: 'none');
@@ -855,6 +880,7 @@ class Surgery extends Model
             'is_cancelled' => $isCancelled,
             'is_price_pending_review' => $isPricePendingReview,
             'total_surgery_fee' => $totalSurgeryFee,
+            'target_surgery_fee' => $targetPatientSurgeryFee,
             'surgery_paid_amount' => $surgeryPaidAmount,
             'remaining_surgery_fee' => $remainingSurgeryFee,
             'excess_surgery_fee' => $excessSurgeryFee,
