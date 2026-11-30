@@ -33,11 +33,6 @@
 
                 <!-- أزرار التنقل السريع -->
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    <a href="{{ route('cashier.surgeries.doctor-accounts') }}" 
-                       class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs">
-                        <i class="fas fa-wallet text-danger"></i>
-                        <span>{{ __('حسابات وأتعاب الجراحين') }}</span>
-                    </a>
                     <a href="{{ route('cashier.surgeries.paid') }}" 
                        class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs">
                         <i class="fas fa-file-invoice-dollar text-success"></i>

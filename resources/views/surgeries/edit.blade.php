@@ -1373,7 +1373,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null, initialCoverage = 'insurance', initialCopay = null) {
+    function addAdditionalOpRow(selectedOpId = null, initialFee = null, initialNotes = '', selectedCategory = null, initialCoverage = 'insurance', initialCopay = null, existingId = null) {
         const idx = addOpIndex++;
 
         if (selectedOpId && !selectedCategory) {
@@ -1418,6 +1418,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const rowHtml = `
             <tr class="additional-op-row align-middle bg-white" id="add_op_row_${idx}">
                 <td class="text-center bg-light">
+                    <input type="hidden" name="additional_operations[${idx}][id]" value="${existingId || ''}">
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 op-number-badge" style="font-size: 0.8rem;">العملية (${nextNumber})</span>
                 </td>
                 <td>
@@ -1658,6 +1659,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } elseif (isset($surgery->additionalOperations) && $surgery->additionalOperations->isNotEmpty()) {
             foreach ($surgery->additionalOperations as $addOp) {
                 $existingAdditionalOps[] = [
+                    'id' => $addOp->id,
                     'surgical_operation_id' => (string) $addOp->surgical_operation_id,
                     'fee' => (int) round($addOp->fee),
                     'coverage_type' => $addOp->coverage_type ?? 'insurance',
@@ -1672,7 +1674,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (Array.isArray(existingAdditionalOps) && existingAdditionalOps.length > 0) {
         existingAdditionalOps.forEach(function(item) {
             if (item && item.surgical_operation_id) {
-                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, item.category, item.coverage_type || 'insurance', item.copay_percentage ?? null);
+                addAdditionalOpRow(item.surgical_operation_id, item.fee, item.notes, item.category, item.coverage_type || 'insurance', item.copay_percentage ?? null, item.id ?? null);
             }
         });
     }

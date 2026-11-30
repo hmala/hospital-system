@@ -292,6 +292,12 @@ class HealthInsuranceClaimController extends Controller
     protected function buildFilteredQuery(Request $request)
     {
         $query = Payment::whereNotNull('payments.paid_at')
+            ->whereNull('payments.voided_at')
+            ->where('payments.amount', '>=', 0)
+            ->where(function ($q) {
+                $q->whereNull('payments.claim_status')
+                    ->orWhere('payments.claim_status', '!=', 'cancelled');
+            })
             ->where(function ($q) {
                 $q->where('payments.insurance_share', '>', 0)
                     ->orWhereIn('payments.insurance_type', ['hi', 'moi', 'syndicate', 'private']);

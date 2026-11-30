@@ -222,7 +222,19 @@
                                     </td>
                                     <td>
                                         <div class="fw-semibold text-dark">{{ $surgery->surgery_type }}</div>
-                                        <div class="text-muted small">
+                                        @if($surgery->additionalOperations->isNotEmpty())
+                                            <div class="mt-1 d-flex flex-column gap-1">
+                                                @foreach($surgery->additionalOperations as $idx => $addOp)
+                                                    <div class="d-flex align-items-center gap-1 flex-wrap small">
+                                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">+ عملية #{{ $idx + 2 }}: {{ $addOp->surgicalOperation?->name ?? 'إضافية' }} ({{ number_format($addOp->fee, 0) }} د.ع)</span>
+                                                        <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'op_id' => $addOp->id]) }}" class="badge {{ $addOp->settlement ? 'bg-primary' : 'bg-warning text-dark' }} text-decoration-none">
+                                                            {{ $addOp->settlement ? 'تم تقسيمها' : 'شيت #'.($idx + 2) }}
+                                                        </a>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                        <div class="text-muted small mt-1">
                                             <i class="far fa-calendar-alt me-1"></i>{{ $surgery->scheduled_date ? \Carbon\Carbon::parse($surgery->scheduled_date)->format('Y-m-d') : '-' }}
                                             @if($surgery->operationTheater)
                                                 <span class="badge bg-light text-secondary border ms-1">{{ $surgery->operationTheater->name }}</span>

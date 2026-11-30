@@ -23,14 +23,14 @@
             <p class="text-muted small mb-0 mt-1">
                 المريض: <strong class="text-dark">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong> |
                 الجراح: <strong class="text-dark">{{ $settlement->surgeon?->name ?? $surgery->surgeon_name }}</strong> |
-                العملية: <strong class="text-primary">{{ $surgery->surgery_type }}</strong>
+                العملية: <strong class="text-primary">{{ $activeOperationTitle ?? $surgery->surgery_type }}</strong>
             </p>
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0 flex-wrap">
-            <a href="{{ route('accountant.surgeries.print_sheet', $surgery->id) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
+            <a href="{{ route('accountant.surgeries.print_sheet', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
                 <i class="fas fa-print me-1"></i> طباعة شيت التصفية
             </a>
-            <a href="{{ route('accountant.surgeries.review', $surgery->id) }}" class="btn btn-outline-secondary shadow-sm">
+            <a href="{{ route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" class="btn btn-outline-secondary shadow-sm">
                 <i class="fas fa-arrow-right me-1"></i> العودة لشيت التقسيم
             </a>
         </div>
@@ -227,6 +227,7 @@
                         @if($isBalanced)
                             <form method="POST" action="{{ route('accountant.surgeries.post_journal', $surgery->id) }}" onsubmit="return confirm('هل أنت متأكد من ترحيل القيد المحاسبي رسمياً لشجرة الحسابات العامة؟');">
                                 @csrf
+                                <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
                                 <button type="submit" class="btn btn-success px-4 py-2 shadow-sm fw-bold fs-6">
                                     <i class="fas fa-paper-plane me-1"></i> ترحيل القيد رسمياً لشجرة الحسابات
                                 </button>

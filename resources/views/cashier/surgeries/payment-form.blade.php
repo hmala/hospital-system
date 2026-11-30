@@ -177,18 +177,33 @@
         $defaultCopay = (float)($patient->copay_percentage ?? 15.0);
     }
 
-    // حساب التكاليف مع تتبع حالة الدفع (الأجهزة الطبية لا تضاف لفاتورة المريض وتُحاسب مع الجراح في الحسابات)
-    $surgeryFee = ($surgery->surgery_fee ?? 0);
-    $additionalOpsFee = $surgery->additionalOperations->sum('fee');
+    // حساب التكاليف مع تتبع حالة الدفع المستقل للعملية الأساسية ولكل عملية إضافية
+    $primarySurgeryFee = (float) ($surgery->surgery_fee ?? 0);
+    $additionalOpsFee = (float) $surgery->additionalOperations->sum('fee');
     $devicesFee = 0;
-    $totalSurgeryFee = ($surgeryFee + $additionalOpsFee);
-    $targetPatientSurgeryFee = $isInsurance && in_array($defaultInsurance, ['hi', 'moi']) 
-        ? round($totalSurgeryFee * ($defaultCopay / 100)) 
-        : $totalSurgeryFee;
+    $totalSurgeryFee = $primarySurgeryFee + $additionalOpsFee;
+
+    $primaryTargetPatientFee = $surgery->getPrimaryTargetPatientSurgeryFee($defaultInsurance, (float) $defaultCopay);
+    $targetPatientSurgeryFee = $surgery->getTargetPatientSurgeryFee();
+
     $surgeryFeePaidAmount = (float) ($surgery->surgery_fee_paid_amount ?? 0);
+    $addOpsPaidSum = (float) $surgery->additionalOperations->sum('paid_amount');
+    $primarySurgeryPaidAmount = max(0, $surgeryFeePaidAmount - $addOpsPaidSum);
+    $remainingPrimarySurgeryFee = $isCancelled ? 0 : max(0, $primaryTargetPatientFee - $primarySurgeryPaidAmount);
+
     $remainingSurgeryFee = $isCancelled ? 0 : max(0, $targetPatientSurgeryFee - $surgeryFeePaidAmount);
     $excessSurgeryFee = $isCancelled ? ($netPatientPaidCash > 0 ? $netPatientPaidCash : $surgeryFeePaidAmount) : ($surgeryFeePaidAmount > $targetPatientSurgeryFee ? ($surgeryFeePaidAmount - $targetPatientSurgeryFee) : 0);
-    $surgeryFeePaid = $isCancelled ? ($surgeryFeePaidAmount <= 0) : ($surgery->surgery_fee_paid === 'paid' || ($remainingSurgeryFee <= 0 && $excessSurgeryFee <= 0));
+
+    $hasUnpaidAdditionalOps = ! $isCancelled && $surgery->additionalOperations->contains(function ($op) use ($surgery, $defaultInsurance, $defaultCopay) {
+        $bd = $op->calculatePricingBreakdown($surgery, $defaultInsurance, (float) $defaultCopay);
+        return $op->payment_status !== 'paid' && ($bd['remaining_patient_share'] > 0 || $bd['gross_fee'] > 0);
+    });
+    $primarySurgeryFeePaid = $isCancelled
+        ? ($primarySurgeryPaidAmount <= 0)
+        : ($remainingPrimarySurgeryFee <= 0 && ($primaryTargetPatientFee > 0 || $surgery->surgery_fee_paid === 'paid'));
+    $surgeryFeePaid = $isCancelled
+        ? ($surgeryFeePaidAmount <= 0)
+        : ($primarySurgeryFeePaid && ! $hasUnpaidAdditionalOps && $remainingSurgeryFee <= 0 && $excessSurgeryFee <= 0);
 
     // رسوم الغرفة الفندقية (الليلة الأولى + الليالي الإضافية بعد 12 ظهراً مع استقطاع الضمان المتدرج)
     $stayDetails = $surgery->calculateStayDetails();
@@ -866,6 +881,7 @@
                     <!-- نموذج الدفع للعناصر المعلقة / استرجاع وتسوية العملية -->
                     <form action="{{ $isRefundMode ? route('cashier.surgeries.payment.refund', $surgery->id) : route('cashier.surgeries.payment.process', $surgery->id) }}" method="POST" id="paymentForm" novalidate>
                         @csrf
+                        <input type="hidden" name="additional_operations_rendered" value="1">
                         <input type="hidden" name="package_included_submitted" value="1">
 
                         @if($defaultInsurance !== 'none')
@@ -1142,9 +1158,9 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <!-- رسوم العملية (إذا لم تُدفع بالكامل) -->
-                                        @if(!$surgeryFeePaid && $remainingSurgeryFee > 0)
+                                        <!-- 1. رسوم العملية الأساسية (إذا لم تُدفع بالكامل) -->
                                         @php $lockSurgeryPayForReview = ($surgery->billing_status === 'pending_review'); @endphp
+                                        @if(!$primarySurgeryFeePaid && ($remainingPrimarySurgeryFee > 0 || ($isInsurance && $primarySurgeryFee > 0)))
                                         <tr class="table-light align-middle">
                                             <td class="text-center">
                                                 <input type="checkbox" 
@@ -1165,40 +1181,23 @@
                                                             <span class="badge bg-warning text-dark ms-1">{{ __('معلقة لحين اعتماد الحسابات') }}</span>
                                                         @endif
                                                         <div class="small text-muted mt-1">
-                                                            {{ __('أجور الجراحة الأساسية:') }} {{ number_format($surgeryFee, 0) }} {{ __('د.ع') }}
-                                                            @if($additionalOpsFee > 0)
-                                                                + {{ __('العمليات الإضافية:') }} {{ number_format($additionalOpsFee, 0) }} {{ __('د.ع') }}
-                                                            @endif
+                                                            {{ __('أجور الجراحة الأساسية:') }} {{ number_format($primarySurgeryFee, 0) }} {{ __('د.ع') }}
                                                         </div>
-                                                        @if($surgery->additionalOperations->isNotEmpty())
-                                                            <div class="mt-1 d-flex flex-wrap gap-1">
-                                                                @foreach($surgery->additionalOperations as $idx => $addOp)
-                                                                    @php 
-                                                                        $isAddCash = ($addOp->coverage_type === 'cash'); 
-                                                                        $effectivePct = $isAddCash ? 100 : ($addOp->copay_percentage !== null ? (float)$addOp->copay_percentage : (float)$defaultCopay);
-                                                                    @endphp
-                                                                    <span class="badge {{ $isAddCash ? 'bg-secondary text-white' : 'bg-info-subtle text-info border border-info-subtle' }}" style="font-size: 0.72rem;">
-                                                                        <i class="fas {{ $isAddCash ? 'fa-coins' : 'fa-shield-alt' }} me-1"></i>
-                                                                        {{ $addOp->surgicalOperation?->name ?? __('عملية إضافية') }} ({{ number_format($addOp->fee, 0) }} د.ع - {{ $isAddCash ? __('كاش 100%') : __('ضمان') . " ({$effectivePct}%)" }})
-                                                                    </span>
-                                                                @endforeach
-                                                            </div>
-                                                        @endif
-                                                        @if($surgeryFeePaidAmount > 0)
-                                                            <span class="badge bg-warning text-dark mt-1">{{ __('تم دفع') }} {{ number_format($surgeryFeePaidAmount, 0) }} {{ __('سابقاً') }}</span>
+                                                        @if($primarySurgeryPaidAmount > 0)
+                                                            <span class="badge bg-warning text-dark mt-1">{{ __('تم دفع') }} {{ number_format($primarySurgeryPaidAmount, 0) }} {{ __('سابقاً') }}</span>
                                                         @endif
                                                     </div>
                                                 </div>
                                             </td>
                                             <td class="text-end fw-bold">
-                                                {{ number_format($totalSurgeryFee, 0) }} {{ __('د.ع') }}
+                                                {{ number_format($primarySurgeryFee, 0) }} {{ __('د.ع') }}
                                             </td>
                                             <td class="text-end fw-bold text-success fs-6">
-                                                <strong id="surgery_fee_display">{{ number_format($remainingSurgeryFee, 0) }}</strong> {{ __('د.ع') }}
-                                                <input type="hidden" id="surgery_fee_value" value="{{ $remainingSurgeryFee }}">
+                                                <strong id="surgery_fee_display">{{ number_format($remainingPrimarySurgeryFee, 0) }}</strong> {{ __('د.ع') }}
+                                                <input type="hidden" id="surgery_fee_value" value="{{ $remainingPrimarySurgeryFee }}">
                                             </td>
                                             <td class="text-end text-muted fw-bold" id="surgery_insurance_display">
-                                                0 {{ __('د.ع') }}
+                                                {{ number_format(max(0, $primarySurgeryFee - $primaryTargetPatientFee), 0) }} {{ __('د.ع') }}
                                             </td>
                                             <td class="text-center">
                                                 <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1.5 fw-bold" style="font-size: 0.82rem;">
@@ -1207,6 +1206,69 @@
                                                 <input type="hidden" name="surgery_payment_type" value="full">
                                             </td>
                                         </tr>
+                                        @endif
+
+                                        <!-- 1.1 العمليات الإضافية (كل عملية بسطر رئيسي مستقل تحت العملية الأولى وبنفس حجمها) -->
+                                        @if(!$isCancelled && $surgery->additionalOperations->isNotEmpty())
+                                            @foreach($surgery->additionalOperations as $idx => $addOp)
+                                                @php
+                                                    $addBd = $addOp->calculatePricingBreakdown($surgery, $defaultInsurance, (float) $defaultCopay);
+                                                @endphp
+                                                @if(!$addBd['is_paid'] && ($addBd['remaining_patient_share'] > 0 || $addBd['gross_fee'] > 0))
+                                                <tr class="table-light align-middle additional-op-row" data-add-op-id="{{ $addOp->id }}">
+                                                    <td class="text-center">
+                                                        <input type="checkbox"
+                                                               class="form-check-input payment-item pay-additional-op-checkbox"
+                                                               id="pay_add_op_{{ $addOp->id }}"
+                                                               name="pay_additional_operations[]"
+                                                               value="{{ $addOp->id }}"
+                                                               data-fee="{{ (float) $addOp->fee }}"
+                                                               data-paid="{{ (float) ($addOp->paid_amount ?? 0) }}"
+                                                               data-coverage-type="{{ $addOp->coverage_type ?? 'insurance' }}"
+                                                               data-copay-pct="{{ $addOp->copay_percentage !== null ? (float) $addOp->copay_percentage : '' }}"
+                                                               {{ $lockSurgeryPayForReview ? 'disabled' : 'checked' }}>
+                                                    </td>
+                                                    <td>
+                                                        <div class="d-flex align-items-center gap-2">
+                                                            <i class="fas fa-procedures text-primary fs-5"></i>
+                                                            <div>
+                                                                <strong class="text-dark fs-6">{{ $addOp->surgicalOperation?->name ?? __('عملية جراحية إضافية') }}</strong>
+                                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">{{ __('عملية إضافية') }} #{{ $idx + 2 }}</span>
+                                                                @if($lockSurgeryPayForReview)
+                                                                    <span class="badge bg-warning text-dark ms-1">{{ __('معلقة لحين اعتماد الحسابات') }}</span>
+                                                                @endif
+                                                                <div class="small text-muted mt-1">
+                                                                    {{ __('أجور العملية الإضافية:') }} {{ number_format($addBd['gross_fee'], 0) }} {{ __('د.ع') }}
+                                                                    @if(!empty($addOp->notes))
+                                                                        — <span class="text-secondary">{{ $addOp->notes }}</span>
+                                                                    @endif
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td class="text-end fw-bold">
+                                                        {{ number_format($addBd['gross_fee'], 0) }} {{ __('د.ع') }}
+                                                    </td>
+                                                    <td class="text-end fw-bold text-success fs-6">
+                                                        <strong class="add-op-patient-display">{{ number_format($addBd['remaining_patient_share'], 0) }}</strong> {{ __('د.ع') }}
+                                                    </td>
+                                                    <td class="text-end text-muted fw-bold add-op-insurance-display">
+                                                        {{ number_format($addBd['insurance_share'], 0) }} {{ __('د.ع') }}
+                                                    </td>
+                                                    <td class="text-center">
+                                                        @if($addBd['is_cash'])
+                                                            <span class="badge bg-secondary text-white px-3 py-1.5 fw-bold" style="font-size: 0.82rem;">
+                                                                <i class="fas fa-coins me-1"></i>{{ __('كاش نقدي (100%)') }}
+                                                            </span>
+                                                        @else
+                                                            <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-1.5 fw-bold" style="font-size: 0.82rem;">
+                                                                <i class="fas fa-shield-alt me-1"></i>{{ __('تأمين / داخلية') }} ({{ $addBd['effective_copay_pct'] }}%)
+                                                            </span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                                @endif
+                                            @endforeach
                                         @endif
 
                                         <!-- رسوم العملية (في وضع الاسترجاع للعملية الملغاة) -->
@@ -2200,6 +2262,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     const pendingAmount = {{ $pendingAmount }};
     const remainingSurgeryFee = {{ $remainingSurgeryFee }};
+    const primarySurgeryPaidAmount = {{ (float) $primarySurgeryPaidAmount }};
     const remainingRoomFee = {{ $remainingRoomFee }};
     const remainingRoomFeeSelfPay = {{ max(0, $roomFee - $roomFeePaidAmount) }};
     const remainingRoomFeeInsurance = {{ max(0, $stayPatientShare - $roomFeePaidAmount) }};
@@ -2209,7 +2272,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const isRefundMode = {{ $isRefundMode ? 'true' : 'false' }};
     const originalPaidForRefund = {{ (float)($netPatientPaidCash > 0 ? $netPatientPaidCash : $surgeryFeePaidAmount) }};
 
-    const primarySurgeryFee = {{ (float)($surgeryFee) }};
+    const primarySurgeryFee = {{ (float) $primarySurgeryFee }};
     @php
         $addOpsJson = $surgery->additionalOperations->map(function ($o) {
             return [
@@ -2364,77 +2427,70 @@ document.addEventListener('DOMContentLoaded', function() {
             consultCopayPct = moiCopay;
         }
 
-        // 1. Surgery Fee portion
+        // 1. Primary Surgery Fee portion (العملية الأساسية الأولى فقط)
         const paySurgeryCheckbox = document.getElementById('pay_surgery_checkbox');
-        let surgeryPaidThisTime = 0;
-        if (paySurgeryCheckbox && paySurgeryCheckbox.checked) {
-            surgeryPaidThisTime = remainingSurgeryFee;
-
-            if (surgeryPaidThisTime > 0) {
-                totalApprovedPayable += surgeryPaidThisTime;
-                let sPatShare = 0;
-                let sInsShare = 0;
-
-                if (isIns) {
-                    // حساب العملية الأساسية
-                    const primaryShare = Math.min(primarySurgeryFee, surgeryPaidThisTime);
-                    const pPat = Math.round(primaryShare * (surgeryCopayPct / 100));
-                    const pIns = Math.max(0, primaryShare - pPat);
-                    sPatShare += pPat;
-                    sInsShare += pIns;
-
-                    // حساب العمليات الإضافية مع مراعاة نوع التغطية (كاش 100% vs ضمان)
-                    if (Array.isArray(additionalOpsData) && additionalOpsData.length > 0) {
-                        additionalOpsData.forEach(function(addOp) {
-                            const addFee = parseFloat(addOp.fee) || 0;
-                            if (addFee <= 0) return;
-                            const isCash = (addOp.coverage_type === 'cash');
-                            const addPct = isCash ? 100 : (addOp.copay_percentage !== null ? parseFloat(addOp.copay_percentage) : surgeryCopayPct);
-
-                            const aPat = Math.round(addFee * (addPct / 100));
-                            const aIns = Math.max(0, addFee - aPat);
-                            sPatShare += aPat;
-                            sInsShare += aIns;
-                        });
-                    }
-
-                    totalPatientShare += sPatShare;
-                    totalInsuranceShare += sInsShare;
-                } else {
-                    sPatShare = surgeryPaidThisTime;
-                    totalPatientShare += sPatShare;
-                }
-
-                const feeDisp = document.getElementById('surgery_fee_display');
-                if (feeDisp) feeDisp.textContent = numberFormat(sPatShare);
-                const insDisp = document.getElementById('surgery_insurance_display');
-                if (insDisp) insDisp.textContent = numberFormat(sInsShare) + '{{ __(' د.ع') }}';
-                selectedCount++;
-            }
-        } else if (paySurgeryCheckbox) {
-            let sPatShare = 0;
+        if (paySurgeryCheckbox) {
+            let pTargetPat = primarySurgeryFee;
+            let pTargetIns = 0;
             if (isIns) {
-                const primaryShare = Math.min(primarySurgeryFee, remainingSurgeryFee);
-                sPatShare += Math.round(primaryShare * (surgeryCopayPct / 100));
-
-                if (Array.isArray(additionalOpsData) && additionalOpsData.length > 0) {
-                    additionalOpsData.forEach(function(addOp) {
-                        const addFee = parseFloat(addOp.fee) || 0;
-                        if (addFee <= 0) return;
-                        const isCash = (addOp.coverage_type === 'cash');
-                        const addPct = isCash ? 100 : (addOp.copay_percentage !== null ? parseFloat(addOp.copay_percentage) : surgeryCopayPct);
-                        sPatShare += Math.round(addFee * (addPct / 100));
-                    });
-                }
-            } else {
-                sPatShare = remainingSurgeryFee;
+                pTargetPat = Math.round(primarySurgeryFee * (surgeryCopayPct / 100));
+                pTargetIns = Math.max(0, primarySurgeryFee - pTargetPat);
             }
-            unselectedDeferredAmount += sPatShare;
+            const pRemPat = Math.max(0, pTargetPat - primarySurgeryPaidAmount);
+            const pRemIns = primarySurgeryPaidAmount > 0 ? 0 : pTargetIns;
+
             const feeDisp = document.getElementById('surgery_fee_display');
             const insDisp = document.getElementById('surgery_insurance_display');
-            if (feeDisp) feeDisp.textContent = '0';
-            if (insDisp) insDisp.textContent = '{{ __('0 د.ع') }}';
+
+            if (paySurgeryCheckbox.checked) {
+                totalApprovedPayable += (primarySurgeryPaidAmount > 0 ? (pRemPat + pRemIns) : primarySurgeryFee);
+                totalPatientShare += pRemPat;
+                totalInsuranceShare += pRemIns;
+                if (feeDisp) feeDisp.textContent = numberFormat(pRemPat);
+                if (insDisp) insDisp.textContent = numberFormat(pRemIns) + '{{ __(' د.ع') }}';
+                selectedCount++;
+            } else {
+                unselectedDeferredAmount += pRemPat;
+                if (feeDisp) feeDisp.textContent = '0';
+                if (insDisp) insDisp.textContent = '{{ __('0 د.ع') }}';
+            }
         }
+
+        // 1.1 Additional Operations (كل عملية إضافية مستقلة بسعرها وتغطيتها)
+        document.querySelectorAll('.pay-additional-op-checkbox').forEach(function(cb) {
+            const row = cb.closest('.additional-op-row');
+            const patDisp = row ? row.querySelector('.add-op-patient-display') : null;
+            const insDisp = row ? row.querySelector('.add-op-insurance-display') : null;
+
+            const addFee = parseFloat(cb.dataset.fee) || 0;
+            const addPaid = parseFloat(cb.dataset.paid) || 0;
+            const covType = cb.dataset.coverageType || 'insurance';
+            const rawCopay = cb.dataset.copayPct;
+
+            let targetPat = addFee;
+            let targetIns = 0;
+            if (isIns && covType !== 'cash') {
+                const effPct = (rawCopay !== '' && rawCopay !== undefined) ? parseFloat(rawCopay) : surgeryCopayPct;
+                targetPat = Math.round(addFee * (effPct / 100));
+                targetIns = Math.max(0, addFee - targetPat);
+            }
+
+            const remPat = Math.max(0, targetPat - addPaid);
+            const remIns = addPaid > 0 ? 0 : targetIns;
+
+            if (cb.checked) {
+                totalApprovedPayable += (addPaid > 0 ? (remPat + remIns) : addFee);
+                totalPatientShare += remPat;
+                totalInsuranceShare += remIns;
+                if (patDisp) patDisp.textContent = numberFormat(remPat);
+                if (insDisp) insDisp.textContent = numberFormat(remIns) + '{{ __(' د.ع') }}';
+                selectedCount++;
+            } else {
+                unselectedDeferredAmount += remPat;
+                if (patDisp) patDisp.textContent = '0';
+                if (insDisp) insDisp.textContent = '{{ __('0 د.ع') }}';
+            }
+        });
 
         // 2. Room Fee portion
         const payRoomCheckbox = document.getElementById('pay_room_checkbox');

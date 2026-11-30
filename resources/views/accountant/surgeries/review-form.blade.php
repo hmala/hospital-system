@@ -28,13 +28,16 @@
                 <h3 class="fw-bold mb-0 text-dark">
                     <i class="fas fa-file-invoice-dollar text-primary me-2"></i>
                     شيت محاسبة وتصفية العملية الجراحية #{{ $surgery->id }}
+                    @if($activeAdditionalOp)
+                        <span class="badge bg-info text-dark fs-6 ms-1">العملية الإضافية #{{ $activeAdditionalOp->id }}</span>
+                    @endif
                 </h3>
-                @if($surgery->settlement)
-                    @if($surgery->settlement->status === 'posted')
+                @if($settlement)
+                    @if($settlement->status === 'posted')
                         <span class="badge bg-success px-3 py-2 fs-6">
-                            <i class="fas fa-check-double me-1"></i>تم الترحيل المحاسبي (قيد #{{ $surgery->settlement->journal_entry_id ?? '-' }})
+                            <i class="fas fa-check-double me-1"></i>تم الترحيل المحاسبي (قيد #{{ $settlement->journal_entry_id ?? '-' }})
                         </span>
-                    @elseif($surgery->settlement->status === 'distributed')
+                    @elseif($settlement->status === 'distributed')
                         <span class="badge bg-primary px-3 py-2 fs-6">
                             <i class="fas fa-lock me-1"></i>تم التقسيم (بانتظار الترحيل الحسابي)
                         </span>
@@ -51,17 +54,18 @@
             </div>
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0 flex-wrap">
-            @if($surgery->settlement)
-                <a href="{{ route('accountant.surgeries.posting', $surgery->id) }}" class="btn btn-primary shadow-sm fw-bold">
+            @if($settlement)
+                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" class="btn btn-primary shadow-sm fw-bold">
                     <i class="fas fa-book-journal-whills me-1"></i> واجهة الترحيل الحسابي
                 </a>
-                <a href="{{ route('accountant.surgeries.print_sheet', $surgery->id) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
+                <a href="{{ route('accountant.surgeries.print_sheet', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
                     <i class="fas fa-print me-1"></i> طباعة شيت التصفية
                 </a>
             @endif
-            @if($isLocked && $canReopen && $surgery->settlement?->status !== 'posted')
+            @if($isLocked && $canReopen && $settlement?->status !== 'posted')
                 <form method="POST" action="{{ route('accountant.surgeries.reopen', $surgery->id) }}" class="d-inline" onsubmit="return confirm('هل أنت متأكد من إعادة فتح شيت التصفية لإعادة التقسيم والتعديل؟');">
                     @csrf
+                    <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
                     <button type="submit" class="btn btn-outline-danger shadow-sm fw-bold">
                         <i class="fas fa-unlock me-1"></i> إعادة فتح التقسيم للتعديل
                     </button>
@@ -73,16 +77,64 @@
         </div>
     </div>
 
+    @if($surgery->additionalOperations->isNotEmpty())
+    <!-- 🔀 شريط التبديل بين العمليات الجراحية المستقلة داخل نفس الحجز -->
+    <div class="card border-primary border-opacity-25 shadow-sm rounded-3 mb-3 bg-light">
+        <div class="card-body p-2">
+            <div class="small fw-bold text-muted mb-2 px-1">
+                <i class="fas fa-layer-group text-primary me-1"></i> يحتوي هذا الحجز على عدة عمليات مستقلة — اختر العملية المطلوب تقسيمها وترحيلها:
+            </div>
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <a href="{{ route('accountant.surgeries.review', $surgery->id) }}"
+                       class="btn w-100 text-start p-2 border {{ ! $activeAdditionalOp ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold"><i class="fas fa-procedures me-1"></i> العملية الأولى (الأساسية): {{ $surgery->surgery_type }}</span>
+                            <span class="badge {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : 'bg-warning text-dark' }}">
+                                {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
+                            </span>
+                        </div>
+                        <div class="small mt-1 {{ ! $activeAdditionalOp ? 'text-white-50' : 'text-muted' }}">
+                            التسعيرة: {{ number_format((float) $surgery->surgery_fee, 0) }} د.ع
+                        </div>
+                    </a>
+                </div>
+                @foreach($surgery->additionalOperations as $idx => $addOpItem)
+                    @php
+                        $isThisActive = $activeAdditionalOp && (int) $activeAdditionalOp->id === (int) $addOpItem->id;
+                        $addOpSettled = $addOpItem->settlement;
+                        $isAddCash = ($addOpItem->coverage_type === 'cash');
+                    @endphp
+                    <div class="col-md-6">
+                        <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'op_id' => $addOpItem->id]) }}"
+                           class="btn w-100 text-start p-2 border {{ $isThisActive ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold"><i class="fas fa-plus-circle me-1"></i> العملية الإضافية #{{ $idx + 2 }}: {{ $addOpItem->surgicalOperation?->name ?? 'عملية إضافية' }}</span>
+                                <span class="badge {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : 'bg-warning text-dark' }}">
+                                    {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
+                                </span>
+                            </div>
+                            <div class="small mt-1 {{ $isThisActive ? 'text-white-50' : 'text-muted' }}">
+                                التسعيرة: {{ number_format((float) $addOpItem->fee, 0) }} د.ع | المسار: {{ $isAddCash ? 'كاش 100%' : 'تأمين/داخلية' }}
+                            </div>
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+    @endif
+
     <!-- 🌟 HERO SURGERY & INSURANCE BANNER (تكبير نوع العملية ونوع الضمان) -->
     <div class="card hero-surgery-banner shadow-sm rounded-3 mb-3">
         <div class="card-body p-3">
             <div class="row align-items-center g-3">
                 <div class="col-lg-7">
                     <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 fs-7 mb-1">
-                        <i class="fas fa-scalpel me-1"></i> العملية الجراحية المسجلة
+                        <i class="fas fa-scalpel me-1"></i> {{ $activeAdditionalOp ? 'العملية الإضافية المستقلة بالشيت' : 'العملية الجراحية المسجلة' }}
                     </span>
                     <h2 class="fw-bold text-primary mb-1 font-monospace" style="font-size: 1.85rem; letter-spacing: -0.5px;">
-                        {{ $surgery->surgery_type }}
+                        {{ $activeOperationTitle ?? $surgery->surgery_type }}
                     </h2>
                     <div class="text-muted small d-flex flex-wrap gap-3 align-items-center mt-2">
                         <span><i class="fas fa-user text-secondary me-1"></i> المريض: <strong class="text-dark fs-6">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong></span>
@@ -217,6 +269,7 @@
 
     <form method="POST" action="{{ route('accountant.surgeries.settle', $surgery->id) }}" id="settlementForm">
         @csrf
+        <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
         <input type="hidden" name="total_duration_minutes" value="{{ $durationMinutes }}">
 
         <!-- 1. Operative Header Card (بيانات الكادر، التخدير، المساعدين مع البحث اللحظي) -->

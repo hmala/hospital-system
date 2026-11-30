@@ -276,6 +276,10 @@ class PaymentVoidController extends Controller
                         ->where('payment_id', $payment->id)
                         ->update(['payment_status' => 'pending', 'payment_id' => null]);
 
+                    \App\Models\SurgeryAdditionalOperation::where('surgery_id', $surgery->id)
+                        ->where('payment_id', $payment->id)
+                        ->update(['payment_status' => 'pending', 'paid_amount' => 0, 'payment_id' => null]);
+
                     // إعادة احتساب مبالغ رسم العملية والغرفة بعد استبعاد هذا الوصل وكافة الوصولات المبطلة
                     $otherValidPayments = \App\Models\Payment::where('surgery_id', $surgery->id)
                         ->where('id', '!=', $payment->id)
@@ -294,17 +298,14 @@ class PaymentVoidController extends Controller
                         $recalcSurgeryPaid = 0.0;
                         $recalcRoomPaid = 0.0;
                         foreach ($otherValidPayments as $vp) {
-                            if (preg_match('/رسوم العملية الجراحية.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $spm)) {
-                                $recalcSurgeryPaid += (float) str_replace(',', '', $spm[1]);
-                            }
-                            if (preg_match('/أجور (?:الإقامة و)?الغرفة.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $rpm)) {
-                                $recalcRoomPaid += (float) str_replace(',', '', $rpm[1]);
-                            }
+                            $fb = $vp->getStructuredFinancialBreakdown();
+                            $recalcSurgeryPaid += $fb['surgery_patient_share'];
+                            $recalcRoomPaid += $fb['room_patient_share'];
                         }
-                        $totalSurgFee = $surgery->getTotalSurgeryPatientFee();
+                        $targetSurgFee = $surgery->getTargetPatientSurgeryFee();
                         $surgery->update([
                             'surgery_fee_paid_amount' => $recalcSurgeryPaid,
-                            'surgery_fee_paid' => $recalcSurgeryPaid >= $totalSurgFee && $totalSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
+                            'surgery_fee_paid' => $recalcSurgeryPaid >= $targetSurgFee && $targetSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
                             'room_fee_paid_amount' => $recalcRoomPaid,
                         ]);
                     }
@@ -312,8 +313,18 @@ class PaymentVoidController extends Controller
                     // مزامنة الحالة المالية للعملية
                     $surgery->refresh()->syncPaymentStatus();
 
-                    // إلغاء استحقاقات الطبيب الجراح في جدول DoctorDue المرتبطة بهذا الوصل
-                    \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
+                    // إلغاء استحقاقات الطبيب الجراح غير المصروفة في جدول DoctorDue المرتبطة بهذا الوصل
+                    \App\Models\DoctorDue::where('payment_id', $payment->id)
+                        ->where('status', '!=', 'paid')
+                        ->delete();
+                }
+
+                // توليد القيد المحاسبي العكسي ومزامنة الخزينة لإلغاء أثر القيد الخاطئ قبل إعادة التسديد
+                try {
+                    app(\App\Services\Accounting\FinancialRoutingService::class)
+                        ->reversePaymentReceipt($payment, 'rebill', $reason, $userId);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Financial routing reversal error (rebill) for payment #'.$payment->id.': '.$e->getMessage());
                 }
             } elseif ($voidType === 'partial_refund') {
                 // حالة التسوية وإعادة الفتح للاسترجاع الجزئي (Smart Re-open & Partial Refund)
@@ -394,10 +405,20 @@ class PaymentVoidController extends Controller
                             'surgery_fee_paid' => 'refunded',
                             'payment_status' => 'refunded',
                         ]);
-                        \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
+                        \App\Models\DoctorDue::where('payment_id', $payment->id)
+                            ->where('status', '!=', 'paid')
+                            ->delete();
                     }
 
                     $surgery->refresh();
+                }
+
+                // توليد قيد الاسترجاع المالي النظامي في شجرة الحسابات والخزينة
+                try {
+                    app(\App\Services\Accounting\FinancialRoutingService::class)
+                        ->recordRefundVoucher($refundPayment, $userId);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Financial routing partial refund error for payment #'.$refundPayment->id.': '.$e->getMessage());
                 }
 
                 // 4. تسجيل النشاط
@@ -485,6 +506,10 @@ class PaymentVoidController extends Controller
                         ->where('payment_id', $payment->id)
                         ->update(['payment_status' => 'pending', 'payment_id' => null]);
 
+                    \App\Models\SurgeryAdditionalOperation::where('surgery_id', $surgery->id)
+                        ->where('payment_id', $payment->id)
+                        ->update(['payment_status' => 'pending', 'paid_amount' => 0, 'payment_id' => null]);
+
                     $otherValidPayments = \App\Models\Payment::where('surgery_id', $surgery->id)
                         ->where('id', '!=', $payment->id)
                         ->whereNull('voided_at')
@@ -502,23 +527,30 @@ class PaymentVoidController extends Controller
                         $recalcSurgeryPaid = 0.0;
                         $recalcRoomPaid = 0.0;
                         foreach ($otherValidPayments as $vp) {
-                            if (preg_match('/رسوم العملية الجراحية.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $spm)) {
-                                $recalcSurgeryPaid += (float) str_replace(',', '', $spm[1]);
-                            }
-                            if (preg_match('/أجور (?:الإقامة و)?الغرفة.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $rpm)) {
-                                $recalcRoomPaid += (float) str_replace(',', '', $rpm[1]);
-                            }
+                            $fb = $vp->getStructuredFinancialBreakdown();
+                            $recalcSurgeryPaid += $fb['surgery_patient_share'];
+                            $recalcRoomPaid += $fb['room_patient_share'];
                         }
-                        $totalSurgFee = $surgery->getTotalSurgeryPatientFee();
+                        $targetSurgFee = $surgery->getTargetPatientSurgeryFee();
                         $surgery->update([
                             'surgery_fee_paid_amount' => $recalcSurgeryPaid,
-                            'surgery_fee_paid' => $recalcSurgeryPaid >= $totalSurgFee && $totalSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
+                            'surgery_fee_paid' => $recalcSurgeryPaid >= $targetSurgFee && $targetSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
                             'room_fee_paid_amount' => $recalcRoomPaid,
                         ]);
                     }
 
                     $surgery->refresh()->syncPaymentStatus();
-                    \App\Models\DoctorDue::where('payment_id', $payment->id)->delete();
+                    \App\Models\DoctorDue::where('payment_id', $payment->id)
+                        ->where('status', '!=', 'paid')
+                        ->delete();
+                }
+
+                // توليد القيد العكسي للاسترداد الكامل ومزامنة صادر الخزينة
+                try {
+                    app(\App\Services\Accounting\FinancialRoutingService::class)
+                        ->reversePaymentReceipt($payment, 'refund', $reason, $userId);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Financial routing reversal error (refund) for payment #'.$payment->id.': '.$e->getMessage());
                 }
 
                 UserActivityLogger::log(

@@ -299,7 +299,7 @@ class StaffSettlementController extends Controller
     {
         $items = collect();
 
-        // 1. العمليات الجراحية كجراح رئيسي
+        // 1. العمليات الجراحية كجراح رئيسي (العملية الأولى الأساسية)
         $surgeries = Surgery::with(['patient.user', 'settlement', 'payments'])
             ->where('doctor_id', $doctor->id)
             ->where('status', '!=', 'cancelled')
@@ -316,7 +316,12 @@ class StaffSettlementController extends Controller
             if ($surg->settlement && $surg->settlement->surgeon_share > 0) {
                 $share = (float) $surg->settlement->surgeon_share;
             } else {
-                $share = (float) $surg->calculateSurgeonFinancials()['net_earned'];
+                $primaryGross = (float) ($surg->surgery_fee ?? 0);
+                $packageDeductions = (float) $surg->payments->where('payment_type', 'surgery')->sum('doctor_deductions_amount');
+                $devicesDeductions = $surg->getDevicesTotalFee();
+                $isInsSurg = in_array($surg->insurance_type, ['hi', 'moi', 'health_insurance'], true);
+                $afterPkg = $isInsSurg ? $primaryGross : max(0.0, $primaryGross - $packageDeductions);
+                $share = max(0.0, $afterPkg - $devicesDeductions);
             }
 
             if ($share <= 0) {
@@ -349,8 +354,49 @@ class StaffSettlementController extends Controller
             ]);
         }
 
+        // 1.1 العمليات الإضافية المصفاة كجراح (شيت مستقل لكل عملية إضافية)
+        $additionalSurgeonSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->whereNotNull('additional_operation_id')
+            ->where('surgeon_id', $doctor->id)
+            ->where('surgeon_share', '>', 0)
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        foreach ($additionalSurgeonSettlements as $addSt) {
+            $addOpId = (int) $addSt->additional_operation_id;
+            $key = 'surgery_add_surgeon_'.$addOpId;
+            $settledItem = $settledMap->get($key);
+
+            $isAddCash = ($addSt->additionalOperation?->coverage_type === 'cash');
+            $coverage = 'cash';
+            if (! $isAddCash) {
+                if ($addSt->surgery?->insurance_type === 'hi' || $addSt->surgery?->insurance_type === 'health_insurance') {
+                    $coverage = 'health_insurance';
+                } elseif ($addSt->surgery?->insurance_type === 'moi' || $addSt->surgery?->insurance_type === 'police') {
+                    $coverage = 'moi';
+                }
+            }
+
+            $addOpTitle = $addSt->additionalOperation?->surgicalOperation?->name ?? 'عملية إضافية';
+            $items->push([
+                'key' => $key,
+                'service_type' => 'surgery_add_surgeon',
+                'reference_id' => $addOpId,
+                'reference_number' => 'OP-'.$addSt->surgery_id.'-ADD-'.$addOpId,
+                'service_date' => $addSt->surgery?->operation_date ? Carbon::parse($addSt->surgery->operation_date)->toDateString() : $addSt->created_at->toDateString(),
+                'patient_name' => $addSt->surgery?->patient?->name ?? 'غير محدد',
+                'service_title' => 'عملية إضافية: '.$addOpTitle.' (جراح رئيسي - حجز #'.$addSt->surgery_id.')',
+                'coverage_type' => $coverage,
+                'amount' => (float) $addSt->surgeon_share,
+                'is_settled' => (bool) $settledItem,
+                'settlement_number' => $settledItem?->settlement?->settlement_number,
+                'settled_at' => $settledItem?->settlement?->paid_at,
+            ]);
+        }
+
         // 2. العمليات الجراحية كطبيب تخدير
-        $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user'])
+        $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->where('anesthesiologist_id', $doctor->id)
             ->where('anesthesiologist_share', '>', 0)
             ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
@@ -358,24 +404,30 @@ class StaffSettlementController extends Controller
             ->get();
 
         foreach ($anesthesiaSettlements as $st) {
-            $key = 'surgery_anesthesia_'.$st->surgery_id;
+            $isAdd = ! empty($st->additional_operation_id);
+            $sType = $isAdd ? 'surgery_anesthesia_add' : 'surgery_anesthesia';
+            $refId = $isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id;
+            $key = $sType.'_'.$refId;
             $settledItem = $settledMap->get($key);
 
             $coverage = 'cash';
-            if ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+            if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+                $coverage = 'cash';
+            } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
                 $coverage = 'health_insurance';
             } elseif ($st->surgery?->insurance_type === 'moi') {
                 $coverage = 'moi';
             }
 
+            $addTitle = $isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '';
             $items->push([
                 'key' => $key,
-                'service_type' => 'surgery_anesthesia',
-                'reference_id' => $st->surgery_id,
-                'reference_number' => 'OP-'.$st->surgery_id,
+                'service_type' => $sType,
+                'reference_id' => $refId,
+                'reference_number' => $isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id),
                 'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
                 'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
-                'service_title' => 'أتعاب تخدير عن العملية #'.$st->surgery_id,
+                'service_title' => 'أتعاب تخدير عن العملية #'.$st->surgery_id.$addTitle,
                 'coverage_type' => $coverage,
                 'amount' => (float) $st->anesthesiologist_share,
                 'is_settled' => (bool) $settledItem,
@@ -439,7 +491,7 @@ class StaffSettlementController extends Controller
     {
         $items = collect();
 
-        $settlements = SurgerySettlement::with('surgery.patient.user')
+        $settlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->where(function ($q) use ($assistant) {
                 $q->where('surgical_assistant_name', $assistant->name)
                     ->orWhere('anesthesia_assistant_name', $assistant->name)
@@ -468,24 +520,30 @@ class StaffSettlementController extends Controller
                 continue;
             }
 
-            $key = 'surgery_assistant_'.$st->surgery_id.'_'.$assistant->id;
+            $isAdd = ! empty($st->additional_operation_id);
+            $sType = $isAdd ? 'surgery_assistant_add' : 'surgery_assistant';
+            $refId = $isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id;
+            $key = $sType.'_'.$refId.'_'.$assistant->id;
             $settledItem = $settledMap->get($key);
 
             $coverage = 'cash';
-            if ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+            if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+                $coverage = 'cash';
+            } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
                 $coverage = 'health_insurance';
             } elseif ($st->surgery?->insurance_type === 'moi') {
                 $coverage = 'moi';
             }
 
+            $addTitle = $isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '';
             $items->push([
                 'key' => $key,
-                'service_type' => 'surgery_assistant',
-                'reference_id' => $st->surgery_id,
-                'reference_number' => 'OP-'.$st->surgery_id,
+                'service_type' => $sType,
+                'reference_id' => $refId,
+                'reference_number' => $isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id),
                 'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
                 'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
-                'service_title' => "أتعاب ({$roleLabel}) عن العملية #{$st->surgery_id}",
+                'service_title' => "أتعاب ({$roleLabel}) عن العملية #{$st->surgery_id}{$addTitle}",
                 'coverage_type' => $coverage,
                 'amount' => $share,
                 'is_settled' => (bool) $settledItem,

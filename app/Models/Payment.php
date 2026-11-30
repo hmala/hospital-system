@@ -394,6 +394,52 @@ class Payment extends Model
     }
 
     /**
+     * استخراج التقسيم المالي المهيكل لبنود وصل العمليات (بدلاً من الاعتماد الهش على نصوص الوصف فقط)
+     */
+    public function getStructuredFinancialBreakdown(): array
+    {
+        $pkg = is_array($this->included_package_items)
+            ? $this->included_package_items
+            : (is_string($this->included_package_items) ? json_decode($this->included_package_items, true) : []);
+
+        if (is_array($pkg)) {
+            foreach ($pkg as $item) {
+                if (is_array($item) && ($item['type'] ?? '') === 'financial_breakdown') {
+                    return [
+                        'surgery_patient_share' => (float) ($item['surgery_patient_share'] ?? 0),
+                        'room_patient_share' => (float) ($item['room_patient_share'] ?? 0),
+                        'lab_patient_share' => (float) ($item['lab_patient_share'] ?? 0),
+                        'radiology_patient_share' => (float) ($item['radiology_patient_share'] ?? 0),
+                        'extra_patient_share' => (float) ($item['extra_patient_share'] ?? 0),
+                        'consultation_patient_share' => (float) ($item['consultation_patient_share'] ?? 0),
+                    ];
+                }
+            }
+        }
+
+        // Fallback للوصولات التاريخية القديمة فقط
+        $surgeryPaid = 0.0;
+        $roomPaid = 0.0;
+        $desc = (string) ($this->description ?? '');
+
+        if (preg_match('/رسوم العملية الجراحية.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $desc, $spm)) {
+            $surgeryPaid = (float) str_replace(',', '', $spm[1]);
+        }
+        if (preg_match('/أجور (?:الإقامة و)?الغرفة.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $desc, $rpm)) {
+            $roomPaid = (float) str_replace(',', '', $rpm[1]);
+        }
+
+        return [
+            'surgery_patient_share' => $surgeryPaid,
+            'room_patient_share' => $roomPaid,
+            'lab_patient_share' => 0.0,
+            'radiology_patient_share' => 0.0,
+            'extra_patient_share' => 0.0,
+            'consultation_patient_share' => 0.0,
+        ];
+    }
+
+    /**
      * استخراج وتفكيك بنود الوصل المالي للتدقيق والاسترجاع الجزئي والتسوية.
      */
     public function getItemizedBreakdown(): array

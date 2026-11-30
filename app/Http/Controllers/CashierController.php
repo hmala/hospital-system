@@ -2816,6 +2816,14 @@ class CashierController extends Controller
             $description = "استرجاع مالي للمريض: طلب {$typeName} ملغي #{$request->id}".
                 ($originalPayment ? " (عن الوصل الأصلي #{$originalPayment->receipt_number})" : '');
 
+            $cancelledInsShare = 0.0;
+            $origInsType = 'none';
+            if ($originalPayment && (float) ($originalPayment->insurance_share ?? 0) > 0) {
+                $cancelledInsShare = (float) $originalPayment->insurance_share;
+                $origInsType = $originalPayment->insurance_type ?: 'none';
+                $originalPayment->update(['claim_status' => 'cancelled']);
+            }
+
             // إنشاء سند دفع سالب (Refund)
             $refundPayment = Payment::create([
                 'patient_id' => $patientId,
@@ -2823,18 +2831,25 @@ class CashierController extends Controller
                 'request_id' => $request->id,
                 'receipt_number' => Payment::generateReceiptNumber(),
                 'amount' => -$netRefundable,
-                'total_amount' => -$netRefundable,
+                'total_amount' => -($netRefundable + $cancelledInsShare),
                 'patient_share' => -$netRefundable,
-                'insurance_share' => 0,
-                'insurance_type' => 'none',
+                'insurance_share' => -$cancelledInsShare,
+                'insurance_type' => $origInsType,
                 'copay_percentage' => 0,
-                'claim_status' => 'none',
+                'claim_status' => $cancelledInsShare > 0 ? 'cancelled' : 'none',
                 'payment_method' => $httpRequest->input('payment_method', 'cash'),
                 'payment_type' => $request->type === 'lab' ? 'lab' : 'radiology',
                 'description' => $description,
                 'notes' => $httpRequest->input('notes', 'استرجاع نقدي لطلب فحص خارجي ملغي'),
                 'paid_at' => now(),
             ]);
+
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)
+                    ->recordRefundVoucher($refundPayment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing request refund error for payment #'.$refundPayment->id.': '.$e->getMessage());
+            }
 
             // تحديث تفاصيل الطلب
             $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
@@ -3760,6 +3775,10 @@ class CashierController extends Controller
                         \App\Models\SurgeryConsultation::where('surgery_id', $surgery->id)
                             ->where('payment_status', 'paid')
                             ->update(['payment_status' => 'pending', 'payment_id' => null]);
+
+                        \App\Models\SurgeryAdditionalOperation::where('surgery_id', $surgery->id)
+                            ->where('payment_status', 'paid')
+                            ->update(['payment_status' => 'pending', 'paid_amount' => 0, 'payment_id' => null]);
                     } else {
                         \App\Models\SurgeryExtraService::where('surgery_id', $surgery->id)
                             ->whereIn('payment_id', $voidedPaymentIds)
@@ -3776,6 +3795,10 @@ class CashierController extends Controller
                         \App\Models\SurgeryConsultation::where('surgery_id', $surgery->id)
                             ->whereIn('payment_id', $voidedPaymentIds)
                             ->update(['payment_status' => 'pending', 'payment_id' => null]);
+
+                        \App\Models\SurgeryAdditionalOperation::where('surgery_id', $surgery->id)
+                            ->whereIn('payment_id', $voidedPaymentIds)
+                            ->update(['payment_status' => 'pending', 'paid_amount' => 0, 'payment_id' => null]);
                     }
                 }
 
@@ -3783,19 +3806,16 @@ class CashierController extends Controller
                 $recalcRoomPaid = 0.0;
 
                 foreach ($validPayments as $vp) {
-                    if (preg_match('/رسوم العملية الجراحية.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $spm)) {
-                        $recalcSurgeryPaid += (float) str_replace(',', '', $spm[1]);
-                    }
-                    if (preg_match('/أجور (?:الإقامة و)?الغرفة.+?- مدفوع:\s*([\d,]+)\s*د\.ع/', $vp->description, $rpm)) {
-                        $recalcRoomPaid += (float) str_replace(',', '', $rpm[1]);
-                    }
+                    $fb = $vp->getStructuredFinancialBreakdown();
+                    $recalcSurgeryPaid += $fb['surgery_patient_share'];
+                    $recalcRoomPaid += $fb['room_patient_share'];
                 }
 
-                $totalSurgFee = $surgery->getTotalSurgeryPatientFee();
+                $targetSurgFee = $surgery->getTargetPatientSurgeryFee();
 
                 $surgery->update([
                     'surgery_fee_paid_amount' => $recalcSurgeryPaid,
-                    'surgery_fee_paid' => $recalcSurgeryPaid >= $totalSurgFee && $totalSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
+                    'surgery_fee_paid' => $recalcSurgeryPaid >= $targetSurgFee && $targetSurgFee > 0 ? 'paid' : ($recalcSurgeryPaid > 0 ? 'partial' : 'pending'),
                     'room_fee_paid_amount' => $recalcRoomPaid,
                 ]);
 
@@ -3866,351 +3886,87 @@ class CashierController extends Controller
         return view('cashier.surgeries.paid', compact('payments', 'stats'));
     }
 
+    protected function authorizeAccountingStaffSettlementRedirect(): void
+    {
+        $user = Auth::user();
+        $isAccountingAuthorized = $user && (
+            $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant'])
+            || $user->can('view staff settlements')
+            || $user->can('process staff settlements')
+        );
+
+        if (! $isAccountingAuthorized) {
+            abort(403, 'حسابات وتسويات الأطباء من اختصاص قسم الحسابات حصراً.');
+        }
+    }
+
     /**
-     * حسابات الأطباء الجراحين (الشاشة الرئيسية)
+     * حسابات الأطباء الجراحين (محصورة بقسم الحسابات - إعادة توجيه لمركز التسويات)
      */
     public function surgeryDoctorAccounts(Request $request)
     {
-        $user = Auth::user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        if (! $isAdmin && (! $user || (! $user->can('view account statements') && ! $user->can('view doctor accounts') && ! $user->can('process surgery payments')))) {
-            abort(403, 'غير مصرح لك بالوصول إلى حسابات جراحي العمليات');
-        }
+        $this->authorizeAccountingStaffSettlementRedirect();
 
-        // جلب الأطباء الذين أجروا عمليات جراحية أو تخصصهم جراحة
-        $doctors = Doctor::with(['user', 'department', 'surgeries.additionalOperations', 'surgeries.medicalDevices', 'surgeries.payments'])
-            ->where(function ($q) {
-                $q->whereHas('surgeries')
-                    ->orWhere('type', 'surgeon')
-                    ->orWhere('specialization', 'like', '%جراح%');
-            })
-            ->get();
-
-        $doctorsSummary = $doctors->map(function ($doctor) {
-            $surgeries = $doctor->surgeries->filter(function ($s) {
-                if ($s->status === 'cancelled' || $s->payment_status === 'refunded') {
-                    return false;
-                }
-
-                return in_array($s->payment_status, ['paid', 'partial']) || $s->payments->where('amount', '>', 0)->isNotEmpty();
-            });
-
-            $surgeriesCount = $surgeries->count();
-            $grossFees = 0.0;
-            $packageDeductions = 0.0;
-            $devicesDeductions = 0.0;
-            $netEarned = 0.0;
-
-            foreach ($surgeries as $surgery) {
-                $fin = $surgery->calculateSurgeonFinancials();
-                $grossFees += $fin['gross_fees'];
-                $packageDeductions += $fin['package_deductions'];
-                $devicesDeductions += $fin['devices_deductions'];
-                $netEarned += $fin['net_earned'];
-            }
-
-            // مستحقات الطبيب المسددة / المصروفة
-            $totalPaid = (float) DoctorDue::where('doctor_id', $doctor->id)
-                ->where('status', 'paid')
-                ->where(function ($q) {
-                    $q->whereHas('payment', function ($pq) {
-                        $pq->where('payment_type', 'surgery');
-                    })
-                        ->orWhere('notes', 'like', '%عملي%')
-                        ->orWhere('notes', 'like', '%جراح%');
-                })
-                ->sum('amount');
-
-            $balance = max(0.0, $netEarned - $totalPaid);
-
-            $lastPaid = DoctorDue::where('doctor_id', $doctor->id)
-                ->where('status', 'paid')
-                ->where(function ($q) {
-                    $q->whereHas('payment', function ($pq) {
-                        $pq->where('payment_type', 'surgery');
-                    })
-                        ->orWhere('notes', 'like', '%عملي%')
-                        ->orWhere('notes', 'like', '%جراح%');
-                })
-                ->latest('paid_at')
-                ->first();
-
-            return (object) [
-                'doctor' => $doctor,
-                'surgeries_count' => $surgeriesCount,
-                'gross_fees' => $grossFees,
-                'package_deductions' => $packageDeductions,
-                'devices_deductions' => $devicesDeductions,
-                'net_earned' => $netEarned,
-                'total_paid' => $totalPaid,
-                'balance' => $balance,
-                'last_paid_at' => $lastPaid?->paid_at,
-            ];
-        })->sortByDesc('balance');
-
-        $totals = [
-            'total_surgeries' => $doctorsSummary->sum('surgeries_count'),
-            'total_gross' => $doctorsSummary->sum('gross_fees'),
-            'total_deductions' => $doctorsSummary->sum('package_deductions'),
-            'total_devices_deductions' => $doctorsSummary->sum('devices_deductions'),
-            'total_net' => $doctorsSummary->sum('net_earned'),
-            'total_paid' => $doctorsSummary->sum('total_paid'),
-            'total_balance' => $doctorsSummary->sum('balance'),
-        ];
-
-        return view('cashier.surgeries.doctor-accounts', compact('doctorsSummary', 'totals'));
+        return redirect()->route('accounting.staff-settlements.index');
     }
 
     /**
-     * كشف حساب الجراح التفصيلي وعملياته
+     * كشف حساب الجراح التفصيلي (محصور بقسم الحسابات - إعادة توجيه لمركز التسويات)
      */
     public function surgeryDoctorAccount(Request $request, Doctor $doctor)
     {
-        $user = Auth::user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        if (! $isAdmin && (! $user || (! $user->can('view account statements') && ! $user->can('view doctor accounts') && ! $user->can('process surgery payments')))) {
-            abort(403, 'غير مصرح لك بالوصول إلى كشف حساب الجراح');
-        }
+        $this->authorizeAccountingStaffSettlementRedirect();
 
-        $doctor->load(['user', 'department']);
-
-        $fromDate = $request->query('from_date');
-        $toDate = $request->query('to_date');
-        $paymentStatusFilter = $request->query('payment_status');
-
-        $baseQuery = Surgery::with([
-            'patient.user',
-            'department',
-            'room',
-            'additionalOperations',
-            'medicalDevices',
-            'payments' => fn ($q) => $q->where('payment_type', 'surgery')->latest(),
-            'labTests.labTest',
-            'radiologyTests.radiologyType',
-            'extraServices',
-        ])
-            ->where('doctor_id', $doctor->id);
-
-        if ($fromDate) {
-            $baseQuery->whereDate('scheduled_date', '>=', $fromDate);
-        }
-        if ($toDate) {
-            $baseQuery->whereDate('scheduled_date', '<=', $toDate);
-        }
-
-        // العمليات المعتمدة السارية (تدخل في الحسابات والرصيد المالي للجراح)
-        $validQuery = (clone $baseQuery)
-            ->where('status', '!=', 'cancelled')
-            ->where('payment_status', '!=', 'refunded')
-            ->where(function ($q) {
-                $q->whereIn('payment_status', ['paid', 'partial'])
-                    ->orWhereHas('payments', fn ($pq) => $pq->where('payment_type', 'surgery')->where('amount', '>', 0));
-            });
-
-        // العمليات الملغاة والمسترجعة (للعلم والأرشفة والتدقيق الرقابي دون التأثير المالي)
-        $cancelledQuery = (clone $baseQuery)
-            ->where(function ($q) {
-                $q->where('status', 'cancelled')
-                    ->orWhere('payment_status', 'refunded');
-            });
-
-        $allSurgeries = (clone $validQuery)->get();
-        $cancelledSurgeries = (clone $cancelledQuery)->orderBy('scheduled_date', 'desc')->get();
-
-        $grossFees = 0.0;
-        $packageDeductions = 0.0;
-        $devicesDeductions = 0.0;
-        $netEarned = 0.0;
-
-        foreach ($allSurgeries as $surgery) {
-            $fin = $surgery->calculateSurgeonFinancials();
-            $grossFees += $fin['gross_fees'];
-            $packageDeductions += $fin['package_deductions'];
-            $devicesDeductions += $fin['devices_deductions'];
-            $netEarned += $fin['net_earned'];
-        }
-
-        $totalPaid = (float) DoctorDue::where('doctor_id', $doctor->id)
-            ->where('status', 'paid')
-            ->where(function ($q) {
-                $q->whereHas('payment', function ($pq) {
-                    $pq->where('payment_type', 'surgery');
-                })
-                    ->orWhere('notes', 'like', '%عملي%')
-                    ->orWhere('notes', 'like', '%جراح%');
-            })
-            ->sum('amount');
-
-        $balance = max(0.0, $netEarned - $totalPaid);
-
-        $surgeries = $validQuery->orderBy('scheduled_date', 'desc')->paginate(15)->withQueryString();
-
-        // سجل الدفعات المصروفة للطبيب
-        $payouts = DoctorDue::with('paidBy')
-            ->where('doctor_id', $doctor->id)
-            ->where('status', 'paid')
-            ->where(function ($q) {
-                $q->whereHas('payment', function ($pq) {
-                    $pq->where('payment_type', 'surgery');
-                })
-                    ->orWhere('notes', 'like', '%عملي%')
-                    ->orWhere('notes', 'like', '%جراح%');
-            })
-            ->orderBy('paid_at', 'desc')
-            ->get();
-
-        $stats = [
-            'gross_fees' => $grossFees,
-            'package_deductions' => $packageDeductions,
-            'devices_deductions' => $devicesDeductions,
-            'net_earned' => $netEarned,
-            'total_paid' => $totalPaid,
-            'balance' => $balance,
-            'surgeries_count' => $allSurgeries->count(),
-            'cancelled_count' => $cancelledSurgeries->count(),
-        ];
-
-        return view('cashier.surgeries.doctor-account-details', compact('doctor', 'surgeries', 'cancelledSurgeries', 'payouts', 'stats', 'fromDate', 'toDate', 'paymentStatusFilter'));
+        return redirect()->route('accounting.staff-settlements.index', [
+            'staff_type' => 'doctor',
+            'staff_id' => $doctor->id,
+        ]);
     }
 
     /**
-     * صرف دفعة / تصفية رصيد للجراح
+     * صرف دفعة / تصفية رصيد للجراح (مغلق في الكاشير ومحصور بمركز تسويات الكوادر في الحسابات)
      */
     public function surgeryDoctorPayout(Request $request, Doctor $doctor)
     {
-        $user = Auth::user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        if (! $isAdmin && (! $user || (! $user->can('view doctor accounts') && ! $user->can('process surgery payments')))) {
-            abort(403, 'غير مصرح لك بصرف مستحقات الأطباء');
-        }
+        $this->authorizeAccountingStaffSettlementRedirect();
 
-        $request->validate([
-            'amount' => 'required|numeric|min:1',
-            'notes' => 'nullable|string|max:500',
-        ]);
-
-        $amount = (float) $request->input('amount');
-
-        // حساب الرصيد المتاح
-        $surgeries = Surgery::with(['additionalOperations', 'medicalDevices', 'payments'])
-            ->where('doctor_id', $doctor->id)
-            ->where('status', '!=', 'cancelled')
-            ->where('payment_status', '!=', 'refunded')
-            ->where(function ($q) {
-                $q->whereIn('payment_status', ['paid', 'partial'])
-                    ->orWhereHas('payments', fn ($pq) => $pq->where('payment_type', 'surgery')->where('amount', '>', 0));
-            })
-            ->get();
-
-        $netEarned = 0.0;
-        foreach ($surgeries as $surgery) {
-            $netEarned += $surgery->calculateSurgeonFinancials()['net_earned'];
-        }
-
-        $totalPaid = (float) DoctorDue::where('doctor_id', $doctor->id)
-            ->where('status', 'paid')
-            ->where(function ($q) {
-                $q->whereHas('payment', function ($pq) {
-                    $pq->where('payment_type', 'surgery');
-                })
-                    ->orWhere('notes', 'like', '%عملي%')
-                    ->orWhere('notes', 'like', '%جراح%');
-            })
-            ->sum('amount');
-
-        $balance = max(0.0, $netEarned - $totalPaid);
-
-        if ($amount > $balance) {
-            return back()->with('error', 'المبلغ المطلوب صرفه ('.number_format($amount, 0).' د.ع) أكبر من الرصيد المتبقي المتاح للطبيب ('.number_format($balance, 0).' د.ع).');
-        }
-
-        DB::beginTransaction();
-        try {
-            $voucherNo = 'EXP-SURG-DOC-'.now()->format('ymd').'-'.rand(1000, 9999);
-            DoctorDue::create([
-                'doctor_id' => $doctor->id,
-                'amount' => $amount,
-                'status' => 'paid',
-                'notes' => trim(($request->input('notes') ?? 'صرف مستحقات أتعاب عمليات جراحية').' [سند: '.$voucherNo.']'),
-                'paid_by_id' => $user->id,
-                'paid_at' => Carbon::now(),
-            ]);
-
-            DB::commit();
-
-            return redirect()->route('cashier.surgeries.doctor-account', $doctor)
-                ->with('success', 'تم تسجيل سند صرف مستحقات الجراح د. '.$doctor->user?->name.' بمبلغ '.number_format($amount, 0).' د.ع بنجاح.');
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->with('error', 'حدث خطأ أثناء تسجيل الصرف: '.$e->getMessage());
-        }
+        return redirect()->route('accounting.staff-settlements.index', [
+            'staff_type' => 'doctor',
+            'staff_id' => $doctor->id,
+        ])->with('warning', 'صرف مستحقات الأطباء الجراحين محصور بمركز تسوية الكوادر الطبية في قسم الحسابات بعد تقسيم العملية.');
     }
 
     /**
-     * تصفية عملية جراحية محددة للطبيب
+     * تصفية عملية جراحية محددة للطبيب (مغلقة في الكاشير ومحصورة بقسم الحسابات)
      */
     public function settleSingleSurgeryDoctorDue(Request $request, Doctor $doctor, Surgery $surgery)
     {
         $user = Auth::user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        if (! $isAdmin && (! $user || (! $user->can('view doctor accounts') && ! $user->can('process surgery payments')))) {
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => 'غير مصرح لك بصرف مستحقات الأطباء'], 403);
-            }
-            abort(403, 'غير مصرح لك بصرف مستحقات الأطباء');
-        }
-
-        $payment = $surgery->payments()->where('payment_type', 'surgery')->latest()->first();
-        if (! $payment) {
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => 'لم يتم سداد هذه العملية في الكاشير بعد'], 422);
-            }
-
-            return back()->with('error', 'لم يتم سداد هذه العملية في الكاشير بعد');
-        }
-
-        $fin = $surgery->calculateSurgeonFinancials();
-        $net = $fin['net_earned'];
-
-        $due = DoctorDue::firstOrCreate(
-            [
-                'doctor_id' => $doctor->id,
-                'payment_id' => $payment->id,
-            ],
-            [
-                'amount' => $net,
-                'status' => 'pending',
-                'notes' => 'أتعاب عملية جراحية #'.$surgery->id,
-            ]
+        $isAccountingAuthorized = $user && (
+            $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant'])
+            || $user->can('view staff settlements')
+            || $user->can('process staff settlements')
         );
 
-        if ($due->status === 'paid') {
+        if (! $isAccountingAuthorized) {
             if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => 'تم صرف مستحقات هذه العملية مسبقاً']);
+                return response()->json(['success' => false, 'message' => 'حسابات وتسويات الأطباء من اختصاص قسم الحسابات حصراً.'], 403);
             }
-
-            return back()->with('warning', 'تم صرف مستحقات هذه العملية مسبقاً');
+            abort(403, 'حسابات وتسويات الأطباء من اختصاص قسم الحسابات حصراً.');
         }
-
-        $due->update([
-            'status' => 'paid',
-            'amount' => $net,
-            'paid_by_id' => $user->id,
-            'paid_at' => Carbon::now(),
-            'notes' => trim(($due->notes ?? '').' - تم الصرف والتصفية من كشف حساب الجراح'),
-        ]);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
-                'success' => true,
-                'message' => 'تمت تصفية وصرف مستحقات العملية #'.$surgery->id.' بنجاح',
-                'paid_at' => $due->paid_at->format('Y-m-d H:i'),
-                'paid_by' => $user->name,
-            ]);
+                'success' => false,
+                'message' => 'صرف وتصفية مستحقات العمليات محصور بمركز تسويات الكوادر الطبية في الحسابات.',
+                'redirect_url' => route('accounting.staff-settlements.index', ['staff_type' => 'doctor', 'staff_id' => $doctor->id]),
+            ], 403);
         }
 
-        return back()->with('success', 'تمت تصفية وصرف مستحقات العملية بنجاح');
+        return redirect()->route('accounting.staff-settlements.index', [
+            'staff_type' => 'doctor',
+            'staff_id' => $doctor->id,
+        ])->with('warning', 'صرف وتصفية مستحقات العمليات محصور بمركز تسويات الكوادر الطبية في الحسابات.');
     }
 
     /**
@@ -4671,6 +4427,9 @@ class CashierController extends Controller
             'package_included.extra' => 'nullable|array',
             'package_included.radiology' => 'nullable|array',
             'pay_surgery' => 'nullable',
+            'pay_additional_operations' => 'nullable|array',
+            'pay_additional_operations.*' => 'integer',
+            'additional_operations_rendered' => 'nullable|boolean',
             'surgery_payment_type' => 'nullable|in:full,partial',
             'surgery_custom_amount' => 'nullable|numeric|min:1',
             'pay_room' => 'nullable',
@@ -4705,6 +4464,15 @@ class CashierController extends Controller
 
         // التحقق من تحديد عنصر واحد على الأقل للدفع
         $paySurgery = $request->has('pay_surgery');
+        $payAdditionalOps = array_map('intval', (array) $request->input('pay_additional_operations', []));
+        $hasAdditionalOpsRendered = $request->boolean('additional_operations_rendered');
+        if (! $hasAdditionalOpsRendered && $paySurgery && empty($payAdditionalOps)) {
+            $payAdditionalOps = $surgery->additionalOperations()
+                ->where('payment_status', '!=', 'paid')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->toArray();
+        }
         $payRoom = $request->has('pay_room');
         $payLabTests = $request->input('pay_lab_tests', []);
         $payRadiologyTests = $request->input('pay_radiology_tests', []);
@@ -4717,9 +4485,10 @@ class CashierController extends Controller
             $payLabTests = $surgery->labTests->pluck('id')->toArray();
             $payRadiologyTests = $surgery->radiologyTests->pluck('id')->toArray();
             $paySurgery = true;
+            $payAdditionalOps = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->toArray();
         }
 
-        if (! $paySurgery && ! $payRoom && empty($payLabTests) && empty($payRadiologyTests) && empty($payExtraServices) && empty($payConsultations)) {
+        if (! $paySurgery && empty($payAdditionalOps) && ! $payRoom && empty($payLabTests) && empty($payRadiologyTests) && empty($payExtraServices) && empty($payConsultations)) {
             return redirect()->back()
                 ->with('error', 'يرجى تحديد عنصر واحد على الأقل للدفع')
                 ->withInput();
@@ -4729,29 +4498,6 @@ class CashierController extends Controller
         try {
             $actualAmount = 0;
             $paidItems = [];
-
-            // 1. Surgery Fee Payment
-            $surgeryFeePaidThisTime = 0;
-            if ($paySurgery) {
-                if ($surgery->billing_status === 'pending_review') {
-                    throw new \Exception('تم تعديل نوع أو تفاصيل هذه العملية وما زالت بانتظار اعتماد التسعيرة الجديدة من الحسابات؛ يمكنك استلام أجور الغرفة والفحوصات الآن.');
-                }
-                $surgery->load(['additionalOperations']);
-                $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
-                $remainingSurgeryFee = max(0, $targetSurgeryFee - ($surgery->surgery_fee_paid_amount ?? 0));
-                if ($remainingSurgeryFee > 0) {
-                    if ($request->input('surgery_payment_type') === 'partial') {
-                        $customAmount = floatval($request->input('surgery_custom_amount'));
-                        if ($customAmount <= 0) {
-                            throw new \Exception('المبلغ المحدد لدفع رسوم العملية غير صالح');
-                        }
-                        $surgeryFeePaidThisTime = min($customAmount, $remainingSurgeryFee);
-                    } else {
-                        $surgeryFeePaidThisTime = $remainingSurgeryFee;
-                    }
-                    $actualAmount += $surgeryFeePaidThisTime;
-                }
-            }
 
             $insuranceType = $request->input('insurance_type', $surgery->insurance_type ?? $surgery->patient->insurance_type ?? 'none');
             $patient = $surgery->patient;
@@ -4782,44 +4528,94 @@ class CashierController extends Controller
                 $ecgCopay = $patient ? (float) $patient->getCopayPercentageFor('ecg') : $surgeryCopay;
             }
 
+            // 1. Surgery Fee Payment (فصل العملية الأساسية عن كل عملية إضافية بدقة 100%)
+            $surgeryFeePaidThisTime = 0.0;
+            $primaryFeePaidThisTime = 0.0;
             $surgeryApproved = 0.0;
             $surgeryPatientShare = 0.0;
             $surgeryInsuranceShare = 0.0;
-            if ($paySurgery && $surgeryFeePaidThisTime > 0) {
-                $surgeryApproved = (float) $surgeryFeePaidThisTime;
-                if ($isInsurance) {
-                    // حساب حصة العملية الأساسية وحصص العمليات الإضافية المنفصلة (كاش vs تأمين)
+            $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
+            $remainingSurgeryFee = max(0.0, $targetSurgeryFee - (float) ($surgery->surgery_fee_paid_amount ?? 0));
+            $paidAdditionalOpUpdates = [];
+
+            if ($paySurgery || ! empty($payAdditionalOps)) {
+                if ($surgery->billing_status === 'pending_review') {
+                    throw new \Exception('تم تعديل نوع أو تفاصيل هذه العملية وما زالت بانتظار اعتماد التسعيرة الجديدة من الحسابات؛ يمكنك استلام أجور الغرفة والفحوصات الآن.');
+                }
+
+                $surgery->load(['additionalOperations.surgicalOperation']);
+                $addOpsPaidSum = (float) $surgery->additionalOperations->sum('paid_amount');
+                $alreadyPaidPrimary = max(0.0, (float) ($surgery->surgery_fee_paid_amount ?? 0) - $addOpsPaidSum);
+
+                if ($paySurgery) {
                     $primaryOpFee = (float) ($surgery->surgery_fee ?? 0);
-                    $primaryPaidAmount = min($primaryOpFee, $surgeryApproved);
-                    $primaryPatShare = round($primaryPaidAmount * ($surgeryCopay / 100.0), 2);
-                    $primaryInsShare = max(0.0, $primaryPaidAmount - $primaryPatShare);
+                    $primaryPatTarget = $isInsurance ? round($primaryOpFee * ($surgeryCopay / 100.0), 2) : $primaryOpFee;
+                    $primaryInsTarget = $isInsurance ? max(0.0, $primaryOpFee - $primaryPatTarget) : 0.0;
+                    $remPrimaryPat = max(0.0, $primaryPatTarget - $alreadyPaidPrimary);
+                    $isPrimaryZeroExempt = $isInsurance && $primaryPatTarget <= 0 && $primaryOpFee > 0 && $surgery->surgery_fee_paid !== 'paid';
 
-                    $additionalPatShare = 0.0;
-                    $additionalInsShare = 0.0;
+                    if ($remPrimaryPat > 0 || $isPrimaryZeroExempt) {
+                        if ($request->input('surgery_payment_type') === 'partial' && $remPrimaryPat > 0) {
+                            $customAmount = floatval($request->input('surgery_custom_amount'));
+                            if ($customAmount <= 0) {
+                                throw new \Exception('المبلغ المحدد لدفع رسوم العملية غير صالح');
+                            }
+                            $pPat = min($customAmount, $remPrimaryPat);
+                            $pIns = $alreadyPaidPrimary > 0 ? 0.0 : $primaryInsTarget;
+                            $pAppr = $pPat + $pIns;
+                        } else {
+                            $pPat = $remPrimaryPat;
+                            $pIns = $alreadyPaidPrimary > 0 ? 0.0 : $primaryInsTarget;
+                            $pAppr = $alreadyPaidPrimary > 0 ? ($pPat + $pIns) : $primaryOpFee;
+                        }
 
+                        $primaryFeePaidThisTime = $pPat;
+                        $surgeryFeePaidThisTime += $pPat;
+                        $surgeryApproved += $pAppr;
+                        $surgeryPatientShare += $pPat;
+                        $surgeryInsuranceShare += $pIns;
+                        $actualAmount += $pPat;
+
+                        if ($isInsurance) {
+                            $paidItems[] = 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع (إجمالي التسعيرة: '.number_format($pAppr, 0).' د.ع | نسبة التحمل: '.$surgeryCopay.'%)';
+                        } else {
+                            $paidItems[] = 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع';
+                        }
+                    }
+                }
+
+                if (! empty($payAdditionalOps)) {
                     foreach ($surgery->additionalOperations as $addOp) {
-                        $addFee = (float) ($addOp->fee ?? 0);
-                        if ($addFee <= 0) {
+                        if (! in_array((int) $addOp->id, $payAdditionalOps, true) || $addOp->payment_status === 'paid') {
+                            continue;
+                        }
+                        $bd = $addOp->calculatePricingBreakdown($surgery, $insuranceType, $surgeryCopay);
+                        $remAddPat = $bd['remaining_patient_share'];
+                        $remAddIns = $bd['paid_amount'] > 0 ? 0.0 : $bd['insurance_share'];
+                        $addAppr = $bd['paid_amount'] > 0 ? ($remAddPat + $remAddIns) : $bd['gross_fee'];
+
+                        if ($remAddPat <= 0 && ! ($isInsurance && ! $bd['is_cash'] && $bd['gross_fee'] > 0)) {
                             continue;
                         }
 
-                        $isAddCash = ($addOp->coverage_type === 'cash');
-                        $addPct = $isAddCash ? 100.0 : ($addOp->copay_percentage !== null ? (float) $addOp->copay_percentage : $surgeryCopay);
+                        $surgeryFeePaidThisTime += $remAddPat;
+                        $surgeryApproved += $addAppr;
+                        $surgeryPatientShare += $remAddPat;
+                        $surgeryInsuranceShare += $remAddIns;
+                        $actualAmount += $remAddPat;
 
-                        $pShare = round($addFee * ($addPct / 100.0), 2);
-                        $iShare = max(0.0, $addFee - $pShare);
+                        $opName = $addOp->surgicalOperation?->name ?? 'عملية جراحية إضافية';
+                        if ($isInsurance && ! $bd['is_cash']) {
+                            $paidItems[] = 'رسوم العملية الجراحية الإضافية ('.$opName.') - مدفوع: '.number_format($remAddPat, 0).' د.ع (إجمالي التسعيرة: '.number_format($addAppr, 0).' د.ع | نسبة التحمل: '.$bd['effective_copay_pct'].'%)';
+                        } else {
+                            $paidItems[] = 'رسوم العملية الجراحية الإضافية ('.$opName.' - كاش 100%) - مدفوع: '.number_format($remAddPat, 0).' د.ع';
+                        }
 
-                        $additionalPatShare += $pShare;
-                        $additionalInsShare += $iShare;
+                        $paidAdditionalOpUpdates[] = [
+                            'model' => $addOp,
+                            'paid_delta' => $remAddPat,
+                        ];
                     }
-
-                    $surgeryPatientShare = $primaryPatShare + $additionalPatShare;
-                    $surgeryInsuranceShare = $primaryInsShare + $additionalInsShare;
-                    $paidItems[] = 'رسوم العملية الجراحية (الأساسية والإضافية)'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($surgeryPatientShare, 0).' د.ع (إجمالي التسعيرة: '.number_format($surgeryApproved, 0).' د.ع | نسبة التحمل: '.$surgeryCopay.'%)';
-                } else {
-                    $surgeryPatientShare = $surgeryApproved;
-                    $surgeryInsuranceShare = 0.0;
-                    $paidItems[] = 'رسوم العملية الجراحية (الأساسية والإضافية)'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($surgeryPatientShare, 0).' د.ع';
                 }
             }
 
@@ -5204,6 +5000,20 @@ class CashierController extends Controller
             }
             $description .= "\nالعناصر المدفوعة:\n- ".implode("\n- ", $paidItems);
 
+            $effectiveSurgShareForBreakdown = $isPartialPayment
+                ? max(0.0, min($remainingSurgeryFee, $patientPaidAmount - ($roomPatientShare + $labPatientShare + $radPatientShare + $extraPatientShare + $consultationPatientShare)))
+                : $surgeryPatientShare;
+
+            $includedPackageItems[] = [
+                'type' => 'financial_breakdown',
+                'surgery_patient_share' => (float) $effectiveSurgShareForBreakdown,
+                'room_patient_share' => (float) $roomPatientShare,
+                'lab_patient_share' => (float) $labPatientShare,
+                'radiology_patient_share' => (float) $radPatientShare,
+                'extra_patient_share' => (float) $extraPatientShare,
+                'consultation_patient_share' => (float) $consultationPatientShare,
+            ];
+
             // إنشاء سجل الدفع
             $payment = Payment::create([
                 'patient_id' => $surgery->patient_id,
@@ -5241,22 +5051,40 @@ class CashierController extends Controller
                 \Log::warning('Financial routing error for surgery payment #'.$payment->id.': '.$e->getMessage());
             }
 
-            // تحديث مبالغ وحالة رسوم العملية
-            if ($paySurgery) {
-                $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
+            // تحديث مبالغ وحالة رسوم العملية والعمليات الإضافية
+            if ($paySurgery || ! empty($paidAdditionalOpUpdates)) {
                 if ($isPartialPayment) {
-                    $ancillariesPaid = $roomPatientShare + $labPatientShare + $radPatientShare + $extraPatientShare;
+                    $ancillariesPaid = $roomPatientShare + $labPatientShare + $radPatientShare + $extraPatientShare + $consultationPatientShare;
                     $creditedToSurgery = max(0.0, $patientPaidAmount - $ancillariesPaid);
-                    $newSurgeryFeePaidAmount = ($surgery->surgery_fee_paid_amount ?? 0) + min($creditedToSurgery, $remainingSurgeryFee);
+                    $surgeryDelta = min($creditedToSurgery, $remainingSurgeryFee);
                 } else {
-                    $newSurgeryFeePaidAmount = ($surgery->surgery_fee_paid_amount ?? 0) + $surgeryFeePaidThisTime;
+                    $surgeryDelta = $surgeryFeePaidThisTime;
                 }
-                $surgeryFeePaidStatus = $newSurgeryFeePaidAmount >= $targetSurgeryFee ? 'paid' : 'partial';
 
-                $surgery->update([
+                foreach ($paidAdditionalOpUpdates as $upd) {
+                    $addOpModel = $upd['model'];
+                    $newAddPaid = (float) ($addOpModel->paid_amount ?? 0) + (float) $upd['paid_delta'];
+                    $addOpModel->update([
+                        'payment_status' => 'paid',
+                        'paid_amount' => $newAddPaid,
+                        'payment_id' => $payment->id,
+                    ]);
+                }
+
+                $newSurgeryFeePaidAmount = ($surgery->surgery_fee_paid_amount ?? 0) + $surgeryDelta;
+                $surgeryFeePaidStatus = $newSurgeryFeePaidAmount >= $targetSurgeryFee ? 'paid' : ($newSurgeryFeePaidAmount > 0 ? 'partial' : 'pending');
+
+                $surgeryUpdatePayload = [
                     'surgery_fee_paid_amount' => $newSurgeryFeePaidAmount,
                     'surgery_fee_paid' => $surgeryFeePaidStatus,
-                ]);
+                ];
+                if ($isInsurance) {
+                    $surgeryUpdatePayload['insurance_type'] = $insuranceType;
+                    if ($surgery->copay_percentage === null || $hasManualCopay) {
+                        $surgeryUpdatePayload['copay_percentage'] = $surgeryCopay;
+                    }
+                }
+                $surgery->update($surgeryUpdatePayload);
 
                 // تسجيل استحقاق الطبيب الجراح الصافي في جدول DoctorDue (بعد خصم الباقة والأجهزة الطبية)
                 if ($surgery->doctor_id) {
@@ -5657,6 +5485,13 @@ class CashierController extends Controller
                 'is_inclusive' => false,
                 'paid_at' => Carbon::now(),
             ]);
+
+            // توليد قيد الاسترجاع المالي النظامي في شجرة الحسابات ومزامنة صادر الخزينة
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordRefundVoucher($payment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing error for surgery refund #'.$payment->id.': '.$e->getMessage());
+            }
 
             if ($isCancelled) {
                 // ضبط المبالغ المدفوعة وتعيين الحالة كمسترجعة ومسواة

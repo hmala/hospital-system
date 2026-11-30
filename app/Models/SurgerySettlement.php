@@ -39,6 +39,11 @@ class SurgerySettlement extends Model
         return $this->belongsTo(Surgery::class);
     }
 
+    public function additionalOperation()
+    {
+        return $this->belongsTo(SurgeryAdditionalOperation::class, 'additional_operation_id');
+    }
+
     public function settledBy()
     {
         return $this->belongsTo(User::class, 'settled_by');

@@ -269,7 +269,12 @@ class Surgery extends Model
 
     public function settlement()
     {
-        return $this->hasOne(SurgerySettlement::class);
+        return $this->hasOne(SurgerySettlement::class)->whereNull('additional_operation_id');
+    }
+
+    public function settlements()
+    {
+        return $this->hasMany(SurgerySettlement::class);
     }
 
     public function getSurgeryNameAttribute()
@@ -474,8 +479,10 @@ class Surgery extends Model
             }
         }
 
-        $isInsurance = in_array($this->insurance_type, ['hi', 'moi'])
-            || in_array($this->patient?->insurance_type, ['hi', 'moi']);
+        $effectiveInsuranceType = $this->insurance_type ?: ($this->patient?->insurance_type ?: 'none');
+        $isHi = ($effectiveInsuranceType === 'hi');
+        $isMoi = ($effectiveInsuranceType === 'moi');
+        $isInsurance = ($isHi || $isMoi);
 
         $standardRoomPrice = HealthInsuranceStayTier::getStandardRoomPrice();
         $dailyFee = (float) $room->daily_fee;
@@ -488,7 +495,7 @@ class Surgery extends Model
         $patientStayShare = 0.0;
         $insuranceStayShare = 0.0;
 
-        if ($isInsurance) {
+        if ($isHi) {
             for ($night = 1; $night <= $totalNights; $night++) {
                 $nightFig = HealthInsuranceStayTier::calculateNightFigures($night, $room, (bool) $this->is_inpatient);
                 $tier = HealthInsuranceStayTier::getTierForDay($night);
@@ -511,6 +518,55 @@ class Surgery extends Model
                     'tier_name' => $isFreeFirstNight ? 'الليلة الأولى (مشمولة بالعملية)' : ($this->is_inpatient && $night === 1 ? 'الليلة الأولى (رقود سريري)' : ($tier?->name ?? 'إقامة')),
                     'copay_percentage' => $nightCopayPct,
                     'standard_price' => $standardRoomPrice,
+                    'regular_patient_share' => $regPat,
+                    'regular_insurance_share' => $regIns,
+                    'upgrade_diff' => $upDiff,
+                    'patient_share' => $pShare,
+                    'insurance_share' => $iShare,
+                    'total_night_fee' => $pShare + $iShare,
+                ];
+            }
+
+            $initialFee = $nightsBreakdown[0]['patient_share'] ?? 0;
+            $extraNightsFee = max(0.0, ($patientStayShare + $insuranceStayShare) - ($nightsBreakdown[0]['total_night_fee'] ?? 0));
+            $totalFee = $patientStayShare + $insuranceStayShare;
+        } elseif ($isMoi) {
+            if ($this->copay_percentage !== null && is_numeric($this->copay_percentage)) {
+                $moiCopayPct = (float) $this->copay_percentage;
+            } elseif ($this->patient?->copay_percentage !== null && is_numeric($this->patient->copay_percentage)) {
+                $moiCopayPct = (float) $this->patient->copay_percentage;
+            } else {
+                $moiCopayPct = 15.0;
+            }
+
+            $moiBasePrice = $isUpgrade ? $standardRoomPrice : ($dailyFee > 0 ? $dailyFee : $standardRoomPrice);
+
+            for ($night = 1; $night <= $totalNights; $night++) {
+                $isFreeFirstNight = (! $this->is_inpatient) && ($night === 1);
+                $nightCopayPct = $isFreeFirstNight ? 0.0 : $moiCopayPct;
+
+                if ($isFreeFirstNight) {
+                    $regPat = 0.0;
+                    $regIns = 0.0;
+                } else {
+                    $regPat = round($moiBasePrice * ($moiCopayPct / 100.0), 2);
+                    $regIns = max(0.0, round($moiBasePrice - $regPat, 2));
+                }
+
+                $upDiff = $isUpgrade ? $upgradeDiffDaily : 0.0;
+                $pShare = $regPat + $upDiff;
+                $iShare = $regIns;
+
+                $patientStayShare += $pShare;
+                $insuranceStayShare += $iShare;
+
+                $nightsBreakdown[] = [
+                    'night_number' => $night,
+                    'tier_name' => $isFreeFirstNight
+                        ? 'الليلة الأولى (مشمولة بالعملية)'
+                        : ($this->is_inpatient && $night === 1 ? 'الليلة الأولى (رقود سريري - داخلية)' : 'ليلة إقامة إضافية (قوى الأمن الداخلي)'),
+                    'copay_percentage' => $nightCopayPct,
+                    'standard_price' => $moiBasePrice,
                     'regular_patient_share' => $regPat,
                     'regular_insurance_share' => $regIns,
                     'upgrade_diff' => $upDiff,
@@ -790,27 +846,58 @@ class Surgery extends Model
     }
 
     /**
+     * حساب المبلغ المستحق فعلياً نقداً على المريض للعملية الأولى (الأساسية) فقط
+     */
+    public function getPrimaryTargetPatientSurgeryFee(?string $overrideInsType = null, ?float $overrideCopay = null): float
+    {
+        $insuranceType = $overrideInsType ?: ($this->insurance_type ?: ($this->patient?->insurance_type ?: 'none'));
+        $isInsurance = in_array($insuranceType, ['hi', 'moi'], true);
+        $primaryFee = (float) ($this->surgery_fee ?? 0);
+
+        if (! $isInsurance) {
+            return $primaryFee;
+        }
+
+        if ($overrideCopay !== null) {
+            $copayPercentage = $overrideCopay;
+        } elseif ($this->copay_percentage !== null && is_numeric($this->copay_percentage)) {
+            $copayPercentage = (float) $this->copay_percentage;
+        } elseif ($insuranceType === 'hi' && $this->patient?->healthInsuranceCategory) {
+            $copayPercentage = (float) $this->patient->getCopayPercentageFor('surgery');
+        } elseif ($this->patient?->copay_percentage !== null && is_numeric($this->patient->copay_percentage)) {
+            $copayPercentage = (float) $this->patient->copay_percentage;
+        } else {
+            $copayPercentage = 15.0;
+        }
+
+        return (float) round($primaryFee * ($copayPercentage / 100.0));
+    }
+
+    /**
      * حساب المبلغ المستحق فعلياً نقداً على المريض للعملية الجراحية (مع مراعاة الضمان الصحي وقوى الأمن إن وجد)
      */
     public function getTargetPatientSurgeryFee(): float
     {
-        $totalFee = $this->getTotalSurgeryPatientFee();
         $insuranceType = $this->insurance_type ?: ($this->patient?->insurance_type ?: 'none');
+        $isInsurance = in_array($insuranceType, ['hi', 'moi'], true);
 
-        if (! in_array($insuranceType, ['hi', 'moi'], true)) {
-            return $totalFee;
+        if (! $isInsurance) {
+            return $this->getTotalSurgeryPatientFee();
         }
 
-        $copayPercentage = 100.0;
-        if ($this->copay_percentage !== null && is_numeric($this->copay_percentage)) {
-            $copayPercentage = (float) $this->copay_percentage;
-        } elseif ($insuranceType === 'hi' && $this->patient?->healthInsuranceCategory) {
-            $copayPercentage = (float) $this->patient->getCopayPercentageFor('surgery');
-        } elseif ($this->patient?->copay_percentage !== null) {
-            $copayPercentage = (float) $this->patient->copay_percentage;
+        $primaryPatientShare = $this->getPrimaryTargetPatientSurgeryFee($insuranceType);
+
+        $additionalOps = $this->relationLoaded('additionalOperations')
+            ? $this->additionalOperations
+            : $this->additionalOperations()->get();
+
+        $additionalPatientShare = 0.0;
+        foreach ($additionalOps as $addOp) {
+            $breakdown = $addOp->calculatePricingBreakdown($this, $insuranceType);
+            $additionalPatientShare += $breakdown['patient_share'];
         }
 
-        return round($totalFee * ($copayPercentage / 100));
+        return (float) round($primaryPatientShare + $additionalPatientShare);
     }
 
     /**

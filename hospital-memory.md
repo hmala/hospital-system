@@ -79,6 +79,37 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 353 (2026-12-01 — `main`) — فصل عرض وتسديد وتقسيم العمليات الإضافية كصفوف وعمليات مستقلة داخل نفس الحجز والكاشير والحسابات، وإصلاح احتساب الضمان والكاش في شاشة الدفع (Independent Additional Operations Rows in Surgery Cashier, Dual Accountant Settlement Sheets & Staff Payout Separation)**:
+  * **قاعدة البيانات والموديلات (`SurgeryAdditionalOperation`, `SurgerySettlement`, `Surgery`)**:
+    - إضافة أعمدة تتبع الدفع (`payment_status`, `paid_amount`, `payment_id`) في `surgery_additional_operations`، وحقل `additional_operation_id` في `surgery_settlements` لتمكين وجود شيت تصفية وقيد ترحيل محاسبي مستقل لكل عملية داخل نفس الحجز.
+    - بناء دالة `SurgeryAdditionalOperation::calculatePricingBreakdown()` ودالة `Surgery::getPrimaryTargetPatientSurgeryFee()`، وتحديث `SurgeryController::update` و `surgeries/edit.blade.php` للحفاظ على سجل الدفع والتصفية للعمليات الإضافية عند تعديل الحجز.
+  * **شاشة دفع كاشير العمليات والوصولات (`payment-form.blade.php`, `CashierController`, `PaymentVoidController`, `receipt.blade.php`)**:
+    - إظهار كل عملية إضافية بسطر رئيسي كبير ومستقل تحت العملية الأولى مباشرة بنفس التصميم، مع عرض مسار تغطيتها الفعلي من الحجز (`كاش 100%` أو `تأمين/داخلية`) وإصلاح خطأ الجافاسكربت القديم الذي كان يقتطع العملية الأولى ويشوه مطالبة الضمان.
+    - إتاحة تسديد العمليتين معاً بوصل واحد أو تسديد أي عملية منهما بشكل مستقل عبر `pay_additional_operations[]`، وتفصيل كل عملية على الوصل المطبوع، وتصفير حالة العملية الإضافية عند إبطال الوصل.
+  * **شاشات المحاسب وتسويات الكوادر (`AccountantController`, `review-form.blade.php`, `posting.blade.php`, `StaffSettlementController`)**:
+    - إضافة شريط بطاقات التبديل العلوي في شيت التصفية والترحيل للتنقل بين العملية الأولى والعمليات الإضافية، وترحيل قيد محاسبي مستقل لكل عملية (مثلاً الأولى داخلية 15% باستقطاع 2% والثانية كاش 100% صافي)، وظهورهما كسطور مستقلة للصرف في `/accounting/staff-settlements`.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
+  * **ضمان الجودة**:
+    - التحقق المباشر من أرقام العملية الحية `#58` (`150,000` للمريض + `850,000` مطالبة داخلية للأولى، و`1,000,000` كاش للثانية = `1,150,000` للعمليتين).
+    - إنشاء واجتياز اختبار الميزة `tests/Feature/SurgerySeparateRowCashierAndDualSettlementTest.php` واجتياز 27 اختباراً (262 assertions) وفحص `Laravel Pint` (PASS).
+
+- **المرحلة 352 (2026-12-01 — `main`) — توحيد المسار المالي والمحاسبي بين الكاشير والخزينة وشجرة الحسابات، تصحيح حسابات عمليات وإقامة قوى الأمن الداخلي، القيود العكسية لفتح الوصل والاسترجاع، والبيانات المهيكلة (Unified Cashier-Treasury-GL Pipeline, MOI Stay & Additional Ops Pricing Fix, Automated Rebill/Refund Reversal Entries & Structured Breakdown)**:
+  * **توحيد المسار المالي المركزي (`FinancialRoutingService.php` & `PaymentObserver.php`)**:
+    - ترقية `recordPaymentReceipt` لاعتماد المبلغ النقدي المقبوض فعلياً بعد الخصم الإداري أو الدفع الجزئي أو الإعفاء الصفري، ومزامنة حركة الخزينة (`FinancialTransaction`) تلقائياً مع قيد اليومية (`JournalEntry`).
+    - إضافة دالة `reversePaymentReceipt` لتوليد قيد تسوية عكسي مزدوج متوازن (`Reversal Entry`) وإزالة/عكس حركة الخزينة عند إبطال الوصل أو إعادة فتحه للتصحيح (`Rebill`) لمنع تضاعف الكاش والإيراد دفترياً.
+    - إضافة دالة `recordRefundVoucher` لتوليد سند قيد استرجاع مالي نظامي متوازن (مدين وسيط المقبوضات / دائن الصندوق وذمة التأمين) ومزامنة صادر الخزينة لوصولات الاسترجاع السالبة.
+    - ربط صرف مستحقات الكوادر الطبية (`recordDoctorPayoutVoucher` وصرف الجراحين) بتسجيل حركة صادر رسمية في الخزينة المركزية (`doctor_payout`).
+  * **تصحيح رسوم العمليات الإضافية وإقامة قوى الأمن الداخلي (`Surgery.php` & `CashierController.php`)**:
+    - إعادة بناء `Surgery::getTargetPatientSurgeryFee()` ودالة الدفع لفصل حصة العملية الأساسية عن كل عملية إضافية بحسب مسار تغطيتها المستقل (كاش 100% أو نسبة تأمين مخصصة) وإنهاء الخصم المزدوج.
+    - فصل مريض قوى الأمن الداخلي (`moi`) في `Surgery::calculateStayDetails()` عن شرائح الضمان الصحي التصاعدية، وتطبيق نسبة عقد الداخلية الثابتة (15% أو 0% للشهداء والجرحى) لليالي الإضافية مع احتساب فرق الترقية لغرف VIP نقداً 100%.
+  * **البيانات المهيكلة وتصفية مطالبات التأمين (`Payment.php`, `PaymentVoidController.php`, `HealthInsuranceClaimController.php`)**:
+    - تخزين تقسيم البنود المالي المهيكل (`financial_breakdown`) في جدول الدفعات واستدعاؤه عبر `Payment::getStructuredFinancialBreakdown()` بدلاً من الاعتماد الهش على نصوص `Regex`.
+    - حماية مستحقات الأطباء المصروفة مسبقاً (`status = paid`) من الحذف العشوائي عند فتح الوصل، واستبعاد الوصولات الملغاة والمسترجعة من كشوفات وإكسل مطالبات التأمين.
+  * **ضمان الجودة والاختبارات الآلية**:
+    - كتابة واجتياز حزمة الاختبارات الشاملة `tests/Feature/CashierAccountingUnifiedPipelineAndMoiFixesTest.php` واجتياز 29 اختبار ميزة مترابطاً (196 assertions) بنجاح تام، وتنسيق الكود بـ `Laravel Pint` (PASS).
+
 - **المرحلة 351 (2026-11-30 — `main`) — إتمام واجهة استرجاع وتسوية العمليات الجراحية الملغاة وتفعيل تفاعل أزرار (مشمول/منفصل) وحساب الاستقطاع المالي بدقة (Cancelled Surgery Settlement & Partial Refund Interactivity, Package Inclusion Controls & Negative Voucher Issuance)**:
   * **تفعيل التفاعل الحي للأزرار وأدوات التحكم (`payment-form.blade.php`)**:
     - إزالة التوقف المبكر القديم في `calculateSelectedAmount()` والسماح بحلقة تدقيق البنود `.item-row` بالعمل الكامل.
@@ -89,6 +120,9 @@
     - معالجة إلغاء مستحقات الأطباء غير المدفوعة بأمان متوافق مع كافة قواعد البيانات عبر Eloquent دون `DB::raw("CONCAT(...)")`.
     - إنشاء سجل دفع سالب رسمي يمثل **وصل استرجاع مالي** مرتبط بالوصل الأصلي.
     - قفل العملية كـ `refunded`.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - إضافة واجتياز اختبار الميزة الشامل `test_cancelled_surgery_refund_processes_deductions_and_package_inclusion` في `CashierSurgeryVoidAndReceiptTest` (5 passed, 28 assertions).
     - تنسيق وفحص الأكواد بأداة `Laravel Pint` (PASS).
@@ -140,6 +174,9 @@
   * **المحور الرابع: تصفية طباعة الوصفة الطبية وصلاحيات طباعة التحاليل**:
     - تصفية العلاجات في نموذج طباعة الوصفة (`resources/views/nicu/print/prescription.blade.php`) لاستثناء الأدوية المتوقفة أو الملغاة (`stopped_at IS NULL && status !== 'cancelled'`)، وإضافة عمود مدة الاستخدام (`duration_days`).
     - حل مشكلة الخطأ 403 Forbidden عند محاولة طباعة نتائج التحاليل من إضبارة الخديج: منح صلاحية `view lab tests` و `view radiology` لأدوار `nicu_doctor` و `nicu_nurse` في `RolesAndPermissionsSeeder` وتحديث شروط التحقق في `LabStaffController` و `RadiologyStaffController`.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - كتابة حزمة اختبارات ميزة متكاملة `tests/Feature/NicuMoiInsuranceAndTwoStepDischargeTest.php` واجتياز كافة الاختبارات الـ 7 بنجاح تام (7 passed, 36 assertions).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
@@ -175,6 +212,9 @@
     - تحسين عرض رقم الحاضنة في جدول الخدج ليعتمد رقم الحاضنة الفعلي `incubator_number` (مثل `#INC-03`) بدلاً من المعرف الرقمي الداخلي.
   * **شريط أدوات الفلترة والبحث الموحد**:
     - نقل أدوات التاريخ (اليوم، أمس، الأسبوع، الشهر، الكل، وتاريخ مخصص) والبحث السريع إلى شريط أدوات مريح ونظيف أسفل التبويبات مزود بشارة تعريفية ديناميكية توضح التبويب المعروض حالياً.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - كتابة اختبار ميزة شامل `tests/Feature/RadiologyUnifiedTabsAndNicuLayoutTest.php` واجتيازه بالكامل جنباً إلى جنب مع `RadiologyPriorPendingRequestsTabTest` (9 passed, 73 assertions).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
@@ -232,6 +272,9 @@
       1. رسوم ضمان قوى الأمن الداخلي (2%) تقيد على حساب `2328`.
       2. صافي إيراد المستشفى من نسبة الداخلية (13%) عند تسديد المريض 15% يقيد على حساب صالة العمليات `4312111`.
     - تحديث دالة الترحيل المحاسبي `postSurgerySettlementEntry` وواجهة الترحيل `postingStage` لإنشاء أسطر القيد المحاسبي المتوازن متضمنة هذه الحسابات ومراكز كلفتها بالكامل.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - إضافة اختبار ميزة شامل `test_review_form_renders_package_inclusion_warnings_and_health_insurance_breakdown` واجتياز حزمة الاختبارات بالكامل (`SurgeryAccountantSettlementTest.php` -> 7 passed, 74 assertions).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
@@ -246,6 +289,9 @@
     - **المحرك المحاسبي في الكنترولر ([PaymentVoidController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/PaymentVoidController.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php))**: إنشاء سند استرجاع نقدي رسمي متسلسل (`amount = -650,000 د.ع`) للمبلغ المسترجع فقط، وتوثيق الخدمات المنفذة المستبقاة (`115,000 د.ع`) لتبقى مبيعات وإيرادات قائمة ومثبتة للمستشفى، وتحديث حالة الوصل الأصلي إلى `partial_refund`.
     - **شاشة كاشير العمليات ([payment-form.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/surgeries/payment-form.blade.php))**: إدراج بطاقة ذكية بارزة عند إلغاء العملية تمكن الكاشير بنقرة واحدة من فتح شاشة تصفية وتسوية بنود الوصل المسدد.
     - **قالب الطباعة الحراري ([receipt-print.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/receipt-print.blade.php))**: إظهار شارة `⚠️ سند استرجاع مالي وتسوية (REFUND)` مع رقم الوصل الأصلي المرجعي، تفصيل بنود الخدمات المسترجعة في جدول الأسعار، وإظهار صندوق مستقل للخدمات المنفذة المستبقاة بالمستشفى.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - كتابة واجتياز اختبار ميزة شامل `test_smart_reopen_and_partial_refund_for_cancelled_surgery_with_executed_services` في `CashierSurgeryVoidAndReceiptTest.php` بنجاح (`5 passed, 32 assertions`).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
@@ -258,6 +304,9 @@
     - احتساب حصة المريض الفعلية لسطر العملية: `$price = round($price * ($copayPct / 100));` وتوثيق نسبة التحمل في اسم الخدمة: `رسوم العملية: [نوع العملية] (حصة المريض [النسبة]%)`.
     - ضبط تمييز البنود المشمولة بالباقة لتأخذ سعر `0 د.ع` وتكتب بجانبها `(مشمول بالباقة)`.
     - تحديث `CashierController::processSurgeryPayment` ليسجل صافي حصة المريض الصريحة في نص `مدفوع` لسطر العملية مع حفظ إجمالي التسعيرة ونسبة التحمل توثيقياً.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - مطابقة الوصل رقم 6691 بنجاح تام: سطر العملية أصبح `131,250 د.ع`، ومجموع جدول الخدمات المطبوعة أصبح `246,250 د.ع` مساوياً بالفلس للمبلغ المقبوض.
     - اجتياز اختبارات كاشير العمليات `CashierSurgeryVoidAndReceiptTest` بنجاح (`4 passed, 17 assertions`).
@@ -281,6 +330,9 @@
   * **الصلاحيات والقائمة الجانبية**:
     - إضافة رابط `[ 🩺 تسوية وكشوفات الكوادر الطبية ]` في السايدبار تحت قسم الحسابات العامة.
     - تسجيل صلاحيات Spatie: `view staff settlements` و `process staff settlements`.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - اجتياز اختبارات الميزة الشاملة (`StaffSettlementAndAccountingVoucherTest.php` -> 5 passed, 32 assertions).
     - اجتياز اختبارات تصفية العمليات (`SurgeryAccountantSettlementTest.php` -> 6 passed, 58 assertions).
@@ -305,6 +357,9 @@
     - قفل الشيت بحالة `distributed` فور الحفظ ومنع التعديل العشوائي.
     - إضافة صلاحية Spatie مستقلة: `reopen surgery settlement` (إعادة فتح وتعديل تقسيم وشيت تصفية العملية الجراحية).
     - بناء واجهة ومسار مخصص للترحيل الحسابي (`accountant/surgeries/{surgery}/posting`) يعرض معاينة متوازنة للقيد المحاسبي المزدوج (المدين 2326111 والدائن 23214 و 4312111 و 4312112 و 431214 و 431218) مع زر ترحيل رسمي لشجرة الحسابات.
+  * **إزالة حسابات جراحي العمليات من الكاشير وحصرها بالحسابات (`CashierController`, `cashier/surgeries/*`, `layouts/app.blade.php`)**:
+    - إزالة زر ورابط "حسابات وأتعاب الجراحين" من شاشة الكاشير الرئيسي وسجل المدفوعات والقائمة الجانبية.
+    - قفل مسارات `cashier/surgeries/doctor-accounts*` و `settle-single-surgery` و `doctor-payout` أمام الكاشير بـ `403 Forbidden`، وتحويل المحاسب والإدارة تلقائياً إلى مركز تسويات الكوادر الطبية (`/accounting/staff-settlements`).
   * **ضمان الجودة**:
     - اجتياز اختبارات الميزة الشاملة (`SurgeryAccountantSettlementTest.php` -> 6 passed, 58 assertions).
     - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).

@@ -731,35 +731,27 @@ class SurgeryExtraServicesTest extends TestCase
             'notes' => 'أتعاب جراحة مستحقة',
         ]);
 
-        // 1. View doctor accounts index
-        $indexResponse = $this->actingAs($this->cashier)->get(route('cashier.surgeries.doctor-accounts'));
-        $indexResponse->assertOk();
-        $indexResponse->assertSee($this->doctor->user->name);
+        // 1. Cashier is blocked (403) from surgery doctor accounts and payouts, and UI button is hidden
+        $this->actingAs($this->cashier)->get(route('cashier.surgeries.doctor-accounts'))->assertStatus(403);
+        $this->actingAs($this->cashier)->get(route('cashier.surgeries.doctor-account', $this->doctor))->assertStatus(403);
+        $this->actingAs($this->cashier)->postJson(route('cashier.surgeries.settle-single-surgery', [$this->doctor, $surgery]))->assertStatus(403);
+        $this->actingAs($this->cashier)->post(route('cashier.surgeries.doctor-payout', $this->doctor), ['amount' => 100000])->assertStatus(403);
 
-        // 2. View doctor account details page
-        $detailsResponse = $this->actingAs($this->cashier)->get(route('cashier.surgeries.doctor-account', $this->doctor));
-        $detailsResponse->assertOk();
-        $detailsResponse->assertSee('عملية تكميم المعدة');
-        $detailsResponse->assertSee('1,400,000');
+        // 2. Accountant/Admin is redirected to the central Accounting Staff Settlements hub
+        \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'view staff settlements', 'guard_name' => 'web']);
+        $accountant = User::factory()->create();
+        $accountant->givePermissionTo('view staff settlements');
 
-        // 3. Settle single surgery
-        $settleResponse = $this->actingAs($this->cashier)->postJson(route('cashier.surgeries.settle-single-surgery', [$this->doctor, $surgery]));
-        $settleResponse->assertOk();
-        $settleResponse->assertJson(['success' => true]);
+        $this->actingAs($accountant)
+            ->get(route('cashier.surgeries.doctor-accounts'))
+            ->assertRedirect(route('accounting.staff-settlements.index'));
 
-        $doctorDue->refresh();
-        $this->assertEquals('paid', $doctorDue->status);
-
-        // 4. Test doctor payout
-        $payoutResponse = $this->actingAs($this->cashier)->post(route('cashier.surgeries.doctor-payout', $this->doctor), [
-            'amount' => 100000,
-            'notes' => 'سند صرف إضافي',
-        ]);
-        // Since balance was settled (1,400,000 paid out of 1,400,000 earned, balance is 0), payout of 100k should return with error
-        $payoutResponse->assertSessionHas('error');
+        $this->actingAs($accountant)
+            ->get(route('cashier.surgeries.doctor-account', $this->doctor))
+            ->assertRedirect(route('accounting.staff-settlements.index', ['staff_type' => 'doctor', 'staff_id' => $this->doctor->id]));
     }
 
-    public function test_cancelled_and_refunded_surgeries_are_separated_in_doctor_account_with_zero_due(): void
+    public function test_cancelled_and_refunded_surgeries_do_not_appear_in_accounting_staff_settlements(): void
     {
         // 1. Create active paid surgery
         $activeSurgery = Surgery::create([
@@ -776,27 +768,8 @@ class SurgeryExtraServicesTest extends TestCase
             'insurance_type' => 'none',
         ]);
 
-        $activePayment = \App\Models\Payment::create([
-            'patient_id' => $this->patient->id,
-            'cashier_id' => $this->cashier->id,
-            'surgery_id' => $activeSurgery->id,
-            'receipt_number' => \App\Models\Payment::generateReceiptNumber(),
-            'amount' => 1200000,
-            'payment_method' => 'cash',
-            'payment_type' => 'surgery',
-            'paid_at' => now(),
-        ]);
-
-        \App\Models\DoctorDue::create([
-            'doctor_id' => $this->doctor->id,
-            'payment_id' => $activePayment->id,
-            'amount' => 1200000,
-            'status' => 'pending',
-            'notes' => 'أتعاب عملية استئصال الغضروف',
-        ]);
-
         // 2. Create cancelled & refunded surgery
-        $cancelledSurgery = Surgery::create([
+        Surgery::create([
             'patient_id' => $this->patient->id,
             'doctor_id' => $this->doctor->id,
             'department_id' => $this->department->id,
@@ -810,22 +783,18 @@ class SurgeryExtraServicesTest extends TestCase
             'insurance_type' => 'none',
         ]);
 
-        // 3. View doctor account details
-        $response = $this->actingAs($this->cashier)->get(route('cashier.surgeries.doctor-account', $this->doctor));
+        // 3. View accounting staff settlements for this doctor
+        \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'view staff settlements', 'guard_name' => 'web']);
+        $accountant = User::factory()->create();
+        $accountant->givePermissionTo('view staff settlements');
+
+        $response = $this->actingAs($accountant)->get(route('accounting.staff-settlements.index', [
+            'staff_type' => 'doctor',
+            'staff_id' => $this->doctor->id,
+        ]));
         $response->assertOk();
-
-        // Active tab should have the active surgery and active count = 1
         $response->assertSee('عملية استئصال الغضروف');
-        $response->assertSee('العمليات الجراحية المستحقة');
-        $response->assertSee('العمليات الملغاة والمسترجعة (للعلم)');
-        $response->assertSee('عملية رباط صليبي ملغاة');
-        $response->assertSee('0 د.ع (لا يترتب استحقاق)');
-
-        // Gross fees and balance must only count the active surgery (1,200,000 not 2,700,000)
-        $stats = $response->viewData('stats');
-        $this->assertEquals(1, $stats['surgeries_count']);
-        $this->assertEquals(1, $stats['cancelled_count']);
-        $this->assertEquals(1200000.0, (float) $stats['gross_fees']);
-        $this->assertEquals(1200000.0, (float) $stats['balance']);
+        $response->assertDontSee('عملية رباط صليبي ملغاة');
+        $response->assertSee('1,200,000');
     }
 }

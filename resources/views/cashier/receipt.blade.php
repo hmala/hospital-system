@@ -410,7 +410,7 @@
                             continue;
                         }
 
-                        // 1. رسوم العملية الجراحية
+                        // 1. رسوم العملية الجراحية (الأساسية والإضافية)
                         if (str_contains($line, 'رسوم العملية الجراحية')) {
                             $paid = 0.0;
                             if (preg_match('/مدفوع:\s*([\d,]+)\s*د\.ع/', $line, $pm)) {
@@ -418,18 +418,29 @@
                             } else {
                                 $paid = (float)($surgery->surgery_fee ?? $payment->amount);
                             }
-                            
-                            $appr = $paid;
-                            if ($isInsured && $copayPct > 0) {
-                                $pat = round($appr * ($copayPct / 100));
+
+                            $isLineCash100 = str_contains($line, 'كاش 100%');
+                            if (preg_match('/إجمالي التسعيرة:\s*([\d,]+)\s*د\.ع/', $line, $am)) {
+                                $appr = (float)str_replace(',', '', $am[1]);
+                                $pat = $paid;
                                 $ins = max(0, $appr - $pat);
-                            } else {
+                            } elseif ($isLineCash100 || ! $isInsured || $copayPct <= 0) {
+                                $appr = $paid;
                                 $pat = $paid;
                                 $ins = 0;
+                            } else {
+                                $appr = round($paid / ($copayPct / 100));
+                                $pat = $paid;
+                                $ins = max(0, $appr - $pat);
                             }
 
+                            $isAddOpLine = str_contains($line, 'الإضافية');
+                            $lineLabel = $isAddOpLine && preg_match('/\(([^)]+)\)/u', $line, $nm)
+                                ? (__('عملية إضافية:') . ' ' . $nm[1])
+                                : (__('رسوم العملية الجراحية:') . ' ' . $surgery->surgery_type);
+
                             $lineItems[] = [
-                                'name' => __('رسوم العملية الجراحية:') . ' ' . $surgery->surgery_type,
+                                'name' => $lineLabel,
                                 'category' => __('عمليات'),
                                 'doctor' => $surgDoc,
                                 'approved' => $appr,

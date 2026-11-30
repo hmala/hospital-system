@@ -288,6 +288,11 @@ class PaymentObserver
             ->where('transaction_type', 'doctor_payment')
             ->delete();
 
+        $isZeroCopayInsurance = ((float) ($payment->insurance_share ?? 0) > 0) && ((float) $payment->amount <= 0);
+        if ($isZeroCopayInsurance) {
+            return;
+        }
+
         FinancialTransaction::updateOrCreate(
             [
                 'related_type' => Payment::class,
@@ -312,6 +317,11 @@ class PaymentObserver
     protected function syncNonAppointmentPayment(Payment $payment): void
     {
         if (! $payment->paid_at || $payment->appointment_id) {
+            return;
+        }
+
+        $isZeroCopayInsurance = ((float) ($payment->insurance_share ?? 0) > 0) && ((float) $payment->amount <= 0);
+        if ($isZeroCopayInsurance) {
             return;
         }
 

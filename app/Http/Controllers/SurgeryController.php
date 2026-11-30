@@ -1067,8 +1067,8 @@ class SurgeryController extends Controller
 
         $surgery->update($surgeryData);
 
-        // تحديث العمليات الإضافية / المرافقة
-        $surgery->additionalOperations()->delete();
+        // تحديث العمليات الإضافية / المرافقة مع الحفاظ على سجل الدفع والتصفية وعدم حذف المسدد/المصفى
+        $keptIds = [];
         if ($request->has('additional_operations') && is_array($request->additional_operations)) {
             foreach ($request->additional_operations as $addOp) {
                 if (! empty($addOp['surgical_operation_id'])) {
@@ -1078,17 +1078,41 @@ class SurgeryController extends Controller
                     $coverageType = $addOp['coverage_type'] ?? 'insurance';
                     $addCopay = isset($addOp['copay_percentage']) && $addOp['copay_percentage'] !== '' ? (float) $addOp['copay_percentage'] : ($coverageType === 'cash' ? 100.0 : null);
 
-                    $surgery->additionalOperations()->create([
-                        'surgical_operation_id' => $addOp['surgical_operation_id'],
-                        'fee' => $normalizedAddFee,
-                        'coverage_type' => $coverageType,
-                        'copay_percentage' => $addCopay,
-                        'notes' => $addOp['notes'] ?? null,
-                        'added_by' => Auth::id(),
-                    ]);
+                    $existingId = ! empty($addOp['id']) ? (int) $addOp['id'] : null;
+                    $existingRecord = $existingId
+                        ? $surgery->additionalOperations()->where('id', $existingId)->first()
+                        : null;
+
+                    if ($existingRecord) {
+                        $existingRecord->update([
+                            'surgical_operation_id' => $addOp['surgical_operation_id'],
+                            'fee' => $normalizedAddFee,
+                            'coverage_type' => $coverageType,
+                            'copay_percentage' => $addCopay,
+                            'notes' => $addOp['notes'] ?? null,
+                        ]);
+                        $keptIds[] = $existingRecord->id;
+                    } else {
+                        $created = $surgery->additionalOperations()->create([
+                            'surgical_operation_id' => $addOp['surgical_operation_id'],
+                            'fee' => $normalizedAddFee,
+                            'coverage_type' => $coverageType,
+                            'copay_percentage' => $addCopay,
+                            'notes' => $addOp['notes'] ?? null,
+                            'added_by' => Auth::id(),
+                        ]);
+                        $keptIds[] = $created->id;
+                    }
                 }
             }
         }
+
+        // حذف العمليات الإضافية المحذوفة فقط (بشرط ألا تكون مسددة أو مصفاة)
+        $surgery->additionalOperations()
+            ->whereNotIn('id', $keptIds)
+            ->where('payment_status', '!=', 'paid')
+            ->whereDoesntHave('settlement')
+            ->delete();
 
         // أرشفة الوثيقة في سجل المريض إن وجدت
         if ($path && $surgery->patient_id) {

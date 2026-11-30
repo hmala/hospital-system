@@ -56,6 +56,35 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-01 — المرحلة 353: فصل عرض وتسديد وتقسيم العمليات الإضافية كصفوف وعمليات مستقلة داخل نفس الحجز والكاشير والحسابات، وإصلاح احتساب الضمان والكاش في شاشة الدفع Independent Additional Operations Rows in Surgery Cashier, Dual Accountant Settlement Sheets & Staff Payout Separation)
+
+### Done
+- **قاعدة البيانات والموديلات ([2026_12_01_020000_add_payment_and_settlement_fields_to_additional_operations.php](file:///c:/get/hospital-system/database/migrations/2026_12_01_020000_add_payment_and_settlement_fields_to_additional_operations.php), [SurgeryAdditionalOperation.php](file:///c:/get/hospital-system/app/Models/SurgeryAdditionalOperation.php), [Surgery.php](file:///c:/get/hospital-system/app/Models/Surgery.php), [SurgeryController.php](file:///c:/get/hospital-system/app/Http/Controllers/SurgeryController.php))**:
+  * إضافة `payment_status`, `paid_amount`, `payment_id` للعمليات الإضافية، وإضافة `additional_operation_id` لجدول `surgery_settlements` مع الحفاظ عليها عند تعديل الحجز.
+- **كاشير العمليات والوصل والإبطال ([payment-form.blade.php](file:///c:/get/hospital-system/resources/views/cashier/surgeries/payment-form.blade.php), [CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php), [PaymentVoidController.php](file:///c:/get/hospital-system/app/Http/Controllers/PaymentVoidController.php), [receipt.blade.php](file:///c:/get/hospital-system/resources/views/cashier/receipt.blade.php))**:
+  * عرض كل عملية إضافية بسطر رئيسي مستقل تحت العملية الأولى مع قراءة مسار تغطيتها من الحجز بدقة (العملية #58: `150,000` للمريض و`850,000` مطالبة داخلية للأولى + `1,000,000` كاش للثانية).
+- **الحسابات وتقسيم العمليات وتسويات الكوادر ([AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php), [review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php), [posting.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/posting.blade.php), [StaffSettlementController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/StaffSettlementController.php))**:
+  * دعم شيت تقسيم وقيد ترحيل مستقل لكل عملية داخل الحجز، وإظهار كل عملية كسطر صرف مستقل في تسويات الكوادر.
+- **حصر حسابات جراحي العمليات بقسم الحسابات ([CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php), [index.blade.php](file:///c:/get/hospital-system/resources/views/cashier/surgeries/index.blade.php), [paid.blade.php](file:///c:/get/hospital-system/resources/views/cashier/surgeries/paid.blade.php), [app.blade.php](file:///c:/get/hospital-system/resources/views/layouts/app.blade.php))**:
+  * إزالة روابط وأزرار حسابات جراحي العمليات من شاشات الكاشير والقائمة الجانبية، وقفل مسارات الصرف والحسابات القديمة في الكاشير أمام الكاشير (`403 Forbidden`) مع توجيه المحاسب/الإدارة إلى `/accounting/staff-settlements`.
+- **ضمان الجودة ([SurgerySeparateRowCashierAndDualSettlementTest.php](file:///c:/get/hospital-system/tests/Feature/SurgerySeparateRowCashierAndDualSettlementTest.php))**:
+  * اجتياز 27 اختبار ميزة (262 assertions) و`Laravel Pint` (PASS).
+
+## Session log (2026-12-01 — المرحلة 352: توحيد المسار المالي والمحاسبي بين الكاشير والخزينة وشجرة الحسابات، تصحيح حسابات عمليات وإقامة قوى الأمن الداخلي، والقيود العكسية لفتح الوصل والاسترجاع Unified Cashier-Treasury-GL Pipeline, MOI Stay & Additional Ops Pricing Fix, Automated Rebill/Refund Reversal Entries & Structured Breakdown)
+
+### Done
+- **توحيد المحرك المالي المركزي ([FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php), [PaymentObserver.php](file:///c:/get/hospital-system/app/Observers/PaymentObserver.php))**:
+  * ضبط `recordPaymentReceipt` لاعتماد المقبوض الفعلي بعد الخصم أو الدفع الجزئي أو الإعفاء الصفري ومزامنة حركة الخزينة تلقائياً.
+  * بناء `reversePaymentReceipt` لإصدار قيد تسوية عكسي متوازن عند فتح الوصل للتصحيح (`Rebill`) أو إبطاله دون مضاعفة أرصدة الصندوق.
+  * بناء `recordRefundVoucher` لتسجيل قيد استرجاع مزدوج متوازن لسندات الاسترجاع السالبة وإلغاء ذمة الجهة الضامنة، ومزامنة صادر الخزينة في تسويات الكوادر الطبية.
+- **تصحيح حسابات العمليات الإضافية وإقامة قوى الأمن الداخلي ([Surgery.php](file:///c:/get/hospital-system/app/Models/Surgery.php), [CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php))**:
+  * تصحيح `getTargetPatientSurgeryFee()` ودالة قبض العمليات لحساب كل عملية إضافية حسب تغطيتها (كاش 100% أو تأمين) دون خصم مزدوج.
+  * فصل إقامة مريض قوى الأمن الداخلي (`moi`) في `calculateStayDetails()` عن شرائح الضمان واعتماد النسبة التعاقدية الثابتة (15% أو 0% للشهداء).
+- **البيانات المهيكلة وحماية المطالبات ([Payment.php](file:///c:/get/hospital-system/app/Models/Payment.php), [PaymentVoidController.php](file:///c:/get/hospital-system/app/Http/Controllers/PaymentVoidController.php), [HealthInsuranceClaimController.php](file:///c:/get/hospital-system/app/Http/Controllers/HealthInsuranceClaimController.php))**:
+  * استبدال الاعتماد الهش على `Regex` بالتقسيم المهيكل `getStructuredFinancialBreakdown()`، وحماية مستحقات الأطباء المصروفة، واستبعاد الوصولات الملغاة والمسترجعة من مطالبات التأمين.
+- **ضمان الجودة والاختبارات ([CashierAccountingUnifiedPipelineAndMoiFixesTest.php](file:///c:/get/hospital-system/tests/Feature/CashierAccountingUnifiedPipelineAndMoiFixesTest.php))**:
+  * كتابة واجتياز 5 اختبارات شاملة جديدة واجتياز 29 اختبار ميزة مترابطاً (196 assertions) وفحص الكود بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-11-30 — المرحلة 351: إتمام واجهة استرجاع وتسوية العمليات الجراحية الملغاة وتفعيل تفاعل أزرار مشمول/منفصل وحساب الاستقطاع المالي بدقة Cancelled Surgery Settlement & Partial Refund Interactivity, Package Inclusion Controls & Negative Voucher Issuance)
 
 ### Done

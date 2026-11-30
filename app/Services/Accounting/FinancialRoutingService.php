@@ -7,11 +7,13 @@ use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\ConsultationRevenue;
 use App\Models\Doctor;
 use App\Models\DoctorDue;
 use App\Models\DoctorFinancialAccount;
 use App\Models\DoctorSettlement;
 use App\Models\DoctorSettlementItem;
+use App\Models\FinancialTransaction;
 use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Supplier;
@@ -144,15 +146,16 @@ class FinancialRoutingService
                 ->where('end_date', '>=', $carbonDate->toDateString())
                 ->first() ?? FiscalPeriod::first();
 
-            // حساب الحصص
-            $patientShare = (float) ($payment->patient_share > 0 ? $payment->patient_share : ($payment->cash_amount > 0 ? $payment->cash_amount : $payment->amount));
-            $insuranceShare = (float) ($payment->insurance_share ?? 0);
-            $totalAmount = $patientShare + $insuranceShare;
+            // حساب الحصص الفعلية المقبوضة (مراعاة الخصم الإداري والدفع الجزئي والإعفاء الصفري بدقة 100%)
+            $patientCollected = max(0.0, (float) $payment->amount);
+            $insuranceShare = max(0.0, (float) ($payment->insurance_share ?? 0));
 
-            if ($totalAmount <= 0) {
-                $totalAmount = (float) ($payment->total_amount ?: $payment->amount);
-                $patientShare = $totalAmount;
+            if ($patientCollected <= 0 && $insuranceShare <= 0 && (float) ($payment->total_amount ?? 0) > 0 && (float) ($payment->discount_amount ?? 0) <= 0) {
+                $patientCollected = (float) $payment->total_amount;
             }
+
+            $patientShare = $patientCollected;
+            $totalAmount = $patientShare + $insuranceShare;
 
             // الصندوق والذمة المدينة
             $cashDrawer = $this->resolveCashDrawerAccount($payment->insurance_type);
@@ -210,6 +213,259 @@ class FinancialRoutingService
                 'description' => "قيد وسيط أمانات ومقبوضات المريض ({$patientName}) - وصل: {$receiptNum}",
                 'patient_id' => $payment->patient_id,
             ]);
+
+            // 4. مزامنة دفتر الخزينة المساعد (FinancialTransaction) تلقائياً للمقبوضات النقدية الفعلية
+            $actualCashCollected = (float) $payment->amount;
+            if ($actualCashCollected > 0 && ! $payment->appointment_id) {
+                FinancialTransaction::updateOrCreate(
+                    [
+                        'related_type' => Payment::class,
+                        'related_id' => $payment->id,
+                        'transaction_type' => 'hospital_revenue',
+                    ],
+                    [
+                        'voucher_type' => 'inflow',
+                        'category' => $payment->payment_type ?: 'general_income',
+                        'voucher_number' => $receiptNum,
+                        'amount' => $actualCashCollected,
+                        'currency' => 'IQD',
+                        'payment_method' => $payment->payment_method ?: 'cash',
+                        'description' => 'مقبوضات '.(Payment::PAYMENT_TYPES[$payment->payment_type] ?? 'خدمات').' إيصال رقم '.$receiptNum,
+                        'notes' => $payment->description,
+                        'performed_by_id' => $userId ?? $payment->cashier_id ?? auth()->id(),
+                        'performed_at' => $carbonDate,
+                    ]
+                );
+            }
+
+            return $entry;
+        });
+    }
+
+    /**
+     * توليد قيد تسوية عكسي (Reversal Entry) ومزامنة الخزينة عند إبطال الوصل أو إعادة فتحه للتصحيح (Rebill / Full Void)
+     */
+    public function reversePaymentReceipt(Payment $payment, string $voidType = 'rebill', string $reason = '', ?int $userId = null): ?JournalEntry
+    {
+        return DB::transaction(function () use ($payment, $voidType, $reason, $userId) {
+            $oldReceipt = $payment->original_receipt_number ?: ($payment->receipt_number ?: "#{$payment->id}");
+
+            // 1. معالجة حركة الخزينة المساعدة وإيرادات الاستشارية لمنع التضخم أو التكرار
+            if ($voidType === 'rebill') {
+                FinancialTransaction::where('related_type', Payment::class)
+                    ->where('related_id', $payment->id)
+                    ->delete();
+                ConsultationRevenue::where('payment_id', $payment->id)->delete();
+            } else {
+                ConsultationRevenue::where('payment_id', $payment->id)->delete();
+                $refundCash = abs((float) $payment->amount);
+                if ($refundCash > 0) {
+                    FinancialTransaction::updateOrCreate(
+                        [
+                            'related_type' => Payment::class,
+                            'related_id' => $payment->id,
+                            'transaction_type' => 'expense',
+                        ],
+                        [
+                            'voucher_type' => 'outflow',
+                            'category' => 'refund',
+                            'voucher_number' => 'VOID-'.$oldReceipt,
+                            'amount' => $refundCash,
+                            'currency' => 'IQD',
+                            'payment_method' => (! empty($payment->payment_method) && $payment->payment_method !== 'pending') ? $payment->payment_method : 'cash',
+                            'description' => "استرداد وإبطال الوصل رقم ({$oldReceipt})".($reason ? " - السبب: {$reason}" : ''),
+                            'notes' => $reason ?: 'إبطال واسترداد نقدي كامل للوصل',
+                            'performed_by_id' => $userId ?? auth()->id(),
+                            'performed_at' => now(),
+                        ]
+                    );
+                }
+            }
+
+            // 2. البحث عن القيد المحاسبي الأصلي في شجرة الحسابات لعكسه بدقة (المدين يصبح دائناً والدائن يصبح مديناً)
+            $originalEntries = JournalEntry::with('lines')
+                ->where('reference_type', Payment::class)
+                ->where('reference_id', $payment->id)
+                ->where('status', 'posted')
+                ->where('description', 'not like', 'قيد عكسي%')
+                ->get();
+
+            if ($originalEntries->isEmpty()) {
+                return null;
+            }
+
+            $now = Carbon::now();
+            $fiscalYear = FiscalYear::where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalYear::first();
+
+            $fiscalPeriod = FiscalPeriod::where('fiscal_year_id', $fiscalYear?->id)
+                ->where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalPeriod::first();
+
+            $lastReversalEntry = null;
+            $actionLabel = $voidType === 'rebill' ? 'إعادة فتح وتصحيح (Rebill)' : 'إبطال واسترداد مالي';
+
+            foreach ($originalEntries as $origEntry) {
+                // منع عكس نفس القيد مرتين إذا أعيد فتحه أكثر من مرة قبل إنشاء قيد جديد
+                $alreadyReversed = JournalEntry::where('reference_type', JournalEntry::class)
+                    ->where('reference_id', $origEntry->id)
+                    ->exists();
+                if ($alreadyReversed) {
+                    continue;
+                }
+
+                $revEntry = JournalEntry::create([
+                    'entry_number' => JournalEntry::generateEntryNumber(),
+                    'date' => $now->toDateString(),
+                    'fiscal_year_id' => $fiscalYear?->id ?? $origEntry->fiscal_year_id,
+                    'fiscal_period_id' => $fiscalPeriod?->id ?? $origEntry->fiscal_period_id,
+                    'reference_type' => JournalEntry::class,
+                    'reference_id' => $origEntry->id,
+                    'description' => "قيد عكسي لإلغاء القيد ({$origEntry->entry_number}) للوصل ({$oldReceipt}) - {$actionLabel}".($reason ? " - السبب: {$reason}" : ''),
+                    'status' => 'posted',
+                    'posted_at' => $now,
+                    'posted_by' => $userId ?? auth()->id(),
+                    'company_id' => $origEntry->company_id ?? 1,
+                ]);
+
+                foreach ($origEntry->lines as $line) {
+                    JournalEntryLine::create([
+                        'journal_entry_id' => $revEntry->id,
+                        'account_id' => $line->account_id,
+                        'cost_center_id' => $line->cost_center_id,
+                        'debit' => (float) $line->credit,
+                        'credit' => (float) $line->debit,
+                        'description' => "عكس بند القيد ({$origEntry->entry_number}) - وصل ({$oldReceipt})",
+                        'patient_id' => $line->patient_id,
+                        'doctor_id' => $line->doctor_id,
+                    ]);
+                }
+
+                $lastReversalEntry = $revEntry;
+            }
+
+            return $lastReversalEntry;
+        });
+    }
+
+    /**
+     * توليد قيد استرجاع مالي نظامي متوازن ومزامنة حركة الخزينة لوصولات الاسترجاع السالبة (Refund Vouchers)
+     */
+    public function recordRefundVoucher(Payment $refundPayment, ?int $userId = null): ?JournalEntry
+    {
+        return DB::transaction(function () use ($refundPayment, $userId) {
+            $refundCash = abs((float) $refundPayment->amount);
+            $cancelledClaim = abs((float) ($refundPayment->insurance_share ?? 0));
+            $paymentDate = $refundPayment->paid_at ? Carbon::parse($refundPayment->paid_at) : Carbon::now();
+            $receiptNum = $refundPayment->receipt_number ?? "REF-{$refundPayment->id}";
+
+            // 1. ضمان مزامنة دفتر الخزينة المساعد كصادر استرجاع
+            if ($refundCash > 0) {
+                FinancialTransaction::updateOrCreate(
+                    [
+                        'related_type' => Payment::class,
+                        'related_id' => $refundPayment->id,
+                    ],
+                    [
+                        'voucher_type' => 'outflow',
+                        'transaction_type' => 'expense',
+                        'category' => 'refund',
+                        'voucher_number' => $receiptNum,
+                        'amount' => $refundCash,
+                        'currency' => 'IQD',
+                        'payment_method' => $refundPayment->payment_method ?: 'cash',
+                        'description' => 'استرجاع مقبوضات '.(Payment::PAYMENT_TYPES[$refundPayment->payment_type] ?? 'خدمات').' إيصال رقم '.$receiptNum,
+                        'notes' => $refundPayment->description ?: 'سند صرف استرجاع نقدي',
+                        'performed_by_id' => $userId ?? $refundPayment->cashier_id ?? auth()->id(),
+                        'performed_at' => $paymentDate,
+                    ]
+                );
+            }
+
+            // 2. فحص توفر حسابات شجرة الحسابات لتوليد قيد الاسترجاع المزدوج المتوازن
+            $clearingAcc = Account::where('code', '2326111')->first();
+            if (! $clearingAcc) {
+                return null;
+            }
+
+            $insuranceType = strtolower((string) $refundPayment->insurance_type);
+            $cashCode = in_array($insuranceType, ['health_insurance', 'hi'])
+                ? '134112'
+                : (in_array($insuranceType, ['moi', 'police']) ? '134113' : '134111');
+            $cashDrawer = Account::where('code', $cashCode)->first() ?? Account::where('code', '134111')->first();
+
+            if (! $cashDrawer && $refundCash > 0) {
+                return null;
+            }
+
+            $receivableAcc = $this->resolveReceivableAccount($refundPayment->insurance_type);
+            $effectiveClaimReversal = ($cancelledClaim > 0 && $receivableAcc) ? $cancelledClaim : 0.0;
+            $totalDebitClearing = $refundCash + $effectiveClaimReversal;
+
+            if ($totalDebitClearing <= 0) {
+                return null;
+            }
+
+            $fiscalYear = FiscalYear::where('start_date', '<=', $paymentDate->toDateString())
+                ->where('end_date', '>=', $paymentDate->toDateString())
+                ->first() ?? FiscalYear::first();
+
+            $fiscalPeriod = FiscalPeriod::where('fiscal_year_id', $fiscalYear?->id)
+                ->where('start_date', '<=', $paymentDate->toDateString())
+                ->where('end_date', '>=', $paymentDate->toDateString())
+                ->first() ?? FiscalPeriod::first();
+
+            $patientName = $refundPayment->patient?->name ?? 'غير محدد';
+
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber(),
+                'date' => $paymentDate->toDateString(),
+                'fiscal_year_id' => $fiscalYear?->id,
+                'fiscal_period_id' => $fiscalPeriod?->id,
+                'reference_type' => Payment::class,
+                'reference_id' => $refundPayment->id,
+                'description' => "سند قيد استرجاع مالي - وصل رقم ({$receiptNum}) - المريض: {$patientName}",
+                'status' => 'posted',
+                'posted_at' => now(),
+                'posted_by' => $userId ?? $refundPayment->cashier_id ?? auth()->id(),
+                'company_id' => $fiscalYear?->company_id ?? 1,
+            ]);
+
+            // الطرف المدين: عكس وتخفيض حساب مقبوضات المرضى الوسيط (2326111)
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $clearingAcc->id,
+                'debit' => $totalDebitClearing,
+                'credit' => 0.00,
+                'description' => "عكس أمانات ومقبوضات المريض ({$patientName}) للاسترجاع - وصل: {$receiptNum}",
+                'patient_id' => $refundPayment->patient_id,
+            ]);
+
+            // الطرف الدائن (1): خروج النقدية المعادة للمريض من الصندوق
+            if ($refundCash > 0 && $cashDrawer) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $cashDrawer->id,
+                    'debit' => 0.00,
+                    'credit' => $refundCash,
+                    'description' => "صرف استرجاع نقدي للمريض ({$patientName}) من الصندوق - وصل: {$receiptNum}",
+                    'patient_id' => $refundPayment->patient_id,
+                ]);
+            }
+
+            // الطرف الدائن (2): إلغاء وتخفيض الذمة المدينة على الجهة الضامنة إن وجدت
+            if ($effectiveClaimReversal > 0 && $receivableAcc) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $receivableAcc->id,
+                    'debit' => 0.00,
+                    'credit' => $effectiveClaimReversal,
+                    'description' => "إلغاء مطالبة الجهة الضامنة للمريض ({$patientName}) بعد الاسترجاع - وصل: {$receiptNum}",
+                    'patient_id' => $refundPayment->patient_id,
+                ]);
+            }
 
             return $entry;
         });
@@ -358,6 +614,10 @@ class FinancialRoutingService
                 $totalAmount = (float) $settlement->total_patient_fee;
             }
 
+            $opLabel = $settlement->additionalOperation?->surgicalOperation?->name
+                ? ($settlement->additionalOperation->surgicalOperation->name." (عملية إضافية ضمن #{$surgery->id})")
+                : ($surgery->surgery_type." (#{$surgery->id})");
+
             $entry = JournalEntry::create([
                 'entry_number' => JournalEntry::generateEntryNumber(),
                 'date' => $carbonDate->toDateString(),
@@ -365,7 +625,7 @@ class FinancialRoutingService
                 'fiscal_period_id' => $fiscalPeriod?->id,
                 'reference_type' => \App\Models\SurgerySettlement::class,
                 'reference_id' => $settlement->id,
-                'description' => "شيت تصفية ومحاسبة العملية الجراحية #{$surgery->id} - المريض: {$patientName} - الجراح: ".($settlement->surgeon?->name ?? $surgery->surgeon_name),
+                'description' => "شيت تصفية ومحاسبة العملية الجراحية: {$opLabel} - المريض: {$patientName} - الجراح: ".($settlement->surgeon?->name ?? $surgery->surgeon_name),
                 'status' => 'posted',
                 'posted_at' => now(),
                 'posted_by' => $userId ?? auth()->id(),
@@ -716,6 +976,27 @@ class FinancialRoutingService
                 $financialAcc->increment('total_paid', $amount);
                 $financialAcc->update(['last_paid_at' => $now]);
             }
+
+            // 6. مزامنة دفتر الخزينة المركزية (FinancialTransaction) كسند صرف رسمي
+            FinancialTransaction::updateOrCreate(
+                [
+                    'related_type' => DoctorSettlement::class,
+                    'related_id' => $settlement->id,
+                ],
+                [
+                    'transaction_type' => 'expense',
+                    'voucher_type' => 'outflow',
+                    'category' => 'doctor_payout',
+                    'voucher_number' => $settlement->settlement_number,
+                    'amount' => $amount,
+                    'currency' => 'IQD',
+                    'payment_method' => 'cash',
+                    'description' => "صرف مستحقات الكادر الطبي ({$staffName}) بموجب تسوية رقم ({$settlement->settlement_number})",
+                    'notes' => $notes,
+                    'performed_by_id' => $userId ?? auth()->id() ?? 1,
+                    'performed_at' => $now,
+                ]
+            );
 
             return $settlement;
         });
