@@ -344,7 +344,9 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         ]);
 
         // المريض مخرّج نهائياً ومكتمل الدفع
+        $this->patient->update(['insurance_type' => 'none']);
         $this->surgery->update([
+            'insurance_type' => 'none',
             'status' => 'completed',
             'payment_status' => 'paid',
             'surgery_fee_paid' => 'paid',
