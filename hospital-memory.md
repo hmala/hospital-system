@@ -79,7 +79,10 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
-## 4. الحالة الحالية للمشروع (Current Project State)
+- **المرحلة 356 (2026-12-01 — `main`) — إصلاح مسار اعتماد محطة التخدير (404) وتوحيد حفظ بيانات العملية (`show.blade.php`, `SurgeryController.php`)**:
+  * استبدال المسار المطلق في `completeAnesthesia` بدالة `url('/surgery-stations/anesthesia')` للعمل بسلاسة تحت `/hearmz/` والمحلي.
+  * تحديث `submitUnifiedSurgeryForm()` لجمع كافة النماذج القابلة للتعديل (التشخيص، الفريق الطبي، التخدير، ملاحظات نوع العملية، العلاجات، الصالة والمدة) في طلب `PATCH` موحد دون تقييد بـ `tab` واحد، ومواءمة شرط `#detailTeamTimingForm` مع `$canWriteTeamTiming`، ومعالجة القيمة الصفرية لـ `estimated_duration_minutes` في `SurgeryController::updateDetails()`.
+  * اجتياز `tests/Feature/SurgeryShowAnesthesiaCompleteAndUnifiedSaveTest.php` و`AnesthesiologistVisibilityAndWorkflowTest.php` (4 passed, 31 assertions) و`Laravel Pint` (PASS).
 
 - **المرحلة 355 (2026-12-01 — `main`) — بناء نظام الاستلام المخزني المرحلي لفواتير الشراء، الفصل بين التوثيق المالي والتوريد الفعلي، وأزرار الإيداع المباشر بالمستودع (Two-Stage Staged Purchase Receiving Workflow, Goods Receipt Note GRN, Pending Invoices & Main Warehouse Deposit Buttons)**:
   * **قاعدة البيانات ونموذج المشتريات (`purchases.received_at` nullable)**:

@@ -1800,11 +1800,11 @@
                                                 || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write']);
                                         @endphp
                                         <div class="tab-pane fade {{ $activeTab === 'detail_team_timing' || $activeTab === 'detail_team' ? 'show active' : '' }}" id="pane-detail_team_timing" role="tabpanel" aria-labelledby="tab-btn-detail_team_timing">
-                                            @if($canWriteTeam)
+                                        @if($canWriteTeamTiming)
                                                 <form id="detailTeamTimingForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="mb-0">
                                                     @csrf
                                                     @method('PATCH')
-                                                    <input type="hidden" name="tab" value="detail_team">
+                                                    <input type="hidden" name="tab" value="detail_team_timing">
                                             @endif
 
                                             <input type="hidden" id="team_location_id" name="location_id" value="{{ old('location_id', $surgery->location_id) }}">
@@ -2044,7 +2044,7 @@
                                                 </div>
                                             </div>
 
-                                            @if($canWriteTeam)
+                                            @if($canWriteTeamTiming)
                                                 <input type="hidden" id="start_time" name="start_time" value="{{ old('start_time', $surgeryStartFormatted) }}">
                                                 <input type="hidden" id="end_time" name="end_time" value="{{ old('end_time', $surgeryEndFormatted) }}">
                                                 <input type="hidden" id="estimated_duration_minutes" name="estimated_duration_minutes" value="{{ $surgery->estimated_duration ?? '' }}">
@@ -2964,7 +2964,7 @@
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = '/surgery-stations/anesthesia/' + surgeryId + '/complete';
+        form.action = '{{ url("/surgery-stations/anesthesia") }}/' + surgeryId + '/complete';
 
         const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
         const csrfInput = document.createElement('input');
@@ -3154,6 +3154,7 @@
             const diagForm = document.getElementById('detailDiagnosisForm');
             const teamForm = document.getElementById('detailTeamTimingForm');
             const anesthForm = document.getElementById('detailAnesthesiaForm');
+            const typeNotesForm = document.getElementById('detailTypeNotesForm');
             const treatForm = document.getElementById('formTopSurgeryTreatments');
             const quickDurationInput = document.getElementById('quickDurationInput');
             const topLocationSelect = document.getElementById('top_location_id');
@@ -3164,58 +3165,7 @@
                 if (hiddenLoc) hiddenLoc.value = topLocationSelect.value;
             }
 
-            // Sync treatments from top dropdown form into diagForm
-            if (diagForm && treatForm) {
-                diagForm.querySelectorAll('[data-from-treatments]').forEach(el => el.remove());
-                const treatData = new FormData(treatForm);
-                for (let [name, val] of treatData.entries()) {
-                    if (name === '_token' || name === '_method' || name === 'tab') continue;
-                    const hidden = document.createElement('input');
-                    hidden.type = 'hidden';
-                    hidden.name = name;
-                    hidden.value = val;
-                    hidden.setAttribute('data-from-treatments', '1');
-                    diagForm.appendChild(hidden);
-                }
-            }
-
-            const formCount = (diagForm ? 1 : 0) + (teamForm ? 1 : 0) + (anesthForm ? 1 : 0);
-
-            // If only one writable form is present on the page (e.g. single-role Surgeon or Anesthesiologist or Surgery Staff)
-            if (formCount === 1) {
-                const targetForm = diagForm || teamForm || anesthForm;
-                if (targetForm) {
-                    if (quickDurationInput && quickDurationInput.value) {
-                        let durField = targetForm.querySelector('#estimated_duration_minutes');
-                        if (!durField) {
-                            durField = document.createElement('input');
-                            durField.type = 'hidden';
-                            durField.name = 'estimated_duration_minutes';
-                            durField.id = 'estimated_duration_minutes';
-                            targetForm.appendChild(durField);
-                        }
-                        durField.value = quickDurationInput.value;
-                    }
-                    if (topLocationSelect && topLocationSelect.value) {
-                        let locField = targetForm.querySelector('#team_location_id');
-                        if (!locField) {
-                            locField = document.createElement('input');
-                            locField.type = 'hidden';
-                            locField.name = 'location_id';
-                            locField.id = 'team_location_id';
-                            targetForm.appendChild(locField);
-                        }
-                        locField.value = topLocationSelect.value;
-                    }
-                    if (typeof window.broadcastSurgeryLiveUpdate === 'function') {
-                        window.broadcastSurgeryLiveUpdate();
-                    }
-                    targetForm.submit();
-                    return;
-                }
-            }
-
-            // For multi-role users or Admin: merge all writable forms and submit in one unscoped PATCH request
+            // Always merge all writable forms and submit in one unscoped PATCH request
             const unifiedForm = document.createElement('form');
             unifiedForm.method = 'POST';
             unifiedForm.action = '{{ route("surgeries.updateDetails", $surgery) }}';
@@ -3235,7 +3185,7 @@
 
             const gatheredNames = new Set(['_token', '_method', 'tab']);
 
-            [diagForm, teamForm, anesthForm, treatForm].forEach(form => {
+            [diagForm, teamForm, anesthForm, typeNotesForm, treatForm].forEach(form => {
                 if (!form) return;
                 const formData = new FormData(form);
                 for (let [name, value] of formData.entries()) {

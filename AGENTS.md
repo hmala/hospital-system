@@ -56,6 +56,17 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-01 — المرحلة 356: إصلاح مسار اعتماد محطة التخدير 404 على المسار الفرعي وتوحيد حفظ بيانات العملية من الشريط العلوي Fix Anesthesia Complete 404 on Subdirectory & Unified Top Surgery Save)
+
+### Done
+- **إصلاح اعتماد وإتمام محطة التخدير ([show.blade.php](file:///c:/get/hospital-system/resources/views/surgeries/show.blade.php))**:
+  * استبدال المسار المطلق في `completeAnesthesia` بدالة `url('/surgery-stations/anesthesia')` لتجنب خطأ `404 Not Found` عند التشغيل تحت المسار الفرعي `/hearmz/`.
+- **توحيد وحفظ كافة بيانات العملية ([show.blade.php](file:///c:/get/hospital-system/resources/views/surgeries/show.blade.php), [SurgeryController.php](file:///c:/get/hospital-system/app/Http/Controllers/SurgeryController.php))**:
+  * تحديث `submitUnifiedSurgeryForm()` ليجمع دائماً جميع النماذج القابلة للتعديل (`detailDiagnosisForm`, `detailTeamTimingForm`, `detailAnesthesiaForm`, `detailTypeNotesForm`, `formTopSurgeryTreatments`, الصالة والمدة) في طلب `PATCH` موحد دون تقييد بـ `tab` واحد، وتوحيد شرط غلاف `#detailTeamTimingForm` ليشمل `$canWriteTeamTiming`.
+  * تحديث `SurgeryController::updateDetails()` لدعم `super_admin` في `$isAdmin` وتجاوز القيمة الصفرية لـ `estimated_duration_minutes` دون تعطيل الحفظ.
+- **ضمان الجودة ([SurgeryShowAnesthesiaCompleteAndUnifiedSaveTest.php](file:///c:/get/hospital-system/tests/Feature/SurgeryShowAnesthesiaCompleteAndUnifiedSaveTest.php))**:
+  * اجتياز 4 اختبارات ميزة (31 assertions) وفحص `Laravel Pint` (PASS).
+
 ## Session log (2026-12-01 — المرحلة 355: بناء نظام الاستلام المخزني المرحلي لفواتير الشراء، الفصل بين التوثيق المالي والتوريد الفعلي، وأزرار الإيداع المباشر بالمستودع Two-Stage Staged Purchase Receiving Workflow, Goods Receipt Note GRN, Pending Invoices & Main Warehouse Deposit Buttons)
 
 ### Done

@@ -32,7 +32,7 @@ class SurgeryController extends Controller
     public function index()
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canAccessSurgeries = $user && ($user->can('view surgeries') || $user->can('view anesthesia station'));
         if (! $isAdmin && ! $canAccessSurgeries) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
@@ -263,7 +263,7 @@ class SurgeryController extends Controller
     public function create()
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('create surgeries'))) {
             abort(403, 'غير مصرح لك بإنشاء عمليات جراحية');
         }
@@ -348,7 +348,7 @@ class SurgeryController extends Controller
     public function store(Request $request)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('create surgeries'))) {
             abort(403, 'غير مصرح لك بإنشاء عمليات جراحية');
         }
@@ -611,7 +611,7 @@ class SurgeryController extends Controller
     public function show(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $isAnesthesiaUser = SurgeryTabPermission::isAnesthesiaUser($user);
         $hasStationAccess = $user && $user->hasAnyPermission([
             'view surgeries', 'view resident station', 'view surgeon station',
@@ -780,7 +780,7 @@ class SurgeryController extends Controller
     public function edit(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('edit surgeries'))) {
             abort(403, 'غير مصرح لك بتعديل حجز العمليات الجراحية');
         }
@@ -865,7 +865,7 @@ class SurgeryController extends Controller
     public function print(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canView = $user && ($user->can('view surgeries') || $user->can('view surgeon station'));
         $isAssignedDoctor = $user && $user->doctor && ($user->doctor->id == $surgery->doctor_id);
 
@@ -908,7 +908,7 @@ class SurgeryController extends Controller
     public function update(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('edit surgeries'))) {
             abort(403, 'غير مصرح لك بتعديل حجز العمليات الجراحية');
         }
@@ -1308,7 +1308,7 @@ class SurgeryController extends Controller
     public function quickStoreTheater(Request $request)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('manage surgery waiting list'))) {
             return response()->json(['success' => false, 'message' => 'غير مصرح لك بإضافة صالة'], 403);
         }
@@ -1334,7 +1334,7 @@ class SurgeryController extends Controller
     public function quickUpdateSchedule(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('manage surgery waiting list') && ! $user->can('control surgeries') && ! $user->can('edit surgeries')))) {
             return response()->json(['success' => false, 'message' => 'غير مصرح لك بتعديل الموعد والصالة'], 403);
         }
@@ -1386,7 +1386,7 @@ class SurgeryController extends Controller
     public function checkIn(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('manage surgery waiting list') && ! $user->can('control surgeries') && ! $user->can('edit surgeries')))) {
             abort(403, 'غير مصرح لك بتسجيل دخول المريض');
         }
@@ -1403,7 +1403,7 @@ class SurgeryController extends Controller
     public function start(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('control surgeries'))) {
             abort(403, 'غير مصرح لك ببدء العملية');
         }
@@ -1448,7 +1448,7 @@ class SurgeryController extends Controller
     public function complete(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('control surgeries'))) {
             abort(403, 'غير مصرح لك بإكمال العملية');
         }
@@ -1999,7 +1999,7 @@ class SurgeryController extends Controller
     public function cancel(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('delete surgeries') && ! $user->can('cancel surgeries') && ! $user->can('control surgeries')))) {
             abort(403, 'غير مصرح لك بإلغاء العملية');
         }
@@ -2063,7 +2063,7 @@ class SurgeryController extends Controller
     public function reactivate(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('control surgeries') && ! $user->can('edit surgeries')))) {
             abort(403, 'غير مصرح لك بالتراجع عن إلغاء العملية');
         }
@@ -2161,7 +2161,7 @@ class SurgeryController extends Controller
     public function returnToWaiting(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('manage surgery waiting list') && ! $user->can('control surgeries')))) {
             abort(403, 'غير مصرح لك بإعادة العملية إلى الانتظار');
         }
@@ -2189,7 +2189,7 @@ class SurgeryController extends Controller
     public function returnToInProgress(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || (! $user->can('manage surgery waiting list') && ! $user->can('control surgeries')))) {
             abort(403, 'غير مصرح لك بإعادة العملية إلى صالة العمليات');
         }
@@ -2236,7 +2236,7 @@ class SurgeryController extends Controller
     public function updateDetails(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $isAnesthesiaUser = SurgeryTabPermission::isAnesthesiaUser($user);
         $detailPermissions = SurgeryTabPermission::getDetailTabPermissions($user);
 
@@ -2304,7 +2304,7 @@ class SurgeryController extends Controller
             'start_time' => 'nullable|string',
             'end_time' => 'nullable|string',
             'estimated_duration' => 'nullable',
-            'estimated_duration_minutes' => 'nullable|integer|min:1',
+            'estimated_duration_minutes' => 'nullable|integer|min:0',
             'post_op_notes' => 'nullable|string|max:2000',
             'notes' => 'nullable|string|max:1000',
             'treatment_plan' => 'nullable|string|max:2000',
@@ -2427,7 +2427,9 @@ class SurgeryController extends Controller
         // Handle estimated duration when team_timing is writable
         if (in_array('estimated_duration', $allowedKeys, true) || in_array('estimated_duration_minutes', $allowedKeys, true)) {
             if (isset($validated['estimated_duration_minutes'])) {
-                $validated['estimated_duration'] = $validated['estimated_duration_minutes'];
+                if ((int) $validated['estimated_duration_minutes'] > 0) {
+                    $validated['estimated_duration'] = (int) $validated['estimated_duration_minutes'];
+                }
                 unset($validated['estimated_duration_minutes']);
             } elseif (isset($validated['estimated_duration']) && ! empty($validated['estimated_duration'])) {
                 if (is_numeric($validated['estimated_duration'])) {
@@ -2576,7 +2578,7 @@ class SurgeryController extends Controller
     public function updateSurgeryType(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canWriteType = SurgeryTabPermission::getDetailAccessForUser($user, 'detail_type') === SurgeryTabPermission::ACCESS_WRITE;
 
         if (! $isAdmin && ! $canWriteType) {
@@ -2631,7 +2633,7 @@ class SurgeryController extends Controller
     public function addOperation(Request $request, Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canWriteType = SurgeryTabPermission::getDetailAccessForUser($user, 'detail_type') === SurgeryTabPermission::ACCESS_WRITE;
         if (! $isAdmin && ! $canWriteType) {
             return $request->expectsJson()
@@ -2671,7 +2673,7 @@ class SurgeryController extends Controller
     public function removeOperation(Surgery $surgery, \App\Models\SurgeryAdditionalOperation $additionalOp)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         $canWriteType = SurgeryTabPermission::getDetailAccessForUser($user, 'detail_type') === SurgeryTabPermission::ACCESS_WRITE;
         if (! $isAdmin && ! $canWriteType) {
             abort(403, 'غير مصرح لك بحذف العملية الإضافية');
@@ -3025,7 +3027,7 @@ class SurgeryController extends Controller
     public function destroy(Surgery $surgery)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('delete surgeries'))) {
             abort(403, 'غير مصرح لك بحذف العملية');
         }
@@ -3223,7 +3225,7 @@ class SurgeryController extends Controller
     public function deleteDocument(Request $request, Surgery $surgery, SurgeryDocument $document)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('edit surgeries'))) {
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json(['success' => false, 'message' => 'غير مصرح لك بحذف مستندات العملية'], 403);
