@@ -89,9 +89,13 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
         ]);
 
         // 3. التأكد من وجود الحسابات المحاسبية
-        $this->doctorAccount = Account::firstOrCreate(
+        $parent23214 = Account::firstOrCreate(
             ['code' => '23214'],
-            ['name' => 'دائنون قطاع خاص', 'level' => 5, 'account_type' => 'liability', 'nature' => 'credit', 'is_postable' => true, 'is_active' => true, 'company_id' => 1]
+            ['name' => 'دائنون قطاع خاص', 'level' => 5, 'account_type' => 'liability', 'nature' => 'credit', 'is_postable' => false, 'is_active' => true, 'company_id' => 1]
+        );
+        $this->doctorAccount = Account::firstOrCreate(
+            ['code' => '232141'],
+            ['name' => 'دائنو الأطباء والكوادر الطبية', 'parent_id' => $parent23214->id, 'level' => 6, 'account_type' => 'liability', 'nature' => 'credit', 'is_postable' => true, 'is_active' => true, 'company_id' => 1]
         );
 
         $this->cashBoxAccount = Account::firstOrCreate(

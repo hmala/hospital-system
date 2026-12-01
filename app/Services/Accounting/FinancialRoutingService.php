@@ -3,6 +3,7 @@
 namespace App\Services\Accounting;
 
 use App\Models\Accounting\Account;
+use App\Models\Accounting\AuditLog;
 use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
@@ -16,10 +17,13 @@ use App\Models\DoctorSettlementItem;
 use App\Models\FinancialTransaction;
 use App\Models\Location;
 use App\Models\Payment;
+use App\Models\Purchase;
 use App\Models\Supplier;
+use App\Models\SurgerySettlement;
 use App\Models\SurgicalAssistant;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class FinancialRoutingService
 {
@@ -65,6 +69,369 @@ class FinancialRoutingService
     public function resolveClearingAccount(): Account
     {
         return Account::where('code', '2326111')->firstOrFail();
+    }
+
+    /**
+     * ضمان تفريع حساب دائنون قطاع خاص (23214) آلياً إلى:
+     * - 232141: دائنو الأطباء والكوادر الطبية
+     * - 232142: دائنو الشركات والمجهزين
+     * مع ترحيل كافة القيود السابقة المسجلة على 23214 إلى الفرع الصحيح دون الإخلال بالتوازن أو أرصدة الأطباء.
+     */
+    public function ensurePrivateCreditorsSplit(): void
+    {
+        if (! Schema::hasTable('acc_accounts') || ! Schema::hasTable('acc_journal_entry_lines')) {
+            return;
+        }
+
+        // فحص سريع لتجنب أي حمل إضافي بعد إتمام التفريع والترحيل
+        $hasDoctorsBranch = Account::where('code', '232141')->exists();
+        $hasSuppliersBranch = Account::where('code', '232142')->exists();
+        $originNeedsUpdate = Account::where('code', '23214')
+            ->where(fn ($q) => $q->where('is_postable', true)->orWhereHas('lines'))
+            ->exists();
+
+        if ($hasDoctorsBranch && $hasSuppliersBranch && ! $originNeedsUpdate) {
+            return;
+        }
+
+        $origin = Account::where('code', '23214')->first();
+        if (! $origin) {
+            $parent2321 = Account::where('code', '2321')->first();
+            if (! $parent2321) {
+                return;
+            }
+
+            $origin = Account::create([
+                'code' => '23214',
+                'name' => 'دائنون قطاع خاص',
+                'parent_id' => $parent2321->id,
+                'level' => 5,
+                'account_type' => 'liability',
+                'nature' => 'credit',
+                'is_postable' => false,
+                'is_active' => true,
+                'company_id' => $parent2321->company_id ?? 1,
+            ]);
+        }
+
+        DB::transaction(function () use ($origin) {
+            $origin = Account::where('id', $origin->id)->lockForUpdate()->first();
+            if (! $origin) {
+                return;
+            }
+
+            $companyId = $origin->company_id ?? 1;
+
+            $originUpdates = ['is_postable' => false, 'is_active' => true];
+            if ($origin->name === 'دائنون قطاع خاص (الموردون والمجهزون)') {
+                $originUpdates['name'] = 'دائنون قطاع خاص';
+            }
+            $origin->update($originUpdates);
+
+            $doctorsAcc = Account::updateOrCreate(
+                ['code' => '232141', 'company_id' => $companyId],
+                [
+                    'name' => 'دائنو الأطباء والكوادر الطبية',
+                    'parent_id' => $origin->id,
+                    'level' => 6,
+                    'account_type' => 'liability',
+                    'nature' => 'credit',
+                    'is_postable' => true,
+                    'is_active' => true,
+                ]
+            );
+
+            $existingCompaniesAcc = Account::where('code', '232142')->where('company_id', $companyId)->first();
+            $companiesHasChildren = $existingCompaniesAcc ? $existingCompaniesAcc->children()->exists() : false;
+
+            $companiesAcc = Account::updateOrCreate(
+                ['code' => '232142', 'company_id' => $companyId],
+                [
+                    'name' => 'دائنو الشركات والمجهزين',
+                    'parent_id' => $origin->id,
+                    'level' => 6,
+                    'account_type' => 'liability',
+                    'nature' => 'credit',
+                    'is_postable' => ! $companiesHasChildren,
+                    'is_active' => true,
+                ]
+            );
+
+            $lines = JournalEntryLine::with(['entry.lines'])
+                ->where('account_id', $origin->id)
+                ->get();
+
+            if ($lines->isEmpty()) {
+                return;
+            }
+
+            $supplierNames = Schema::hasTable('suppliers')
+                ? Supplier::pluck('name')
+                    ->filter(fn ($n) => mb_strlen(trim((string) $n)) >= 3)
+                    ->map(fn ($n) => mb_strtolower(trim((string) $n)))
+                    ->values()
+                    ->all()
+                : [];
+
+            $doctorKeywords = [
+                'د.', 'د .', 'دكتور', 'طبيب', 'أتعاب', 'اتعاب', 'جراح', 'تخدير',
+                'مساعد', 'معين الصالة', 'قابلة', 'استشاري', 'أخصائي', 'اخصائي',
+            ];
+
+            $companyKeywords = [
+                'شركة', 'شركه', 'مذخر', 'مورد', 'مجهز', 'توريد', 'شراء',
+                'فاتورة توريد', 'مكتب ', 'مستودع', 'وكيل', 'للتجارة', 'الأدوية', 'الادوية', 'المستلزمات',
+            ];
+
+            $movedDoctors = 0;
+            $movedCompanies = 0;
+
+            foreach ($lines as $line) {
+                $targetIsCompany = $this->shouldClassifyCreditorLineAsCompany(
+                    $line,
+                    $supplierNames,
+                    $doctorKeywords,
+                    $companyKeywords
+                );
+
+                $targetAcc = $targetIsCompany ? $companiesAcc : $doctorsAcc;
+                $line->update(['account_id' => $targetAcc->id]);
+
+                if ($targetIsCompany) {
+                    $movedCompanies++;
+                } else {
+                    $movedDoctors++;
+                }
+            }
+
+            if (Schema::hasTable('acc_audit_logs')) {
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'action' => 'auto_split_migrate',
+                    'auditable_type' => Account::class,
+                    'auditable_id' => $origin->id,
+                    'old_values' => ['code' => '23214', 'lines_count' => $lines->count()],
+                    'new_values' => [
+                        'doctors_232141_moved' => $movedDoctors,
+                        'companies_232142_moved' => $movedCompanies,
+                    ],
+                    'reason' => 'تفريع آلي لحساب دائنون قطاع خاص (23214) إلى الأطباء (232141) والشركات (232142) وترحيل القيود المسجلة',
+                    'ip_address' => request()?->ip(),
+                ]);
+            }
+        });
+    }
+
+    /**
+     * تصنيف سطر القيد السابق المسجل على 23214 بين الأطباء/الكوادر والشركات/المجهزين
+     *
+     * @param  array<int, string>  $supplierNames
+     * @param  array<int, string>  $doctorKeywords
+     * @param  array<int, string>  $companyKeywords
+     */
+    protected function shouldClassifyCreditorLineAsCompany(
+        JournalEntryLine $line,
+        array $supplierNames,
+        array $doctorKeywords,
+        array $companyKeywords
+    ): bool {
+        if ($line->doctor_id !== null) {
+            return false;
+        }
+
+        $entry = $line->entry;
+        $refType = $entry?->reference_type;
+
+        if ($entry && $refType === JournalEntry::class && $entry->reference_id) {
+            $origEntry = JournalEntry::find($entry->reference_id);
+            if ($origEntry) {
+                $refType = $origEntry->reference_type ?? $refType;
+                if ($origEntry->lines()->whereNotNull('doctor_id')->exists()) {
+                    return false;
+                }
+            }
+        }
+
+        if (in_array($refType, [SurgerySettlement::class, DoctorSettlement::class, 'App\Models\SurgerySettlement', 'App\Models\DoctorSettlement'], true)) {
+            return false;
+        }
+
+        if (in_array($refType, [Supplier::class, Purchase::class, 'App\Models\Supplier', 'App\Models\Purchase'], true)) {
+            return true;
+        }
+
+        if ($entry && $entry->lines && $entry->lines->whereNotNull('doctor_id')->isNotEmpty()) {
+            return false;
+        }
+
+        $combinedText = mb_strtolower(trim(($line->description ?? '').' '.($entry?->description ?? '')));
+
+        foreach ($doctorKeywords as $kw) {
+            if ($kw !== '' && str_contains($combinedText, $kw)) {
+                return false;
+            }
+        }
+
+        foreach ($companyKeywords as $kw) {
+            if ($kw !== '' && str_contains($combinedText, $kw)) {
+                return true;
+            }
+        }
+
+        foreach ($supplierNames as $supName) {
+            if ($supName !== '' && str_contains($combinedText, $supName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * جلب حساب دائنو الأطباء والكوادر الطبية (232141) مع ضمان التفريع التلقائي
+     */
+    public function resolveDoctorPayableAccount(): Account
+    {
+        $this->ensurePrivateCreditorsSplit();
+
+        return Account::where('code', '232141')->first()
+            ?? Account::firstOrCreate(
+                ['code' => '232141', 'company_id' => 1],
+                [
+                    'name' => 'دائنو الأطباء والكوادر الطبية',
+                    'level' => 6,
+                    'account_type' => 'liability',
+                    'nature' => 'credit',
+                    'is_postable' => true,
+                    'is_active' => true,
+                ]
+            );
+    }
+
+    /**
+     * جلب الحساب الأب لدائنو الشركات والمجهزين (232142) مع ضمان التفريع التلقائي
+     */
+    public function ensureSupplierParentAccount(): Account
+    {
+        $this->ensurePrivateCreditorsSplit();
+
+        return Account::where('code', '232142')->first()
+            ?? Account::firstOrCreate(
+                ['code' => '232142', 'company_id' => 1],
+                [
+                    'name' => 'دائنو الشركات والمجهزين',
+                    'level' => 6,
+                    'account_type' => 'liability',
+                    'nature' => 'credit',
+                    'is_postable' => true,
+                    'is_active' => true,
+                ]
+            );
+    }
+
+    /**
+     * جلب حساب قابل للترحيل لدائنو الشركات والمجهزين (232142 أو الفرع العام 232142000 عند التفريع)
+     */
+    public function resolveSupplierPayableAccount(): Account
+    {
+        $parent = $this->ensureSupplierParentAccount();
+
+        if ($parent->is_postable && ! $parent->children()->exists()) {
+            return $parent;
+        }
+
+        return Account::firstOrCreate(
+            ['code' => '232142000', 'company_id' => $parent->company_id ?? 1],
+            [
+                'name' => 'دائنو الشركات والمجهزين (عام)',
+                'parent_id' => $parent->id,
+                'level' => 7,
+                'account_type' => 'liability',
+                'nature' => 'credit',
+                'is_postable' => true,
+                'is_active' => true,
+            ]
+        );
+    }
+
+    /**
+     * إنشاء حساب فرعي مستقل لشركة تحت حساب دائنو الشركات والمجهزين (232142)
+     * مع نقل أي قيود سابقة مباشرة على 232142 إلى 232142000 وتحويل 232142 لحساب أب تجميعي.
+     */
+    public function createCreditorCompanySubAccount(string $companyName): Account
+    {
+        return DB::transaction(function () use ($companyName) {
+            $parent = $this->ensureSupplierParentAccount();
+            $parent = Account::where('id', $parent->id)->lockForUpdate()->firstOrFail();
+            $companyId = $parent->company_id ?? 1;
+
+            // في حال وجود قيود سابقة مباشرة على 232142 قبل إنشاء أول شركة، تُرحل لفرع 232142000 حتى لا تصبح يتيمة
+            $directLinesCount = $parent->lines()->count();
+            if ($directLinesCount > 0) {
+                $generalChild = Account::firstOrCreate(
+                    ['code' => '232142000', 'company_id' => $companyId],
+                    [
+                        'name' => 'دائنو الشركات والمجهزين (عام)',
+                        'parent_id' => $parent->id,
+                        'level' => 7,
+                        'account_type' => 'liability',
+                        'nature' => 'credit',
+                        'is_postable' => true,
+                        'is_active' => true,
+                    ]
+                );
+
+                JournalEntryLine::where('account_id', $parent->id)
+                    ->update(['account_id' => $generalChild->id]);
+
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'action' => 'auto_split_232142_to_companies',
+                    'auditable_type' => Account::class,
+                    'auditable_id' => $parent->id,
+                    'old_values' => ['direct_lines_count' => $directLinesCount, 'is_postable' => $parent->is_postable],
+                    'new_values' => ['general_child_code' => $generalChild->code, 'is_postable' => false],
+                ]);
+            }
+
+            if ($parent->is_postable) {
+                $parent->update(['is_postable' => false]);
+            }
+
+            // استخراج أعلى تسلسل فرعي من 3 خانات تحت 232142 (232142001, 232142002, ...)
+            $existingCodes = Account::where('parent_id', $parent->id)
+                ->where('code', 'LIKE', '232142%')
+                ->pluck('code');
+
+            $maxSeq = 0;
+            foreach ($existingCodes as $code) {
+                $suffix = substr($code, 6);
+                if (strlen($suffix) === 3 && ctype_digit($suffix)) {
+                    $num = (int) $suffix;
+                    if ($num > $maxSeq) {
+                        $maxSeq = $num;
+                    }
+                }
+            }
+
+            $nextSeq = $maxSeq + 1;
+            do {
+                $nextCode = '232142'.str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
+                $nextSeq++;
+            } while (Account::where('code', $nextCode)->exists());
+
+            return Account::create([
+                'code' => $nextCode,
+                'name' => $companyName,
+                'parent_id' => $parent->id,
+                'level' => 7,
+                'account_type' => 'liability',
+                'nature' => 'credit',
+                'is_postable' => true,
+                'is_active' => true,
+                'company_id' => $companyId,
+            ]);
+        });
     }
 
     /**
@@ -533,7 +900,7 @@ class FinancialRoutingService
     }
 
     /**
-     * توليد قيد فاتورة شراء وتوريد مستلزمات من مورد قطاع خاص (23214)
+     * توليد قيد فاتورة شراء وتوريد مستلزمات من مورد / شركة قطاع خاص (232142)
      */
     public function recordSupplierInvoice(
         int $supplierId,
@@ -544,7 +911,7 @@ class FinancialRoutingService
     ): JournalEntry {
         return DB::transaction(function () use ($supplierId, $invoiceNumber, $totalAmount, $receivedDate, $notes) {
             $supplier = Supplier::findOrFail($supplierId);
-            $supplierAcc = Account::where('code', '23214')->firstOrFail();
+            $supplierAcc = $this->resolveSupplierPayableAccount();
             $inventoryAcc = Account::where('code', '131')->first()
                 ?? Account::where('code', 'LIKE', '131%')->where('is_postable', true)->firstOrFail();
 
@@ -594,6 +961,17 @@ class FinancialRoutingService
     public function postSurgerySettlementEntry(\App\Models\SurgerySettlement $settlement, ?int $userId = null): JournalEntry
     {
         return DB::transaction(function () use ($settlement, $userId) {
+            $settlement->loadMissing([
+                'surgery.patient',
+                'surgery.doctor.user',
+                'surgery.anesthesiologist.user',
+                'surgery.labTests',
+                'surgery.radiologyTests',
+                'additionalOperation.surgicalOperation',
+                'surgeon.user',
+                'anesthesiologist.user',
+            ]);
+
             $surgery = $settlement->surgery;
             $patient = $surgery->patient;
             $patientName = $patient?->name ?? 'غير محدد';
@@ -602,17 +980,43 @@ class FinancialRoutingService
             $fiscalYear = FiscalYear::first();
             $fiscalPeriod = FiscalPeriod::first();
 
-            // الحسابات الرئيسية
+            // الحسابات الرئيسية (اختيار الحسابات الفرعية القابلة للترحيل مع بدائل آمنة)
             $clearingAcc = $this->resolveClearingAccount(); // 2326111
-            $doctorAcc = Account::where('code', '23214')->first() ?? $clearingAcc; // 23214 دائنون قطاع خاص
-            $orRevenueAcc = Account::where('code', '4312111')->first() ?? Account::where('code', '431211')->first(); // 4312111
+            $doctorAcc = $this->resolveDoctorPayableAccount(); // 232141 دائنو الأطباء والكوادر الطبية
+            $orRevenueAcc = Account::where('code', '4312111')->first() ?? Account::where('code', '431211')->first() ?? $clearingAcc; // 4312111
             $deviceRevenueAcc = Account::where('code', '4312112')->first() ?? $orRevenueAcc; // 4312112
-            $roomRevenueAcc = Account::where('code', '431214')->first() ?? Account::where('code', '4312141')->first() ?? $orRevenueAcc; // 431214
+            $labRevenueAcc = Account::where('code', '4312121')->where('is_postable', true)->first()
+                ?? Account::where('code', '431212')->where('is_postable', true)->first()
+                ?? Account::where('code', '4312121')->first()
+                ?? Account::where('code', '431212')->first()
+                ?? $orRevenueAcc;
+            $radRevenueAcc = Account::where('code', '4312131')->where('is_postable', true)->first()
+                ?? Account::where('code', '431213')->where('is_postable', true)->first()
+                ?? Account::where('code', '4312131')->first()
+                ?? Account::where('code', '431213')->first()
+                ?? $orRevenueAcc;
+            $consumablesAcc = Account::where('code', '3263')->where('is_postable', true)->first()
+                ?? Account::where('code', '3263')->first()
+                ?? $orRevenueAcc;
+            $roomRevenueAcc = Account::where('code', '4312141')->where('is_postable', true)->first()
+                ?? Account::where('code', '431214')->where('is_postable', true)->first()
+                ?? Account::where('code', '4312141')->first()
+                ?? Account::where('code', '431214')->first()
+                ?? $orRevenueAcc;
+            $otherRevenueAcc = Account::where('code', '431218')->first() ?? $orRevenueAcc;
 
-            $totalAmount = (float) $settlement->total_paid_amount;
-            if ($totalAmount <= 0) {
-                $totalAmount = (float) $settlement->total_patient_fee;
-            }
+            $dist = $settlement->getNormalizedDistribution();
+            $totalAmount = (float) $dist['total_amount'];
+
+            $surgeonDisplayName = $settlement->surgeon?->user?->name
+                ?? $settlement->surgeon?->name
+                ?? $surgery->doctor?->user?->name
+                ?? $surgery->surgeon_name
+                ?? 'الجراح';
+            $anesthDisplayName = $settlement->anesthesiologist?->user?->name
+                ?? $settlement->anesthesiologist?->name
+                ?? $surgery->anesthesiologist?->user?->name
+                ?? 'طبيب التخدير';
 
             $opLabel = $settlement->additionalOperation?->surgicalOperation?->name
                 ? ($settlement->additionalOperation->surgicalOperation->name." (عملية إضافية ضمن #{$surgery->id})")
@@ -625,7 +1029,7 @@ class FinancialRoutingService
                 'fiscal_period_id' => $fiscalPeriod?->id,
                 'reference_type' => \App\Models\SurgerySettlement::class,
                 'reference_id' => $settlement->id,
-                'description' => "شيت تصفية ومحاسبة العملية الجراحية: {$opLabel} - المريض: {$patientName} - الجراح: ".($settlement->surgeon?->name ?? $surgery->surgeon_name),
+                'description' => "شيت تصفية ومحاسبة العملية الجراحية: {$opLabel} - المريض: {$patientName} - الجراح: {$surgeonDisplayName}",
                 'status' => 'posted',
                 'posted_at' => now(),
                 'posted_by' => $userId ?? auth()->id(),
@@ -643,19 +1047,20 @@ class FinancialRoutingService
             ]);
 
             $totalCreditAllocated = 0.0;
+            $lastCreditLine = null;
 
             // 2. الدائن: حصة الجراح (23214)
-            if ($settlement->surgeon_share > 0) {
-                JournalEntryLine::create([
+            if ($dist['surgeon_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
                     'debit' => 0.00,
-                    'credit' => $settlement->surgeon_share,
-                    'description' => 'أتعاب الجراح ('.($settlement->surgeon?->name ?? $surgery->surgeon_name).") عن العملية #{$surgery->id}",
+                    'credit' => $dist['surgeon_share'],
+                    'description' => "أتعاب الجراح ({$surgeonDisplayName}) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                     'doctor_id' => $settlement->surgeon_id ?? $surgery->doctor_id,
                 ]);
-                $totalCreditAllocated += $settlement->surgeon_share;
+                $totalCreditAllocated += (float) $dist['surgeon_share'];
 
                 // تحديث الحساب المالي للطبيب إن وجد
                 if ($settlement->surgeon_id) {
@@ -663,188 +1068,297 @@ class FinancialRoutingService
                         ['doctor_id' => $settlement->surgeon_id],
                         ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
                     );
-                    $docFin->increment('balance', $settlement->surgeon_share);
-                    $docFin->increment('total_earned', $settlement->surgeon_share);
+                    $docFin->increment('balance', $dist['surgeon_share']);
+                    $docFin->increment('total_earned', $dist['surgeon_share']);
                 }
             }
 
             // 3. الدائن: حصة طبيب التخدير (23214)
-            if ($settlement->anesthesiologist_share > 0) {
-                JournalEntryLine::create([
+            if ($dist['anesthesiologist_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
                     'debit' => 0.00,
-                    'credit' => $settlement->anesthesiologist_share,
-                    'description' => 'أتعاب طبيب التخدير ('.($settlement->anesthesiologist?->name ?? 'طبيب التخدير').") عن العملية #{$surgery->id}",
+                    'credit' => $dist['anesthesiologist_share'],
+                    'description' => "أتعاب طبيب التخدير ({$anesthDisplayName}) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                     'doctor_id' => $settlement->anesthesiologist_id,
                 ]);
-                $totalCreditAllocated += $settlement->anesthesiologist_share;
+                $totalCreditAllocated += (float) $dist['anesthesiologist_share'];
 
                 if ($settlement->anesthesiologist_id) {
                     $docFin = \App\Models\DoctorFinancialAccount::firstOrCreate(
                         ['doctor_id' => $settlement->anesthesiologist_id],
                         ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
                     );
-                    $docFin->increment('balance', $settlement->anesthesiologist_share);
-                    $docFin->increment('total_earned', $settlement->anesthesiologist_share);
+                    $docFin->increment('balance', $dist['anesthesiologist_share']);
+                    $docFin->increment('total_earned', $dist['anesthesiologist_share']);
                 }
             }
 
             // 4. الدائن: حصة مساعد الجراح
-            if ($settlement->surgical_assistant_share > 0) {
-                JournalEntryLine::create([
+            if ($dist['surgical_assistant_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
                     'debit' => 0.00,
-                    'credit' => $settlement->surgical_assistant_share,
+                    'credit' => $dist['surgical_assistant_share'],
                     'description' => "أتعاب مساعد الجراح ({$settlement->surgical_assistant_name}) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->surgical_assistant_share;
+                $totalCreditAllocated += (float) $dist['surgical_assistant_share'];
             }
 
             // 5. الدائن: حصة مساعد التخدير
-            if ($settlement->anesthesia_assistant_share > 0) {
-                JournalEntryLine::create([
+            if ($dist['anesthesia_assistant_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
                     'debit' => 0.00,
-                    'credit' => $settlement->anesthesia_assistant_share,
+                    'credit' => $dist['anesthesia_assistant_share'],
                     'description' => "أتعاب مساعد التخدير ({$settlement->anesthesia_assistant_name}) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->anesthesia_assistant_share;
+                $totalCreditAllocated += (float) $dist['anesthesia_assistant_share'];
             }
 
             // 5.1 الدائن: حصة معين الصالة / القابلة
-            if (($settlement->theater_attendant_share ?? 0) > 0) {
-                JournalEntryLine::create([
+            if ($dist['theater_attendant_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
                     'debit' => 0.00,
-                    'credit' => $settlement->theater_attendant_share,
+                    'credit' => $dist['theater_attendant_share'],
                     'description' => "أتعاب معين الصالة / القابلة ({$settlement->theater_attendant_name}) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->theater_attendant_share;
+                $totalCreditAllocated += (float) $dist['theater_attendant_share'];
             }
 
             $orCostCenterId = \App\Models\Accounting\CostCenter::where('code', '111')->orWhere('code', '11')->value('id');
-            $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id');
+            $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id') ?? $orCostCenterId;
             $roomCostCenterId = \App\Models\Accounting\CostCenter::where('code', '12')->orWhere('code', '121')->value('id');
+            $labCostCenterId = \App\Models\Accounting\CostCenter::where('code', '21')->value('id') ?? $orCostCenterId;
+            $radCostCenterId = \App\Models\Accounting\CostCenter::where('code', '22')->value('id') ?? $orCostCenterId;
 
             // 6. الدائن: إيراد الأجهزة الطبية التخصصية (4312112)
-            if ($settlement->devices_cost > 0) {
-                JournalEntryLine::create([
+            if ($dist['devices_cost'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $deviceRevenueAcc->id,
                     'cost_center_id' => $deviceCostCenterId,
                     'debit' => 0.00,
-                    'credit' => $settlement->devices_cost,
+                    'credit' => $dist['devices_cost'],
                     'description' => "إيراد استخدام أجهزة طبية تخصصية (ناظور / PCA / TAP Block) - عملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->devices_cost;
+                $totalCreditAllocated += (float) $dist['devices_cost'];
             }
 
-            // 7. الدائن: إيراد الغرفة والإقامة (431214)
-            if ($settlement->room_fee > 0) {
-                JournalEntryLine::create([
+            // 6.1 الدائن: إيراد المختبر المركزي (4312121)
+            if ($dist['lab_cost_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $labRevenueAcc->id,
+                    'cost_center_id' => $labCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $dist['lab_cost_share'],
+                    'description' => "إيراد التحاليل والفحوصات المخبرية ضمن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $dist['lab_cost_share'];
+            }
+
+            // 6.2 الدائن: إيراد الأشعة والسونار (4312131)
+            if ($dist['radiology_cost_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $radRevenueAcc->id,
+                    'cost_center_id' => $radCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $dist['radiology_cost_share'],
+                    'description' => "إيراد الفحوصات الإشعاعية والسونار ضمن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $dist['radiology_cost_share'];
+            }
+
+            // 6.3 الدائن: استرداد كلفة المواد والمستلزمات الطبية المستهلكة (3263)
+            if ($dist['consumables_cost'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $consumablesAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $dist['consumables_cost'],
+                    'description' => "استرداد كلفة المواد والمستلزمات الطبية المستهلكة للعملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $dist['consumables_cost'];
+            }
+
+            // 7. الدائن: إيراد الغرفة والإقامة (4312141)
+            if ($dist['room_fee'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $roomRevenueAcc->id,
                     'cost_center_id' => $roomCostCenterId,
                     'debit' => 0.00,
-                    'credit' => $settlement->room_fee,
+                    'credit' => $dist['room_fee'],
                     'description' => "إيراد الإقامة والغرفة للعملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->room_fee;
+                $totalCreditAllocated += (float) $dist['room_fee'];
             }
 
             // 7.1 الدائن: إيرادات طبية أخرى ومتفرقات (431218)
-            $otherRevenueAcc = Account::where('code', '431218')->first() ?? $orRevenueAcc;
-            if ($settlement->other_fees > 0) {
-                JournalEntryLine::create([
+            if ($dist['other_fees'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $otherRevenueAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => $settlement->other_fees,
+                    'credit' => $dist['other_fees'],
                     'description' => "إيرادات خدمات طبية أخرى ومتفرقات الكاشير عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += $settlement->other_fees;
+                $totalCreditAllocated += (float) $dist['other_fees'];
             }
 
             // 7.2 استقطاعات الضمان الصحي المؤسسية والداخلية من شيت التوزيع
-            $breakdown = $settlement->distribution_breakdown ?? [];
-            if (! empty($breakdown['hi_bank_loan_interest']) && (float) $breakdown['hi_bank_loan_interest'] > 0) {
+            if ($dist['hi_bank_loan_interest'] > 0) {
                 $bankLoanAcc = Account::where('code', '3312')->first() ?? $orRevenueAcc;
-                JournalEntryLine::create([
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $bankLoanAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => (float) $breakdown['hi_bank_loan_interest'],
+                    'credit' => (float) $dist['hi_bank_loan_interest'],
                     'description' => "فائدة قرض المصرف عن مطالبات الضمان للعملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += (float) $breakdown['hi_bank_loan_interest'];
+                $totalCreditAllocated += (float) $dist['hi_bank_loan_interest'];
             }
 
-            if (! empty($breakdown['hi_insurance_profit']) && (float) $breakdown['hi_insurance_profit'] > 0) {
+            if ($dist['hi_insurance_profit'] > 0) {
                 $insuranceProfitAcc = Account::where('code', '3361')->first() ?? $orRevenueAcc;
-                JournalEntryLine::create([
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $insuranceProfitAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => (float) $breakdown['hi_insurance_profit'],
+                    'credit' => (float) $dist['hi_insurance_profit'],
                     'description' => "أرباح وعمولات هيئة الضمان الصحي عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += (float) $breakdown['hi_insurance_profit'];
+                $totalCreditAllocated += (float) $dist['hi_insurance_profit'];
             }
 
-            if (! empty($breakdown['hi_misc_revenue']) && (float) $breakdown['hi_misc_revenue'] > 0) {
-                JournalEntryLine::create([
+            if ($dist['hi_misc_revenue'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $otherRevenueAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => (float) $breakdown['hi_misc_revenue'],
+                    'credit' => (float) $dist['hi_misc_revenue'],
                     'description' => "إيرادات متفرقة للمستشفى (حصة إدارية من الضمان) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += (float) $breakdown['hi_misc_revenue'];
+                $totalCreditAllocated += (float) $dist['hi_misc_revenue'];
             }
 
-            if (! empty($breakdown['moi_fee_amount']) && (float) $breakdown['moi_fee_amount'] > 0) {
+            if ($dist['moi_fee_amount'] > 0) {
                 $moiFeeAcc = Account::where('code', '2328')->first() ?? $orRevenueAcc;
-                JournalEntryLine::create([
+                $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $moiFeeAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => (float) $breakdown['moi_fee_amount'],
+                    'credit' => (float) $dist['moi_fee_amount'],
                     'description' => "رسوم ضمان قوى الأمن الداخلي عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
-                $totalCreditAllocated += (float) $breakdown['moi_fee_amount'];
+                $totalCreditAllocated += (float) $dist['moi_fee_amount'];
             }
 
-            // 8. الدائن: إيراد صالة العمليات وحصة المستشفى (4312111) المتبقية
-            $hospitalRevenue = max(0.0, $totalAmount - $totalCreditAllocated);
-            if ($hospitalRevenue > 0) {
+            // 7.3 الدائن: مستحقات الشركات والمجهزين (دائنون تحت 232142)
+            foreach ($dist['company_creditors'] ?? [] as $compItem) {
+                $compAmount = (float) ($compItem['amount'] ?? 0);
+                if ($compAmount <= 0) {
+                    continue;
+                }
+
+                $compAccount = ! empty($compItem['account_id'])
+                    ? Account::find($compItem['account_id'])
+                    : null;
+
+                if (! $compAccount && ! empty($compItem['account_code'])) {
+                    $compAccount = Account::where('code', $compItem['account_code'])->first();
+                }
+
+                if (! $compAccount || ! $compAccount->is_postable) {
+                    $compAccount = $this->resolveSupplierPayableAccount();
+                }
+
+                $compName = $compItem['company_name'] ?? $compAccount->name;
+                $compNote = trim((string) ($compItem['note'] ?? ''));
+                $compDesc = "مستحقات شركة ({$compName}) عن العملية #{$surgery->id}"
+                    .($compNote !== '' ? " - {$compNote}" : '');
+
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $compAccount->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $compAmount,
+                    'description' => $compDesc,
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $compAmount;
+            }
+
+            // 8. الدائن: إيراد صالة العمليات وحصة المستشفى (4312111) وأخرى للمستشفى (431218)
+            if ($dist['or_fee'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $orRevenueAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $dist['or_fee'],
+                    'description' => "إيراد صالة العمليات وحصة المستشفى عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $dist['or_fee'];
+            }
+
+            if ($dist['hospital_share'] > 0) {
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $otherRevenueAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => (float) $dist['hospital_share'],
+                    'description' => "إيرادات وتسويات أخرى للمستشفى عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += (float) $dist['hospital_share'];
+            }
+
+            // 9. معالجة التوافق البرمجي إذا لم يُمرّر or_fee (تخصيص المتبقي لصالة العمليات) أو معالجة فوارق التقريب الطفيفة
+            $delta = round($totalAmount - $totalCreditAllocated, 2);
+            if ($dist['or_fee'] <= 0 && $delta > 0.01) {
                 JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $orRevenueAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
-                    'credit' => $hospitalRevenue,
+                    'credit' => $delta,
                     'description' => "إيراد صالة العمليات وحصة المستشفى عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
+                ]);
+            } elseif (abs($delta) > 0 && abs($delta) < 0.05 && $lastCreditLine) {
+                $lastCreditLine->update([
+                    'credit' => max(0.0, round((float) $lastCreditLine->credit + $delta, 2)),
                 ]);
             }
 
@@ -925,8 +1439,8 @@ class FinancialRoutingService
                 }
             }
 
-            // 3. الحسابات المحاسبية: المدين 23214 والدائن حساب الصندوق
-            $doctorPayableAcc = Account::where('code', '23214')->firstOrFail();
+            // 3. الحسابات المحاسبية: المدين 232141 والدائن حساب الصندوق
+            $doctorPayableAcc = $this->resolveDoctorPayableAccount();
 
             // 4. توليد سند الصرف الرسمي (JournalEntry - Payment Voucher)
             $entry = JournalEntry::create([

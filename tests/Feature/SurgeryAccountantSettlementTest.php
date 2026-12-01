@@ -383,8 +383,8 @@ class SurgeryAccountantSettlementTest extends TestCase
         $this->assertNotNull($debitLine);
         $this->assertEquals(850000, $debitLine->debit);
 
-        // Assert surgeon payable 23214 was credited
-        $docAcc = Account::where('code', '23214')->first();
+        // Assert surgeon payable 232141 was credited
+        $docAcc = Account::where('code', '232141')->first();
         $surgeonCreditLine = $entry->lines->where('account_id', $docAcc->id)->where('doctor_id', $this->surgeon->id)->first();
         $this->assertNotNull($surgeonCreditLine);
         $this->assertEquals(500000, $surgeonCreditLine->credit);
@@ -522,5 +522,263 @@ class SurgeryAccountantSettlementTest extends TestCase
         $postingRes->assertStatus(200);
         $postingRes->assertSee('3312');
         $postingRes->assertSee('3361');
+    }
+
+    public function test_full_18_item_parity_across_review_posting_journal_and_print_sheet(): void
+    {
+        foreach ([
+            ['code' => '2326111', 'name' => 'وسيط مقبوضات المرضى', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '23214', 'name' => 'دائنون قطاع خاص', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '4312111', 'name' => 'إيراد صالة العمليات', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312112', 'name' => 'إيراد الأجهزة التخصصية', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312121', 'name' => 'إيراد المختبر', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312131', 'name' => 'إيراد الأشعة', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312141', 'name' => 'إيراد الإقامة', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '431218', 'name' => 'إيرادات أخرى', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '3263', 'name' => 'مواد طبية مستهلكة', 'account_type' => 'expense', 'nature' => 'debit'],
+            ['code' => '2328', 'name' => 'رسوم ضمان الداخلية', 'account_type' => 'liability', 'nature' => 'credit'],
+        ] as $accData) {
+            Account::firstOrCreate(
+                ['code' => $accData['code']],
+                [
+                    'name' => $accData['name'],
+                    'level' => 5,
+                    'account_type' => $accData['account_type'],
+                    'nature' => $accData['nature'],
+                    'is_postable' => true,
+                    'is_active' => true,
+                    'company_id' => 1,
+                ]
+            );
+        }
+
+        $this->surgery->update([
+            'insurance_type' => 'moi',
+            'copay_percentage' => 15.0,
+            'surgery_fee' => 1000000,
+            'surgery_fee_paid_amount' => 150000,
+        ]);
+
+        // مجموع البنود = 1,000,000 تماماً (بدون نسبة 13% الملغاة، حيث حصة الصالة المباشرة 230,000):
+        // 350000 + 100000 + 30000 + 20000 + 10000 + 50000 + 40000 + 60000 + 25000 + 15000 + 30000 + 20000 + 230000 + 20000 = 1,000,000
+        $payload = [
+            'surgeon_id' => $this->surgeon->id,
+            'anesthesiologist_id' => $this->anesthesiologist->id,
+            'surgical_assistant_name' => 'مساعد جراح',
+            'anesthesia_assistant_name' => 'مساعد تخدير',
+            'theater_attendant_name' => 'معين صالة',
+            'anesthesia_type' => 'تخدير عام',
+            'total_patient_fee' => 1000000,
+            'total_paid_amount' => 1000000,
+            'surgeon_share' => 350000,
+            'anesthesiologist_share' => 100000,
+            'surgical_assistant_share' => 30000,
+            'anesthesia_assistant_share' => 20000,
+            'theater_attendant_share' => 10000,
+            'devices_cost' => 50000,
+            'other_fees_lab' => 40000,
+            'radiology_cost_share' => 60000,
+            'or_consumables_cost' => 25000,
+            'other_fees' => 15000,
+            'room_fee' => 30000,
+            'or_fee' => 230000,
+            'hospital_share' => 20000,
+            'distribution_breakdown' => [
+                'moi_fee_amount' => 20000,
+            ],
+        ];
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload)
+            ->assertRedirect(route('accountant.surgeries.review', $this->surgery->id))
+            ->assertSessionHas('success');
+
+        $postingRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingRes->assertOk();
+        $postingRes->assertSee('القيد متوازن تماماً (0 د.ع فارق)');
+        $postingRes->assertSee('4312121');
+        $postingRes->assertSee('4312131');
+        $postingRes->assertSee('3263');
+        $postingRes->assertSee('2328');
+        $postingRes->assertDontSee('صافي إيراد المستشفى من نسبة قوى الأمن الداخلي (13%)');
+        $postingRes->assertSee('250,000'); // إجمالي حصة المستشفى والصالة (230000 + 20000)
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.post_journal', $this->surgery->id))
+            ->assertRedirect(route('accountant.surgeries.posting', $this->surgery->id))
+            ->assertSessionHas('success');
+
+        $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->firstOrFail();
+        $entry = \App\Models\Accounting\JournalEntry::with('lines')->findOrFail($settlement->journal_entry_id);
+
+        $this->assertEquals(1000000.0, (float) $entry->lines->sum('debit'));
+        $this->assertEquals(1000000.0, (float) $entry->lines->sum('credit'));
+        $this->assertNotNull($entry->lines->where('account_id', Account::where('code', '4312121')->value('id'))->first());
+        $this->assertNotNull($entry->lines->where('account_id', Account::where('code', '4312131')->value('id'))->first());
+        $this->assertNotNull($entry->lines->where('account_id', Account::where('code', '3263')->value('id'))->first());
+
+        $printRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.print_sheet', $this->surgery->id));
+        $printRes->assertOk();
+        $printRes->assertSee('4312121');
+        $printRes->assertSee('4312131');
+        $printRes->assertSee('1,000,000 د.ع');
+    }
+
+    public function test_review_prefills_only_package_included_items_and_preserves_zero_values(): void
+    {
+        $labTest = \App\Models\LabTest::create([
+            'name' => 'CBC',
+            'code' => 'LAB-CBC',
+            'category' => 'أمراض الدم',
+            'price' => 25000,
+        ]);
+        \App\Models\SurgeryLabTest::create([
+            'surgery_id' => $this->surgery->id,
+            'lab_test_id' => $labTest->id,
+            'payment_status' => 'paid',
+            'is_package_included' => false,
+        ]);
+
+        \App\Models\SurgeryExtraService::create([
+            'surgery_id' => $this->surgery->id,
+            'name' => 'فتح طبلة منفصل',
+            'price' => 15000,
+            'total_amount' => 15000,
+            'payment_status' => 'paid',
+            'is_package_included' => false,
+        ]);
+
+        \App\Models\SurgeryExtraService::create([
+            'surgery_id' => $this->surgery->id,
+            'name' => 'مفرش مشمول بالباقة',
+            'price' => 12000,
+            'total_amount' => 12000,
+            'payment_status' => 'paid',
+            'is_package_included' => true,
+        ]);
+
+        $reviewInitial = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', $this->surgery->id));
+        $reviewInitial->assertOk();
+        $reviewInitial->assertSee('id="lab_cost_input"', false);
+        $reviewInitial->assertDontSee('name="other_fees_lab" id="lab_cost_input"'."\n".'                                           class="form-control form-control-sm text-center sheet-input"'."\n".'                                           value="25000"', false);
+        $reviewInitial->assertSee('value="12000"', false);
+
+        // حفظ الشيت بقيمة 0 للمختبر والمتفرقات والتأكد من بقائها 0 عند إعادة التحميل
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), [
+                'surgeon_id' => $this->surgeon->id,
+                'total_patient_fee' => 850000,
+                'total_paid_amount' => 850000,
+                'surgeon_share' => 500000,
+                'other_fees_lab' => 0,
+                'other_fees' => 0,
+                'or_fee' => 350000,
+            ])
+            ->assertRedirect(route('accountant.surgeries.review', $this->surgery->id));
+
+        $reviewReloaded = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', $this->surgery->id));
+        $reviewReloaded->assertOk();
+        $reviewReloaded->assertDontSee('value="12000"', false);
+        $reviewReloaded->assertDontSee('value="15000"', false);
+    }
+
+    public function test_legacy_settlement_without_lab_or_rad_breakdown_keys_reconciles_with_zero_gap(): void
+    {
+        $labTest = \App\Models\LabTest::create([
+            'name' => 'تحليل سابق',
+            'code' => 'LAB-LEG',
+            'category' => 'كيمياء',
+            'price' => 35000,
+        ]);
+        \App\Models\SurgeryLabTest::create([
+            'surgery_id' => $this->surgery->id,
+            'lab_test_id' => $labTest->id,
+            'included_deductible_price' => 35000,
+            'payment_status' => 'paid',
+            'is_package_included' => true,
+        ]);
+
+        // محاكاة شيت قديم محفوظ قبل التحديث بدون مفتاح lab_cost_share في distribution_breakdown
+        SurgerySettlement::create([
+            'surgery_id' => $this->surgery->id,
+            'settled_by' => $this->accountant->id,
+            'settled_at' => now(),
+            'surgeon_id' => $this->surgeon->id,
+            'total_patient_fee' => 850000,
+            'total_paid_amount' => 850000,
+            'surgeon_share' => 450000,
+            'anesthesiologist_share' => 100000,
+            'or_consumables_cost' => 15000,
+            'or_fee' => 230000,
+            'hospital_share' => 20000,
+            'distribution_breakdown' => [],
+            'status' => 'distributed',
+        ]);
+
+        // المجموع المحفوظ = 815,000 + الفحص المختبري 35,000 = 850,000
+        $postingRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingRes->assertOk();
+        $postingRes->assertSee('القيد متوازن تماماً (0 د.ع فارق)');
+        $postingRes->assertSee('35,000');
+        $postingRes->assertSee('15,000');
+        $postingRes->assertSee('20,000');
+    }
+
+    public function test_pending_reviews_search_works_without_sql_errors_and_resets_page_on_tab_switch(): void
+    {
+        $patientUser = $this->patient->user;
+        $patientUser->update(['name' => 'مريض اختبار البحث الدقيق', 'phone' => '07701234567']);
+        $this->patient->update(['national_id' => 'NAT-998877']);
+        $this->surgeon->user->update(['name' => 'د. جراح البحث الفريد']);
+        $this->surgery->update([
+            'surgery_type' => 'عملية قلبية تخصصية',
+            'surgeon_name' => null,
+        ]);
+
+        // البحث بالاسم، رقم الهوية، اسم الجراح (من علاقة doctor.user)، رقم العملية مع #، ومن رابط يحمل page=2
+        foreach ([
+            'مريض اختبار البحث',
+            'NAT-998877',
+            'جراح البحث الفريد',
+            'قلبية تخصصية',
+            '#'.$this->surgery->id,
+        ] as $term) {
+            $res = $this->actingAs($this->accountant)
+                ->get(route('accountant.surgeries.index', ['search' => $term]));
+            $res->assertOk();
+            $res->assertSee('مريض اختبار البحث الدقيق');
+        }
+
+        // عند وجود page=2 مع tab أو search لا يجب أن يكرر رابط التبويب page=2
+        $pageTwoRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.index', ['page' => 2, 'search' => 'مريض اختبار البحث']));
+        $pageTwoRes->assertOk();
+        $pageTwoRes->assertDontSee('page=2&amp;tab=settled', false);
+        $pageTwoRes->assertDontSee('tab=settled&amp;page=2', false);
+    }
+
+    public function test_moi_review_form_excludes_13_percent_hospital_net_revenue_line(): void
+    {
+        $this->surgery->update([
+            'insurance_type' => 'moi',
+            'copay_percentage' => 15.0,
+            'surgery_fee' => 3600000,
+            'surgery_fee_paid_amount' => 540000,
+        ]);
+
+        $res = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', $this->surgery->id));
+
+        $res->assertOk();
+        $res->assertSee('رسوم ضمان قوى الأمن الداخلي (الداخلية - 2%)');
+        $res->assertSee('72000');
+        $res->assertDontSee('صافي إيراد المستشفى من نسبة الداخلية (13%)');
+        $res->assertDontSee('moi_hospital_net_revenue');
+        $res->assertDontSee('468000');
     }
 }

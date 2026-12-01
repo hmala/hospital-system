@@ -1433,6 +1433,11 @@
                                 <i class="fas fa-user-md text-info"></i><span class="fw-bold"> {{ __('تسوية وكشوفات الكوادر الطبية') }}</span>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('accounting.companies.*') ? 'active' : '' }}" href="{{ route('accounting.companies.index') }}">
+                                <i class="fas fa-building text-success"></i><span class="fw-bold"> {{ __('واجهة الشركات (232142)') }}</span>
+                            </a>
+                        </li>
                         @can('view account statements')
                         <li class="nav-item">
                             <a class="nav-link {{ $isTreasuryActive ? 'active' : '' }}" href="{{ route('treasury.index') }}">

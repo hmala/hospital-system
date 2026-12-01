@@ -81,20 +81,30 @@ class Account extends Model
     }
 
     /**
-     * Get the current balance of the account
+     * Get the current balance of the account (aggregates descendant branches for header accounts)
      */
     public function getBalance(?string $startDate = null, ?string $endDate = null): float
     {
-        $query = $this->lines()
-            ->whereHas('entry', function ($q) use ($startDate, $endDate) {
-                $q->where('status', 'posted');
-                if ($startDate) {
-                    $q->where('date', '>=', $startDate);
-                }
-                if ($endDate) {
-                    $q->where('date', '<=', $endDate);
-                }
+        $isHeader = ! $this->is_postable || $this->children()->exists();
+
+        if ($isHeader) {
+            $query = JournalEntryLine::whereHas('account', function ($q) {
+                $q->where('company_id', $this->company_id ?? 1)
+                    ->where('code', 'LIKE', $this->code.'%');
             });
+        } else {
+            $query = $this->lines();
+        }
+
+        $query->whereHas('entry', function ($q) use ($startDate, $endDate) {
+            $q->where('status', 'posted');
+            if ($startDate) {
+                $q->where('date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $q->where('date', '<=', $endDate);
+            }
+        });
 
         $totalDebit = (float) (clone $query)->sum('debit');
         $totalCredit = (float) (clone $query)->sum('credit');

@@ -45,7 +45,7 @@
     <!-- Toolbar (No Print) -->
     <div class="d-flex justify-content-between align-items-center mb-4 no-print pb-2 border-bottom">
         <div>
-            <a href="{{ route('accountant.surgeries.review', $surgery->id) }}" class="btn btn-outline-secondary btn-sm">
+            <a href="{{ route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $surgery->settlement?->additional_operation_id])) }}" class="btn btn-outline-secondary btn-sm">
                 <i class="fas fa-arrow-right me-1"></i> العودة لشيت التصفية
             </a>
         </div>
@@ -117,6 +117,8 @@
     <!-- Distribution Table -->
     @php
         $st = $surgery->settlement;
+        $dist = $st ? $st->getNormalizedDistribution() : [];
+        $rowIndex = 1;
     @endphp
     <h6 class="fw-bold mb-2">جدول توزيع وتصفية المستحقات المالية (بالدينار العراقي):</h6>
     <table class="table table-bordered table-sm align-middle text-center mb-4">
@@ -131,75 +133,163 @@
         </thead>
         <tbody>
             <tr>
-                <td>1</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3 fw-bold">حصة الطبيب الجراح</td>
-                <td><span class="font-monospace">23214</span></td>
-                <td>{{ $st?->surgeon?->name ?? $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}</td>
-                <td class="fw-bold">{{ number_format($st?->surgeon_share ?? 0) }}</td>
+                <td><span class="font-monospace">232141</span></td>
+                <td>{{ $st?->surgeon?->user?->name ?? $st?->surgeon?->name ?? $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}</td>
+                <td class="fw-bold">{{ number_format($dist['surgeon_share'] ?? 0) }}</td>
             </tr>
             <tr>
-                <td>2</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3 fw-bold">حصة طبيب التخدير</td>
-                <td><span class="font-monospace">23214</span></td>
-                <td>{{ $st?->anesthesiologist?->name ?? $surgery->anesthesiologist?->user?->name ?? 'طبيب التخدير' }}</td>
-                <td class="fw-bold">{{ number_format($st?->anesthesiologist_share ?? 0) }}</td>
+                <td><span class="font-monospace">232141</span></td>
+                <td>{{ $st?->anesthesiologist?->user?->name ?? $st?->anesthesiologist?->name ?? $surgery->anesthesiologist?->user?->name ?? 'طبيب التخدير' }}</td>
+                <td class="fw-bold">{{ number_format($dist['anesthesiologist_share'] ?? 0) }}</td>
             </tr>
             <tr>
-                <td>3</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3">حصة مساعد الجراح</td>
-                <td><span class="font-monospace">23214</span></td>
+                <td><span class="font-monospace">232141</span></td>
                 <td>{{ $st?->surgical_assistant_name ?? 'سلة مساعد الجراح' }}</td>
-                <td>{{ number_format($st?->surgical_assistant_share ?? 0) }}</td>
+                <td>{{ number_format($dist['surgical_assistant_share'] ?? 0) }}</td>
             </tr>
             <tr>
-                <td>4</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3">حصة مساعد التخدير</td>
-                <td><span class="font-monospace">23214</span></td>
+                <td><span class="font-monospace">232141</span></td>
                 <td>{{ $st?->anesthesia_assistant_name ?? 'سلة مساعد التخدير' }}</td>
-                <td>{{ number_format($st?->anesthesia_assistant_share ?? 0) }}</td>
+                <td>{{ number_format($dist['anesthesia_assistant_share'] ?? 0) }}</td>
             </tr>
+            @if(($dist['theater_attendant_share'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">حصة معين الصالة / القابلة</td>
+                    <td><span class="font-monospace">232141</span></td>
+                    <td>{{ $st?->theater_attendant_name ?? 'سلة معين الصالة' }}</td>
+                    <td>{{ number_format($dist['theater_attendant_share']) }}</td>
+                </tr>
+            @endif
             <tr>
-                <td>5</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3">أجور الناظور والأجهزة التخصصية</td>
                 <td><span class="font-monospace">4312112</span></td>
                 <td>مركز كلفة 113 (قسم النواظير)</td>
-                <td>{{ number_format($st?->devices_cost ?? 0) }}</td>
+                <td>{{ number_format($dist['devices_cost'] ?? 0) }}</td>
             </tr>
+            @if(($dist['lab_cost_share'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">التحاليل والفحوصات المخبرية</td>
+                    <td><span class="font-monospace">4312121</span></td>
+                    <td>مركز كلفة 21 (المختبر الطبي)</td>
+                    <td>{{ number_format($dist['lab_cost_share']) }}</td>
+                </tr>
+            @endif
+            @if(($dist['radiology_cost_share'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">الفحوصات الإشعاعية والسونار</td>
+                    <td><span class="font-monospace">4312131</span></td>
+                    <td>مركز كلفة 22 (الأشعة والسونار)</td>
+                    <td>{{ number_format($dist['radiology_cost_share']) }}</td>
+                </tr>
+            @endif
             <tr>
-                <td>6</td>
-                <td class="text-start ps-3">كلفة المواد والمستلزمات المستهلكة (الصالة)</td>
-                <td><span class="font-monospace">3263 / 4312111</span></td>
+                <td>{{ $rowIndex++ }}</td>
+                <td class="text-start ps-3">كلفة المواد والمستلزمات المستهلكة (الصالة والردهة)</td>
+                <td><span class="font-monospace">3263</span></td>
                 <td>مركز كلفة 111 (صالة العمليات)</td>
-                <td>{{ number_format($st?->or_consumables_cost ?? 0) }}</td>
+                <td>{{ number_format($dist['consumables_cost'] ?? 0) }}</td>
             </tr>
             <tr>
-                <td>7</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3">أجور الإقامة والغرفة</td>
-                <td><span class="font-monospace">431214</span></td>
+                <td><span class="font-monospace">4312141</span></td>
                 <td>مركز كلفة 12 (الردهات)</td>
-                <td>{{ number_format($st?->room_fee ?? 0) }}</td>
+                <td>{{ number_format($dist['room_fee'] ?? 0) }}</td>
             </tr>
+            @if(($dist['other_fees'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">متفرقات الكاشير وإضافات المستشفى</td>
+                    <td><span class="font-monospace">431218</span></td>
+                    <td>مركز كلفة 111</td>
+                    <td>{{ number_format($dist['other_fees']) }}</td>
+                </tr>
+            @endif
+            @if(($dist['hi_bank_loan_interest'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">فائدة قرض المصرف (تمويل الضمان - 6%)</td>
+                    <td><span class="font-monospace">3312</span></td>
+                    <td>مركز كلفة 111</td>
+                    <td>{{ number_format($dist['hi_bank_loan_interest']) }}</td>
+                </tr>
+            @endif
+            @if(($dist['hi_insurance_profit'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">ربح هيئة الضمان الصحي (5%)</td>
+                    <td><span class="font-monospace">3361</span></td>
+                    <td>مركز كلفة 111</td>
+                    <td>{{ number_format($dist['hi_insurance_profit']) }}</td>
+                </tr>
+            @endif
+            @if(($dist['hi_misc_revenue'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)</td>
+                    <td><span class="font-monospace">431218</span></td>
+                    <td>مركز كلفة 111</td>
+                    <td>{{ number_format($dist['hi_misc_revenue']) }}</td>
+                </tr>
+            @endif
+            @if(($dist['moi_fee_amount'] ?? 0) > 0)
+                <tr>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">رسوم ضمان قوى الأمن الداخلي (2%)</td>
+                    <td><span class="font-monospace">2328</span></td>
+                    <td>مركز كلفة 111</td>
+                    <td>{{ number_format($dist['moi_fee_amount']) }}</td>
+                </tr>
+            @endif
+            @foreach($dist['company_creditors'] ?? [] as $compItem)
+                @if(($compItem['amount'] ?? 0) > 0)
+                    <tr>
+                        <td>{{ $rowIndex++ }}</td>
+                        <td class="text-start ps-3 fw-bold">
+                            دائنون — {{ $compItem['company_name'] }}
+                            @if(!empty($compItem['note']))
+                                <small class="text-muted">({{ $compItem['note'] }})</small>
+                            @endif
+                        </td>
+                        <td><span class="font-monospace">{{ $compItem['account_code'] ?: '232142' }}</span></td>
+                        <td>مركز كلفة 111 (صالة العمليات)</td>
+                        <td class="fw-bold">{{ number_format($compItem['amount']) }}</td>
+                    </tr>
+                @endif
+            @endforeach
             <tr>
-                <td>8</td>
+                <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3 fw-bold">أجور صالة العمليات (حصة المستشفى)</td>
                 <td><span class="font-monospace">4312111</span></td>
                 <td>مركز كلفة 111 (صالة العمليات)</td>
-                <td class="fw-bold">{{ number_format($st?->or_fee ?? 0) }}</td>
+                <td class="fw-bold">{{ number_format($dist['or_fee'] ?? 0) }}</td>
             </tr>
-            @if(($st?->other_fees ?? 0) > 0)
+            @if(($dist['hospital_share'] ?? 0) > 0)
                 <tr>
-                    <td>9</td>
-                    <td class="text-start ps-3">أخرى للمستشفى (خدمات وإدارية)</td>
+                    <td>{{ $rowIndex++ }}</td>
+                    <td class="text-start ps-3">أخرى للمستشفى / إيرادات إضافية متنوعة</td>
                     <td><span class="font-monospace">431218</span></td>
                     <td>مركز كلفة 111</td>
-                    <td>{{ number_format($st->other_fees) }}</td>
+                    <td>{{ number_format($dist['hospital_share']) }}</td>
                 </tr>
             @endif
         </tbody>
         <tfoot class="table-light fs-6">
             <tr class="fw-bold border-top border-2">
                 <th colspan="4" class="text-end pe-3">إجمالي المبلغ المحصّل والموزع:</th>
-                <th class="text-center text-primary">{{ number_format($st?->total_paid_amount ?? 0) }} د.ع</th>
+                <th class="text-center text-primary">{{ number_format($dist['total_amount'] ?? ($st?->total_paid_amount ?? 0)) }} د.ع</th>
             </tr>
         </tfoot>
     </table>
@@ -212,7 +302,7 @@
                 تم ترحيل القيد المحاسبي بنجاح برقم: <strong>#{{ $st->journal_entry_id }}</strong>
             </div>
             <div>
-                حساب الوسيط: <strong>2326111</strong> &rarr; حسابات الأطباء: <strong>23214</strong>
+                حساب الوسيط: <strong>2326111</strong> &rarr; حسابات الأطباء: <strong>232141</strong>
             </div>
         </div>
     @endif

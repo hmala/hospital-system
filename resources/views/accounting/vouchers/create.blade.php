@@ -288,6 +288,14 @@
                         badgeClass = 'bg-info text-dark';
                         badgeIcon = 'fa-hands-helping';
                         typeLabel = 'مساعد';
+                    } else if (m.type === 'company') {
+                        badgeClass = 'bg-success';
+                        badgeIcon = 'fa-building';
+                        typeLabel = 'شركة';
+                    } else if (m.type === 'supplier') {
+                        badgeClass = 'bg-warning text-dark';
+                        badgeIcon = 'fa-truck';
+                        typeLabel = 'مورد';
                     }
 
                     const formattedBal = new Intl.NumberFormat('en-US').format(m.balance) + ' د.ع';

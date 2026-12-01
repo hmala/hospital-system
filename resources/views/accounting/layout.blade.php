@@ -61,6 +61,10 @@
                class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.staff-settlements.*') ? 'btn-primary' : 'btn-light text-dark' }}">
                 <i class="fas fa-user-md me-1"></i> تسوية وكشوفات الكوادر الطبية
             </a>
+            <a href="{{ route('accounting.companies.index') }}" 
+               class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.companies.*') ? 'btn-primary' : 'btn-light text-dark' }}">
+                <i class="fas fa-building me-1"></i> واجهة الشركات (232142)
+            </a>
             <a href="{{ route('accounting.settings.index') }}" 
                class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.settings.*') ? 'btn-primary' : 'btn-light text-dark' }}">
                 <i class="fas fa-cog me-1"></i> الإعدادات

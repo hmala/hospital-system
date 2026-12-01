@@ -366,8 +366,15 @@
         </div>
 
         <div id="detailBranchBlockAlert" class="alert alert-warning py-2 px-3 rounded-3 small d-none mb-3">
-            <i class="fas fa-lock me-1"></i>
-            <span id="detailBranchBlockText"></span>
+            <div class="d-flex align-items-start gap-2">
+                <i class="fas fa-lock mt-1"></i>
+                <div class="flex-grow-1">
+                    <div id="detailBranchBlockText"></div>
+                    <button type="button" class="btn btn-xs btn-warning text-dark fw-bold rounded-3 mt-2 px-2 py-1" id="btnOpenSplitWizard">
+                        <i class="fas fa-code-branch me-1"></i> تفريع الحساب وترحيل قيوده السابقة
+                    </button>
+                </div>
+            </div>
         </div>
 
         <div class="bg-light p-3 rounded-3 mb-3 border">
@@ -574,6 +581,63 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Split Account With Existing Entries -->
+<div class="modal fade" id="splitAccountModal" tabindex="-1" aria-labelledby="splitAccountModalLabel" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form id="splitAccountForm" method="POST" action="">
+                @csrf
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold text-dark" id="splitAccountModalLabel">
+                        <i class="fas fa-code-branch text-warning me-1"></i> تفريع حساب عليه قيود وترحيل حركاته
+                    </h5>
+                    <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-3">
+                    <div class="alert alert-light border rounded-3 p-2 mb-3 small">
+                        <span class="text-muted">الحساب المراد تفريعه:</span>
+                        <strong class="text-dark" id="splitOriginLabel">-</strong>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">كود الفرع (1):</label>
+                            <input type="text" name="branch1_code" id="splitBranch1Code" class="form-control form-control-sm font-monospace fw-bold" required>
+                        </div>
+                        <div class="col-8">
+                            <label class="form-label small fw-semibold">اسم الفرع الأول:</label>
+                            <input type="text" name="branch1_name" id="splitBranch1Name" class="form-control form-control-sm" placeholder="مثال: دائنو الأطباء والكوادر" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">كود الفرع (2):</label>
+                            <input type="text" name="branch2_code" id="splitBranch2Code" class="form-control form-control-sm font-monospace fw-bold" required>
+                        </div>
+                        <div class="col-8">
+                            <label class="form-label small fw-semibold">اسم الفرع الثاني:</label>
+                            <input type="text" name="branch2_name" id="splitBranch2Name" class="form-control form-control-sm" placeholder="مثال: دائنو الشركات والمجهزين" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">ترحيل القيود الحالية المسجلة على الأصل إلى:</label>
+                        <select name="target_branch" class="form-select form-select-sm">
+                            <option value="1">الفرع الأول (مع إمكانية نقل أي سطر يدوياً لاحقاً)</option>
+                            <option value="2">الفرع الثاني (مع إمكانية نقل أي سطر يدوياً لاحقاً)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3 px-3" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold rounded-3 px-4 shadow-sm">تأكيد التفريع والترحيل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endpush
 
 @push('scripts')
@@ -581,6 +645,9 @@
     const ALL_ACCOUNTS = @json($treeAccounts);
     const DETAILS_URL_TEMPLATE = "{{ route('accounting.chart.details', ':id') }}";
     const SUGGEST_CODE_URL = "{{ route('accounting.chart.suggest-code') }}";
+    const SPLIT_URL_TEMPLATE = "{{ route('accounting.chart.split', ':id') }}";
+    const RECLASSIFY_LINE_URL_TEMPLATE = "{{ route('accounting.chart.reclassify-line', ':id') }}";
+    const CSRF_TOKEN = "{{ csrf_token() }}";
 
     // Build fast in-memory indexes
     const accountsById = new Map();
@@ -909,6 +976,7 @@
 
                 const btnAddBranch = document.getElementById('btnAddSubAccount');
                 const blockAlert = document.getElementById('detailBranchBlockAlert');
+                const btnOpenSplitWizard = document.getElementById('btnOpenSplitWizard');
                 if (acc.can_add_branch) {
                     btnAddBranch.disabled = false;
                     blockAlert.classList.add('d-none');
@@ -916,6 +984,10 @@
                     btnAddBranch.disabled = true;
                     blockAlert.classList.remove('d-none');
                     document.getElementById('detailBranchBlockText').textContent = acc.add_branch_block_reason;
+                    if (btnOpenSplitWizard) {
+                        btnOpenSplitWizard.classList.toggle('d-none', !!acc.has_children);
+                        btnOpenSplitWizard.onclick = () => openSplitWizardModal(acc);
+                    }
                 }
 
                 document.getElementById('btnShowInFullscreenFromDrawer').onclick = () => {
@@ -927,14 +999,44 @@
                     new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(acc.balance) + ' د.ع';
 
                 const tbody = document.getElementById('detailTransactionsTable');
+                const siblings = acc.sibling_branches || [];
                 if (acc.recent_transactions && acc.recent_transactions.length > 0) {
                     tbody.innerHTML = '';
                     acc.recent_transactions.forEach(t => {
                         const tr = document.createElement('tr');
+                        let moveHtml = '';
+                        if (!acc.has_children && siblings.length === 1) {
+                            const sib = siblings[0];
+                            moveHtml = `
+                                <div class="mt-1">
+                                    <button type="button" class="btn btn-outline-primary py-0 px-1 rounded-2" style="font-size:10px;"
+                                            onclick="reclassifyEntryLine(${t.id}, ${sib.id}, '${escapeHtml(sib.code)} - ${escapeHtml(sib.name)}', ${acc.id})">
+                                        <i class="fas fa-exchange-alt me-1"></i> نقل إلى ${escapeHtml(sib.code)}
+                                    </button>
+                                </div>
+                            `;
+                        } else if (!acc.has_children && siblings.length > 1) {
+                            const opts = siblings.map(s => `<option value="${s.id}">${escapeHtml(s.code)} - ${escapeHtml(s.name)}</option>`).join('');
+                            moveHtml = `
+                                <div class="mt-1 d-flex gap-1 align-items-center">
+                                    <select class="form-select form-select-sm py-0 px-1" style="font-size:10px;max-width:110px;" id="reclassSel_${t.id}">${opts}</select>
+                                    <button type="button" class="btn btn-outline-primary py-0 px-1 rounded-2" style="font-size:10px;"
+                                            onclick="const sel=document.getElementById('reclassSel_${t.id}'); reclassifyEntryLine(${t.id}, sel.value, sel.options[sel.selectedIndex].text, ${acc.id})">
+                                        نقل
+                                    </button>
+                                </div>
+                            `;
+                        } else if (acc.has_children && t.account_code) {
+                            moveHtml = `<div><span class="badge bg-light text-secondary border font-monospace" style="font-size:9px;">${escapeHtml(t.account_code)}</span></div>`;
+                        }
+
                         tr.innerHTML = `
                             <td><span class="badge bg-light text-dark border font-monospace">${escapeHtml(t.entry_number)}</span></td>
                             <td class="text-muted small">${escapeHtml(t.date)}</td>
-                            <td class="text-start small text-truncate" style="max-width: 140px;">${escapeHtml(t.description)}</td>
+                            <td class="text-start small" style="max-width: 165px;">
+                                <div class="text-truncate" title="${escapeHtml(t.description)}">${escapeHtml(t.description)}</div>
+                                ${moveHtml}
+                            </td>
                             <td class="text-success fw-semibold">${t.debit > 0 ? new Intl.NumberFormat('en-US').format(t.debit) : '-'}</td>
                             <td class="text-danger fw-semibold">${t.credit > 0 ? new Intl.NumberFormat('en-US').format(t.credit) : '-'}</td>
                         `;
@@ -946,6 +1048,42 @@
 
                 openDrawer();
             });
+    }
+
+    function openSplitWizardModal(acc) {
+        document.getElementById('splitAccountForm').action = SPLIT_URL_TEMPLATE.replace(':id', acc.id);
+        document.getElementById('splitOriginLabel').textContent = `${acc.code} - ${acc.name}`;
+        document.getElementById('splitBranch1Code').value = `${acc.code}1`;
+        document.getElementById('splitBranch2Code').value = `${acc.code}2`;
+        document.getElementById('splitBranch1Name').value = '';
+        document.getElementById('splitBranch2Name').value = '';
+        const modal = new bootstrap.Modal(document.getElementById('splitAccountModal'));
+        modal.show();
+    }
+
+    function reclassifyEntryLine(lineId, targetAccountId, targetLabel, currentAccountId) {
+        if (!confirm(`هل تريد نقل هذا القيد إلى الحساب (${targetLabel})؟`)) {
+            return;
+        }
+        const url = RECLASSIFY_LINE_URL_TEMPLATE.replace(':id', lineId);
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': CSRF_TOKEN,
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ target_account_id: targetAccountId })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    selectAccount(currentAccountId);
+                } else {
+                    alert(data.message || 'تعذر نقل السطر المحاسبي.');
+                }
+            })
+            .catch(() => alert('حدث خطأ أثناء الاتصال بالخادم.'));
     }
 
     function openAddBranchModal(accountId) {

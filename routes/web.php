@@ -1512,6 +1512,8 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::get('/chart-of-accounts/details/{account}', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'getDetails'])->name('chart.details');
     Route::get('/chart-of-accounts/suggest-code', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'suggestCode'])->name('chart.suggest-code');
     Route::post('/chart-of-accounts', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'store'])->name('chart.store');
+    Route::post('/chart-of-accounts/{account}/split', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'splitWithEntries'])->name('chart.split');
+    Route::post('/chart-of-accounts/lines/{line}/reclassify', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'reclassifyLine'])->name('chart.reclassify-line');
 
     // مراكز التكلفة
     Route::get('/cost-centers', [\App\Http\Controllers\Accounting\CostCenterController::class, 'index'])->name('cost-centers.index');
@@ -1530,6 +1532,13 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::post('/staff-settlements/payout', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'storePayout'])->name('staff-settlements.payout');
     Route::get('/staff-settlements/print-statement', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'printStatement'])->name('staff-settlements.print-statement');
     Route::get('/staff-settlements/{settlement}/print-voucher', [\App\Http\Controllers\Accounting\StaffSettlementController::class, 'printSettlementVoucher'])->name('staff-settlements.print-voucher');
+
+    // واجهة الشركات الدائنة والمجهزين (232142)
+    Route::get('/companies', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'index'])->name('companies.index');
+    Route::post('/companies', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'store'])->name('companies.store');
+    Route::put('/companies/{company}', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'update'])->name('companies.update');
+    Route::patch('/companies/{company}/toggle', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'toggle'])->name('companies.toggle');
+    Route::get('/companies/{company}', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'show'])->name('companies.show');
 
     // إعدادات المنظومة المالية والعملات وفروق الصرف
     Route::get('/settings', [\App\Http\Controllers\Accounting\AccountingSettingsController::class, 'index'])->name('settings.index');

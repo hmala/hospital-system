@@ -56,6 +56,45 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-02 — المرحلة 360: إصلاح بحث مراجعة العمليات وإلغاء نسبة الداخلية 13% وبناء واجهة الشركات الدائنة 232142 وربطها بشيت التسوية)
+
+### Done
+- **إصلاح بحث شاشة مراجعة العمليات ([AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php), [index.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/index.blade.php))**:
+  * إزالة العمود غير الموجود `medical_number`، وتوحيد منطق الفلترة وتوسيع البحث ليشمل الجراحين والمخدرين والعمليات وأرقام الضمان والهوية، وإسقاط `page` عند تبديل التبويبات.
+- **إلغاء بند صافي إيراد المستشفى من نسبة الداخلية (13%) ([SurgerySettlement.php](file:///c:/get/hospital-system/app/Models/SurgerySettlement.php), [review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php), [print-sheet.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/print-sheet.blade.php), [FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php))**:
+  * إزالة `moi_hospital_net_revenue` جذرياً من الحساب والواجهات والقيد والطباعة مع الحفاظ على توازن الشيتات السابقة بضم أي رصيد سابق لـ `or_fee`.
+- **واجهة الشركات الدائنة (232142) وربطها بشيت التسوية ([CreditorCompany.php](file:///c:/get/hospital-system/app/Models/Accounting/CreditorCompany.php), [CompanyCreditorController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/CompanyCreditorController.php), [companies/index.blade.php](file:///c:/get/hospital-system/resources/views/accounting/companies/index.blade.php), [companies/show.blade.php](file:///c:/get/hospital-system/resources/views/accounting/companies/show.blade.php), [VoucherController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/VoucherController.php))**:
+  * بناء واجهة الشركات وإضافتها لقائمة الحسابات العامة والمالية مع توليد حساب فرعي تلقائي `232142001+` لكل شركة وترحيل أي قيود سابقة مباشرة على `232142` إلى `232142000`.
+  * إضافة البحث الفوري عن الشركات داخل شيت تسوية العملية مع الترحيل المباشر على حساب الشركة الفرعي والظهور في كشف حسابها وطباعة الشيت والبحث الشامل للسندات.
+- **ضمان الجودة ([CreditorCompaniesAndSurgerySettlementTest.php](file:///c:/get/hospital-system/tests/Feature/CreditorCompaniesAndSurgerySettlementTest.php), [SurgeryAccountantSettlementTest.php](file:///c:/get/hospital-system/tests/Feature/SurgeryAccountantSettlementTest.php))**:
+  * تنفيذ الميجريشن محلياً بنجاح، واجتياز `Laravel Pint` واختبارات الميزة.
+
+## Session log (2026-12-01 — المرحلة 359: التفريع الآلي لحساب دائنون قطاع خاص 23214 إلى الأطباء 232141 والشركات 232142 وترحيل القيود السابقة Auto-Split 23214 into Doctors 232141 & Companies 232142 with Self-Healing Migration & UI Controls)
+
+### Done
+- **محرك التفريع والترحيل الذاتي ([FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php), [Account.php](file:///c:/get/hospital-system/app/Models/Accounting/Account.php))**:
+  * إضافة `ensurePrivateCreditorsSplit()` لتحويل `23214` إلى حساب أصل تجميعي وإنشاء `232141` (`دائنو الأطباء والكوادر الطبية`) و`232142` (`دائنو الشركات والمجهزين`) وترحيل الأسطر السابقة من `23214` إلى الفرع الصحيح مع حفظ `doctor_id` وتوثيق العملية في `acc_audit_logs`.
+  * ترقية `Account::getBalance()` لحساب مجموع الفروع التحتية للحسابات التجميعية.
+- **الميجريشن والسييدر والتشغيل التلقائي على هوستنجر ([2026_12_01_220000_split_private_creditors_23214_into_doctors_and_companies.php](file:///c:/get/hospital-system/database/migrations/2026_12_01_220000_split_private_creditors_23214_into_doctors_and_companies.php), [AccChartOfAccountsSeeder.php](file:///c:/get/hospital-system/database/seeders/AccChartOfAccountsSeeder.php))**:
+  * استدعاء `ensurePrivateCreditorsSplit()` في الميجريشن والسييدر وعند دخول شاشات شجرة الحسابات والسندات وتسويات الكوادر وترحيل العمليات لضمان التنفيذ التلقائي فور الرفع إلى GitHub وHostinger.
+- **تحديث التوجيه والبحث الذكي وواجهة الشجرة ([VoucherController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/VoucherController.php), [ChartOfAccountsController.php](file:///c:/get/hospital-system/app/Http/Controllers/Accounting/ChartOfAccountsController.php), [index.blade.php](file:///c:/get/hospital-system/resources/views/accounting/chart/index.blade.php), [AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php))**:
+  * ربط الأطباء والمساعدين بـ `232141` وإضافة الموردين والشركات (`Supplier`) إلى `Omni-Search` على `232142`، وإضافة زر نقل الأسطر بين الفروع الشقيقة (`chart.reclassify-line`) ومعالج تفريع الحسابات المقيدة (`chart.split`).
+- **ضمان الجودة ([PrivateCreditorsAutoSplitAndMigrationTest.php](file:///c:/get/hospital-system/tests/Feature/PrivateCreditorsAutoSplitAndMigrationTest.php))**:
+  * تنفيذ الميجريشن محلياً بنجاح، واجتياز 45 اختبار ميزة (372 assertions) و`Laravel Pint` (PASS).
+
+## Session log (2026-12-01 — المرحلة 358: توحيد معادلة تقسيم العمليات مع واجهة الترحيل والقيد المحاسبي وورقة الطباعة Unify Surgery Settlement Distribution with Accounting Posting, Journal Entry & Print Sheet)
+
+### Done
+- **توحيد مصدر الحقيقة للتوزيع المالي ([SurgerySettlement.php](file:///c:/get/hospital-system/app/Models/SurgerySettlement.php))**:
+  * إضافة `getNormalizedDistribution()` لقراءة البنود الـ 18 بصورة موحدة مع توافق رجعي للشيتات المحفوظة مسبقاً دون مفاتيح `lab_cost_share` / `radiology_cost_share`.
+- **متحكم الحسابات والترحيل ([AccountantController.php](file:///c:/get/hospital-system/app/Http/Controllers/AccountantController.php), [FinancialRoutingService.php](file:///c:/get/hospital-system/app/Services/Accounting/FinancialRoutingService.php))**:
+  * حفظ `other_fees_lab` و`radiology_cost_share` داخل `distribution_breakdown` في `settleSurgery()`.
+  * إدراج بنود المختبر (`4312121`) والأشعة (`4312131`) والمواد المستهلكة (`3263`) وأخرى للمستشفى (`431218`) وصافي الداخلية 13% (`4312111`) في `postingStage()` و`postSurgerySettlementEntry()`، ومنع الترحيل عند عدم التوازن في `postJournal()`.
+- **الواجهات الأمامية ([review-form.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/review-form.blade.php), [posting.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/posting.blade.php), [print-sheet.blade.php](file:///c:/get/hospital-system/resources/views/accountant/surgeries/print-sheet.blade.php))**:
+  * قصر التعبئة الافتراضية للمختبر والأشعة والخدمات على البنود المشمولة بالباقة (`is_package_included`) والحفاظ على القيمة الصفرية عند الحفظ، وإضافة شريط تبديل العمليات وزر إعادة الفتح بواجهة الترحيل، وتحديث ورقة الطباعة لعرض جميع البنود الـ 18.
+- **ضمان الجودة**:
+  * اجتياز `SurgeryAccountantSettlementTest` (10 passed, 111 assertions)، `SurgerySeparateRowCashierAndDualSettlementTest` (2 passed, 34 assertions)، `CashierAccountingUnifiedPipelineAndMoiFixesTest` (5 passed, 34 assertions)، و`Laravel Pint` (PASS).
+
 ## Session log (2026-12-01 — المرحلة 357: تحديث ترويسة وتذييل طباعة السند المحاسبي إلى مستشفى الكفائات الأهلي مع إظهار منظم السند وطابعه)
 
 ### Done
