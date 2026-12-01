@@ -500,6 +500,25 @@
                         }
                         $lineItems[] = ['name' => $serviceName, 'qty' => 1, 'price' => $price];
                     }
+                } elseif ((float)$payment->amount < 0) {
+                    if (preg_match('/الخدمات المسترجعة للمواطن[^:]*:\n(.+?)(?:\nصافي المبلغ|$)/s', (string)$payment->description, $refMatches)) {
+                        foreach (explode("\n", trim($refMatches[1])) as $rLine) {
+                            $rLine = trim(ltrim(trim($rLine), '- '));
+                            if ($rLine === '') {
+                                continue;
+                            }
+                            $rPrice = 0;
+                            if (preg_match('/\(([\d,]+)\s*د\.ع\)\s*$/u', $rLine, $rm)) {
+                                $rPrice = (float)str_replace(',', '', $rm[1]);
+                                $rLine = trim(preg_replace('/\(([\d,]+)\s*د\.ع\)\s*$/u', '', $rLine));
+                            }
+                            $lineItems[] = ['name' => __('مسترجع:') . ' ' . $rLine, 'qty' => 1, 'price' => $rPrice];
+                        }
+                    }
+                    if (empty($lineItems)) {
+                        $firstDescLine = trim(explode("\n", (string)$payment->description)[0] ?? __('سند استرجاع مالي'));
+                        $lineItems[] = ['name' => $firstDescLine ?: __('سند استرجاع مالي'), 'qty' => 1, 'price' => abs((float)$payment->amount)];
+                    }
                 }
             }
 
@@ -881,17 +900,6 @@
                 <td class="box-val">{{ number_format(abs((float)$payment->amount), 0) }} IQD</td>
             </tr>
         </table>
-
-        @if((float)$payment->amount < 0 && preg_match('/الخدمات المنفذة المستبقاة.*?\n((?:- .+\n?)+)/u', $payment->description, $retMatches))
-            <div style="font-size: 10px; border: 1px dashed #555; padding: 4px; margin: 6px 0; background: #fafafa; border-radius: 3px; line-height: 1.4;">
-                <strong style="color: #000; display: block; border-bottom: 1px solid #ddd; padding-bottom: 2px; margin-bottom: 3px;">
-                    {{ __('الخدمات المنفذة المستبقاة بالمستشفى (غير مسترجعة):') }}
-                </strong>
-                <div style="color: #333;">
-                    {!! nl2br(e(trim($retMatches[1]))) !!}
-                </div>
-            </div>
-        @endif
 
         @if($payment->appointment)
             @php

@@ -112,10 +112,26 @@
         </div>
         <div class="card-body">
             <form action="{{ route('cashier.surgeries.paid') }}" method="GET" class="row g-3">
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label for="patient_name" class="form-label">{{ __('اسم المريض') }}</label>
                     <input type="text" class="form-control" id="patient_name" name="patient_name" 
                            value="{{ request('patient_name') }}" placeholder="{{ __('ابحث باسم المريض...') }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="receipt_number" class="form-label">{{ __('رقم الإيصال') }}</label>
+                    <input type="text" class="form-control" id="receipt_number" name="receipt_number" 
+                           value="{{ request('receipt_number') }}" placeholder="REC-...">
+                </div>
+                <div class="col-md-2">
+                    <label for="cashier_id" class="form-label">{{ __('الكاشير') }}</label>
+                    <select class="form-select" id="cashier_id" name="cashier_id">
+                        <option value="">{{ __('جميع الكاشيرين') }}</option>
+                        @foreach($cashiers ?? [] as $cUser)
+                            <option value="{{ $cUser->id }}" {{ (string) request('cashier_id') === (string) $cUser->id ? 'selected' : '' }}>
+                                {{ $cUser->name }}
+                            </option>
+                        @endforeach
+                    </select>
                 </div>
                 <div class="col-md-2">
                     <label for="from_date" class="form-label">{{ __('من تاريخ') }}</label>
@@ -136,7 +152,7 @@
                         <option value="insurance" {{ request('payment_method') == 'insurance' ? 'selected' : '' }}>{{ __('تأمين') }}</option>
                     </select>
                 </div>
-                <div class="col-md-3 d-flex align-items-end gap-2">
+                <div class="col-12 d-flex align-items-end gap-2">
                     <button type="submit" class="btn btn-primary">
                         <i class="fas fa-search me-1"></i>
                         {{ __('بحث') }}
@@ -150,8 +166,20 @@
         </div>
     </div>
 
-    <!-- جدول المدفوعات -->
-    <div class="card border-0 shadow-sm">
+    <!-- تخطيط ثنائي: شجرة التواريخ يميناً + جدول الإيصالات يساراً -->
+    <div class="row g-3 align-items-start">
+        <div class="col-lg-3">
+            @include('cashier.surgeries.partials.date-tree', [
+                'treeRouteName' => 'cashier.surgeries.paid',
+                'treeTitle' => __('شجرة المقبوضات'),
+                'allLabel' => __('جميع الإيصالات المسددة'),
+                'allCount' => $totalAllPaidCount ?? 0,
+            ])
+        </div>
+
+        <div class="col-lg-9">
+            <!-- جدول المدفوعات -->
+            <div class="card border-0 shadow-sm">
         <div class="card-header bg-success text-white">
             <h5 class="mb-0">
                 <i class="fas fa-list me-2"></i>
@@ -302,11 +330,13 @@
                 <div class="text-center py-5">
                     <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
                     <p class="text-muted">{{ __('لا توجد مدفوعات مطابقة للبحث') }}</p>
-                    <a href="{{ route('cashier.surgeries.paid') }}" class="btn btn-outline-primary">
+                    <a href="{{ route('cashier.surgeries.paid', ['scope' => 'all']) }}" class="btn btn-outline-primary">
                         {{ __('عرض الكل') }}
                     </a>
                 </div>
             @endif
+        </div>
+    </div>
         </div>
     </div>
 </div>

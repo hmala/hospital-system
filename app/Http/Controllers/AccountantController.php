@@ -216,7 +216,7 @@ class AccountantController extends Controller
     {
         // 1. مزامنة الوصولات وتحديث أي إلغاءات سابقة لضمان صحة البيانات 100% وعزل الوصولات المبطلة
         try {
-            app(\App\Http\Controllers\CashierController::class)->reconcileVoidedSurgeryPayments($surgery);
+            app(\App\Services\SurgeryBillingService::class)->reconcileVoidedSurgeryPayments($surgery);
             $surgery->refresh();
         } catch (\Throwable $e) {
             // تجاهل أي خطأ عابر في المزامنة

@@ -6,44 +6,25 @@
         ? $cashierSurgeries 
         : ((isset($surgeriesByPatient) && is_iterable($surgeriesByPatient)) ? $surgeriesByPatient->flatten() : (is_iterable($pendingSurgeries) ? $pendingSurgeries : collect()));
 @endphp
-<div class="container-fluid py-3 px-4">
-    <!-- رأس الصفحة التنفيذي (Executive Header) -->
-    <div class="card border-0 shadow-xs rounded-4 mb-4 overflow-hidden" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #e2e8f0 !important;">
-        <div class="card-body p-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-4 d-flex align-items-center justify-content-center shadow-xs" 
-                         style="width: 54px; height: 54px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: #fff;">
-                        <i class="fas fa-procedures fa-lg"></i>
-                    </div>
-                    <div>
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <h3 class="fw-bold mb-0 text-slate-800" style="font-size: 1.45rem;">
-                                {{ __('كاشير ومحاسبة العمليات الجراحية') }}
-                            </h3>
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small">
-                                <i class="fas fa-cash-register me-1"></i>{{ __('جدول المحاسبة والقبض الفوري') }}
-                            </span>
-                        </div>
-                        <p class="text-muted small mb-0 d-flex align-items-center gap-2">
-                            <span><i class="fas fa-shield-alt text-primary me-1"></i>{{ __('إدارة مدفوعات العمليات الجراحية، الإقامة، الفحوصات، وتصفية التأمين والضمان بنقرة واحدة') }}</span>
-                        </p>
-                    </div>
+<div class="container-fluid py-2 px-3">
+    <!-- رأس الصفحة المدمج -->
+    <div class="card border-0 shadow-xs rounded-3 mb-2" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
+        <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: #ef4444; color: #fff;">
+                    <i class="fas fa-procedures small"></i>
                 </div>
+                <h5 class="fw-bold mb-0 text-slate-800" style="font-size: 1.05rem;">
+                    {{ __('كاشير ومحاسبة العمليات الجراحية') }}
+                </h5>
+            </div>
 
-                <!-- أزرار التنقل السريع -->
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <a href="{{ route('cashier.surgeries.paid') }}" 
-                       class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs">
-                        <i class="fas fa-file-invoice-dollar text-success"></i>
-                        <span>{{ __('أرشيف المقبوضات والإيصالات') }}</span>
-                    </a>
-                    <a href="{{ route('cashier.index') }}" 
-                       class="btn btn-secondary btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs">
-                        <i class="fas fa-arrow-right"></i>
-                        <span>{{ __('الكاشير الرئيسي') }}</span>
-                    </a>
-                </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('cashier.index') }}" 
+                   class="btn btn-secondary btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;">
+                    <i class="fas fa-arrow-right"></i>
+                    <span>{{ __('الكاشير الرئيسي') }}</span>
+                </a>
             </div>
         </div>
     </div>
@@ -96,180 +77,113 @@
         </div>
     @endif
 
-    <!-- بطاقات مؤشرات الأداء السريعة (KPI Dashboard Cards) -->
-    <div class="row g-3 mb-4">
-        <!-- 1. العمليات المعلقة -->
-        <div class="col-xl-3 col-md-6">
-            <div class="card border-0 shadow-xs rounded-4 h-100 position-relative overflow-hidden" 
-                 style="background: #ffffff; border: 1px solid #f1f5f9 !important;">
-                <div class="position-absolute top-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #ef4444, #f87171);"></div>
-                <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">{{ __('العمليات بانتظار المحاسبة') }}</span>
-                        <h3 class="fw-extrabold mb-0 text-danger">{{ $surgeryStats['pending_count'] ?? 0 }}</h3>
-                        <small class="text-danger fw-semibold d-inline-flex align-items-center gap-1 mt-1">
-                            <i class="fas fa-procedures"></i> {{ __('عملية تتطلب قبضاً أو تسوية') }}
-                        </small>
-                    </div>
-                    <div class="rounded-3 p-3 d-flex align-items-center justify-content-center" 
-                         style="background: #fef2f2; color: #ef4444; width: 50px; height: 50px;">
-                        <i class="fas fa-clock fa-lg"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 2. نزلاء الردهة المسددين -->
-        <div class="col-xl-3 col-md-6">
-            <div class="card border-0 shadow-xs rounded-4 h-100 position-relative overflow-hidden" 
-                 style="background: #ffffff; border: 1px solid #f1f5f9 !important;">
-                <div class="position-absolute top-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #10b981, #34d399);"></div>
-                <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">{{ __('نزلاء الردهة (المسددون)') }}</span>
-                        <h3 class="fw-extrabold mb-0 text-success">{{ $surgeryStats['inpatient_count'] ?? 0 }}</h3>
-                        <small class="text-muted fw-semibold d-inline-flex align-items-center gap-1 mt-1">
-                            @if(($surgeryStats['medically_cleared_count'] ?? 0) > 0)
-                                <span class="badge bg-warning-subtle text-dark border border-warning px-1.5 py-0.5">
-                                    <i class="fas fa-stethoscope me-1 text-warning"></i>{{ $surgeryStats['medically_cleared_count'] }} {{ __('جاهز للتخريج') }}
-                                </span>
-                            @else
-                                <i class="fas fa-bed text-success"></i> {{ __('قيد الإقامة للمتابعة') }}
-                            @endif
-                        </small>
-                    </div>
-                    <div class="rounded-3 p-3 d-flex align-items-center justify-content-center" 
-                         style="background: #ecfdf5; color: #10b981; width: 50px; height: 50px;">
-                        <i class="fas fa-bed fa-lg"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 3. عمليات مسددة اليوم -->
-        <div class="col-xl-3 col-md-6">
-            <div class="card border-0 shadow-xs rounded-4 h-100 position-relative overflow-hidden" 
-                 style="background: #ffffff; border: 1px solid #f1f5f9 !important;">
-                <div class="position-absolute top-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #10b981, #34d399);"></div>
-                <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">{{ __('حركات مسددة اليوم') }}</span>
-                        <h3 class="fw-extrabold mb-0 text-slate-800">{{ $surgeryStats['today_paid'] ?? 0 }}</h3>
-                        <small class="text-success fw-semibold d-inline-flex align-items-center gap-1 mt-1">
-                            <i class="fas fa-check-double"></i> {{ __('إيصالات مقبوضة اليوم') }}
-                        </small>
-                    </div>
-                    <div class="rounded-3 p-3 d-flex align-items-center justify-content-center" 
-                         style="background: #ecfdf5; color: #10b981; width: 50px; height: 50px;">
-                        <i class="fas fa-file-check fa-lg"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 4. إيرادات اليوم -->
-        <div class="col-xl-3 col-md-6">
-            <div class="card border-0 shadow-xs rounded-4 h-100 position-relative overflow-hidden" 
-                 style="background: #ffffff; border: 1px solid #f1f5f9 !important;">
-                <div class="position-absolute top-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #3b82f6, #60a5fa);"></div>
-                <div class="card-body p-3.5 d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">{{ __('إيرادات العمليات اليومية') }}</span>
-                        <h3 class="fw-extrabold mb-0 text-primary">
-                            {{ number_format($surgeryStats['today_revenue'] ?? 0, 0) }} 
-                            <span class="fs-6 fw-normal text-muted">IQD</span>
-                        </h3>
-                        <small class="text-primary fw-semibold d-inline-flex align-items-center gap-1 mt-1">
-                            <i class="fas fa-money-bill-wave"></i> {{ __('إجمالي النقد والبطاقات') }}
-                        </small>
-                    </div>
-                    <div class="rounded-3 p-3 d-flex align-items-center justify-content-center" 
-                         style="background: #eff6ff; color: #3b82f6; width: 50px; height: 50px;">
-                        <i class="fas fa-coins fa-lg"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- بطاقة البحث والتصفية اللحظية (Smart Live Filter Bar) -->
-    <div class="card border-0 shadow-xs rounded-4 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
-        <div class="card-body p-3">
+    <!-- شريط موحد مضغوط: المؤشرات + البحث الفوري + التصفية -->
+    <div class="card border-0 shadow-sm rounded-3 mb-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
+        <div class="card-body p-2">
             <div class="row g-2 align-items-center">
-                <!-- حقل البحث الفوري -->
-                <div class="col-lg-5 col-md-6">
-                    <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0 text-muted ps-3">
-                            <i class="fas fa-search"></i>
-                        </span>
-                        <input type="text" 
-                               id="surgeryLiveSearch" 
-                               class="form-control bg-light border-start-0 py-2 ps-2" 
-                               placeholder="{{ __('بحث فوري باسم المريض، رقم العملية (#)، الهوية، الهاتف، الجراح...') }}" 
-                               autocomplete="off">
-                        <button class="btn btn-outline-secondary border-start-0 bg-light" type="button" id="clearSearchBtn" title="{{ __('مسح البحث') }}" style="display: none;">
-                            <i class="fas fa-times"></i>
-                        </button>
+                <!-- المؤشرات المصغرة -->
+                <div class="col-xl-7 col-12">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 px-2 py-1 rounded-2 border bg-light" style="border-color: #fecaca !important; font-size: 0.8rem;">
+                            <i class="fas fa-clock text-danger"></i>
+                            <span class="text-muted">{{ __('معلق:') }}</span>
+                            <strong class="text-danger">{{ $surgeryStats['pending_count'] ?? 0 }}</strong>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 px-2 py-1 rounded-2 border bg-light" style="border-color: #bbf7d0 !important; font-size: 0.8rem;">
+                            <i class="fas fa-bed text-success"></i>
+                            <span class="text-muted">{{ __('نزلاء:') }}</span>
+                            <strong class="text-success">{{ $surgeryStats['inpatient_count'] ?? 0 }}</strong>
+                            @if(($surgeryStats['medically_cleared_count'] ?? 0) > 0)
+                                <span class="badge bg-warning text-dark rounded-pill">{{ $surgeryStats['medically_cleared_count'] }}</span>
+                            @endif
+                        </div>
+                        <div class="d-flex align-items-center gap-2 px-2 py-1 rounded-2 border bg-light" style="font-size: 0.8rem;">
+                            <i class="fas fa-receipt text-success"></i>
+                            <span class="text-muted">{{ __('إيصالات:') }}</span>
+                            <strong class="text-dark">{{ $surgeryStats['today_paid'] ?? 0 }}</strong>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 px-2 py-1 rounded-2 border bg-light" style="border-color: #bfdbfe !important; font-size: 0.8rem;">
+                            <i class="fas fa-coins text-primary"></i>
+                            <span class="text-muted">{{ __('اليوم:') }}</span>
+                            <strong class="text-primary">{{ number_format($surgeryStats['today_revenue'] ?? 0, 0) }} <small class="text-muted fw-normal">IQD</small></strong>
+                        </div>
                     </div>
                 </div>
 
-                <!-- أزرار الفلترة السريعة بالحالة -->
-                <div class="col-lg-7 col-md-6">
-                    <div class="d-flex flex-wrap justify-content-md-end align-items-center gap-1.5" id="statusFilterPills">
-                        <span class="text-muted small me-1 d-none d-lg-inline">{{ __('تصفية:') }}</span>
-                        <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 py-1.5 filter-btn active" data-filter="all">
-                            <i class="fas fa-list me-1"></i>{{ __('الكل') }}
-                            <span class="badge bg-white text-dark ms-1 rounded-pill" id="totalSurgeriesBadge">{{ $flatSurgeries ? $flatSurgeries->count() : 0 }}</span>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 py-1.5 filter-btn text-dark" data-filter="pending">
-                            <i class="fas fa-clock me-1 text-warning"></i>{{ __('بانتظار القبض') }}
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1.5 filter-btn" data-filter="refund">
-                            <i class="fas fa-undo me-1"></i>{{ __('مستحق استرجاع') }}
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 py-1.5 filter-btn" data-filter="review">
-                            <i class="fas fa-calculator me-1"></i>{{ __('بانتظار التسعير') }}
-                        </button>
+                <!-- البحث الفوري -->
+                <div class="col-xl-5 col-12">
+                    <div class="d-flex align-items-center justify-content-xl-end">
+                        <div class="input-group input-group-sm" style="max-width: 300px;">
+                            <span class="input-group-text bg-light text-muted">
+                                <i class="fas fa-search"></i>
+                            </span>
+                            <input type="text"
+                                   id="surgeryLiveSearch"
+                                   class="form-control bg-light"
+                                   placeholder="{{ __('بحث مريض، #رقم، هاتف...') }}"
+                                   autocomplete="off">
+                            <button class="btn btn-outline-secondary" type="button" id="clearSearchBtn" title="{{ __('مسح البحث') }}" style="display: none;">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- جدول العمليات الموحد المباشر (Master Cashier Surgery Table) -->
-    <div class="card border-0 shadow-xs rounded-4 overflow-hidden mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
+    <!-- تخطيط ثنائي: شجرة التواريخ يميناً + جدول العمليات يساراً -->
+    <div class="row g-3 align-items-start">
+        <div class="col-lg-3">
+            @include('cashier.surgeries.partials.date-tree', [
+                'treeRouteName' => 'cashier.surgeries.index',
+                'treeTitle' => __('شجرة التواريخ والعمليات'),
+                'allLabel' => __('كل المعلق والنشط'),
+                'allCount' => $totalAllActiveCount ?? 0,
+            ])
+        </div>
+
+        <div class="col-lg-9">
+            <!-- جدول العمليات الموحد المباشر (Master Cashier Surgery Table) -->
+            <div class="card border-0 shadow-xs rounded-4 overflow-hidden mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
         <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
             @php
                 $activeTabKey = request('tab', 'pending');
+                if (in_array($activeTabKey, ['inpatient', 'bed_admissions'], true)) {
+                    $activeTabKey = 'discharge';
+                }
+                $pendingOnlyCount = $flatSurgeries ? $flatSurgeries->count() : 0;
+                $dischargePendingCount = (isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0)
+                    + (isset($inpatientNicus) ? $inpatientNicus->count() : 0);
+                $dischargedDoneCount = isset($dischargedSurgeries) ? $dischargedSurgeries->count() : 0;
             @endphp
             <ul class="nav nav-pills p-1.5 bg-light rounded-pill border" id="cashierSurgeryTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link {{ $activeTabKey === 'pending' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-pending-btn" data-bs-toggle="pill" data-bs-target="#tab-pending-pane" type="button" role="tab">
-                        <i class="fas fa-clock text-danger"></i>
-                        <span>{{ __('قيد المحاسبة (المعلقة)') }}</span>
-                        <span class="badge bg-danger rounded-pill px-2 py-0.5" id="visibleSurgeriesCount">{{ $flatSurgeries->count() }}</span>
+                        <i class="fas fa-cash-register text-danger"></i>
+                        <span>{{ __('بانتظار الدفع') }}</span>
+                        <span class="badge bg-danger rounded-pill px-2 py-0.5" id="visibleSurgeriesCount">{{ $pendingOnlyCount }}</span>
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link {{ $activeTabKey === 'inpatient' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-inpatient-btn" data-bs-toggle="pill" data-bs-target="#tab-inpatient-pane" type="button" role="tab">
-                        <i class="fas fa-bed text-success"></i>
-                        <span>{{ __('نزلاء الردهة والخدج (قيد الإقامة)') }}</span>
-                        <span class="badge bg-success rounded-pill px-2 py-0.5">{{ (isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0) + (isset($inpatientNicus) ? $inpatientNicus->count() : 0) }}</span>
-                        @php
-                            $totalMedCleared = ($surgeryStats['medically_cleared_count'] ?? 0) + ($surgeryStats['nicu_medically_cleared_count'] ?? 0);
-                        @endphp
-                        @if($totalMedCleared > 0)
-                            <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" title="{{ __('مرضى وأطفال منحهم الطبيب إذن خروج طبي وتفريغ سرير/حاضنة، بانتظار براءة ذمة الكاشير') }}">
-                                <i class="fas fa-stethoscope me-1"></i>{{ $totalMedCleared }} {{ __('جاهز للتخريج') }}
-                            </span>
-                        @endif
+                    <button class="nav-link {{ $activeTabKey === 'discharge' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-discharge-btn" data-bs-toggle="pill" data-bs-target="#tab-discharge-pane" type="button" role="tab">
+                        <i class="fas fa-sign-out-alt text-primary"></i>
+                        <span>{{ __('التخريج وبراءة الذمة') }}</span>
+                        <span class="badge bg-primary text-white rounded-pill px-2 py-0.5">{{ $dischargePendingCount }}</span>
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link {{ $activeTabKey === 'bed_admissions' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-bed-admissions-btn" data-bs-toggle="pill" data-bs-target="#tab-bed-admissions-pane" type="button" role="tab">
-                        <i class="fas fa-hospital-user text-info"></i>
-                        <span>{{ __('حالات الرقود السريري') }}</span>
-                        <span class="badge bg-info text-white rounded-pill px-2 py-0.5">{{ isset($bedAdmissions) ? $bedAdmissions->count() : 0 }}</span>
+                    <button class="nav-link {{ $activeTabKey === 'paid' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-paid-btn" data-bs-toggle="pill" data-bs-target="#tab-paid-pane" type="button" role="tab">
+                        <i class="fas fa-file-invoice-dollar text-success"></i>
+                        <span>{{ __('أرشيف المقبوضات') }}</span>
+                        <span class="badge bg-success text-white rounded-pill px-2 py-0.5">{{ isset($paidPayments) ? $paidPayments->total() : 0 }}</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link {{ $activeTabKey === 'voided' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-voided-btn" data-bs-toggle="pill" data-bs-target="#tab-voided-pane" type="button" role="tab">
+                        <i class="fas fa-ban text-secondary"></i>
+                        <span>{{ __('الملغاة والمسترجعة') }}</span>
+                        <span class="badge bg-secondary text-white rounded-pill px-2 py-0.5">{{ isset($voidedLogs) ? $voidedLogs->total() : 0 }}</span>
                     </button>
                 </li>
             </ul>
@@ -280,22 +194,69 @@
         </div>
 
         <div class="card-body p-0">
+            <style>
+                .apple-soft-table th {
+                    background: #f8fafc;
+                    color: #64748b;
+                    font-size: 0.74rem;
+                    font-weight: 600;
+                    padding: 8px 12px;
+                    border-bottom: 1px solid #e2e8f0;
+                    letter-spacing: 0.01em;
+                }
+                .apple-soft-table td {
+                    padding: 7px 12px;
+                    border-bottom: 1px solid #f1f5f9;
+                    font-size: 0.81rem;
+                    vertical-align: middle;
+                }
+                .apple-soft-table tbody tr {
+                    transition: background-color 0.14s ease;
+                }
+                .apple-soft-table tbody tr:hover {
+                    background-color: #f8fafc;
+                }
+                .apple-pill-btn {
+                    height: 26px;
+                    padding: 0 11px;
+                    border-radius: 9999px;
+                    font-size: 0.72rem;
+                    font-weight: 700;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 4px;
+                    text-decoration: none;
+                    border: 1px solid transparent;
+                    cursor: pointer;
+                    transition: all 0.15s ease;
+                    line-height: 1;
+                    white-space: nowrap;
+                }
+                .apple-pill-btn:active { transform: scale(0.97); }
+                .apple-pill-view { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+                .apple-pill-view:hover { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+                .apple-pill-print { background: #10b981; color: #ffffff; border-color: #059669; }
+                .apple-pill-print:hover { background: #059669; color: #ffffff; border-color: #047857; }
+                .apple-pill-void { background: #ffe4e6; color: #be123c; border-color: #fecdd3; }
+                .apple-pill-void:hover { background: #e11d48; color: #ffffff; border-color: #e11d48; }
+                .apple-pill-warn { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+                .apple-pill-warn:hover { background: #f59e0b; color: #ffffff; border-color: #f59e0b; }
+                .apple-pill-neutral { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
+                .apple-pill-neutral:hover { background: #cbd5e1; color: #0f172a; }
+            </style>
             <div class="tab-content" id="cashierSurgeryTabContent">
-                {{-- التبويب الأول: قيد المحاسبة (المعلقة) --}}
+                {{-- التبويب الأول: بانتظار الدفع --}}
                 <div class="tab-pane fade {{ $activeTabKey === 'pending' ? 'show active' : '' }}" id="tab-pending-pane" role="tabpanel">
-            @if($flatSurgeries && $flatSurgeries->count() > 0)
+            @if($pendingOnlyCount > 0)
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 text-right" id="surgeriesMasterTable" style="direction: rtl;">
-                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
-                            <tr class="text-uppercase">
-                                <th style="width: 75px;" class="text-center">{{ __('رقم العملية') }}</th>
-                                <th style="min-width: 220px;">{{ __('المريض والتغطية') }}</th>
-                                <th style="min-width: 200px;">{{ __('العملية والقسم والغرفة') }}</th>
-                                <th style="min-width: 160px;">{{ __('الطبيب الجراح') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('التكلفة الكلية') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('المسدد') }}</th>
-                                <th class="text-end" style="width: 160px;">{{ __('المتبقي / الاسترجاع') }}</th>
-                                <th class="text-center" style="width: 190px;">{{ __('إجراء الكاشير') }}</th>
+                    <table class="table align-middle mb-0 text-right apple-soft-table" id="surgeriesMasterTable" style="direction: rtl;">
+                        <thead>
+                            <tr>
+                                <th style="min-width: 205px;">{{ __('# والمريض والتغطية') }}</th>
+                                <th style="min-width: 205px;">{{ __('العملية والجراح والغرفة') }}</th>
+                                <th class="text-end" style="width: 165px;">{{ __('الموقف المالي') }}</th>
+                                <th style="width: 145px;">{{ __('سبب الانتظار') }}</th>
+                                <th class="text-center" style="width: 155px;">{{ __('الإجراء') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -304,7 +265,7 @@
                                     $patient = $surgery->patient;
                                     $isCancelled = $surgery->status === 'cancelled';
                                     $additionalOpsFee = $isCancelled ? 0 : $surgery->additionalOperations->sum('fee');
-                                    $surgeryFee = $isCancelled ? 0 : (($surgery->surgery_fee ?? 0) + $additionalOpsFee);
+                                    $surgeryFee = $isCancelled ? 0 : $surgery->getTargetPatientSurgeryFee();
                                     $surgeryFeePaidAmount = $surgery->surgery_fee_paid_amount ?? 0;
                                     $remainingSurgeryFee = max(0, $surgeryFee - $surgeryFeePaidAmount);
 
@@ -321,7 +282,10 @@
                                     $remainingRoomFee = max(0, $roomFee - $roomFeePaidAmount);
 
                                     // خدمات إضافية
-                                    $pendingExtraFee = $isCancelled ? 0 : $surgery->extraServices->where('payment_status', '!=', 'paid')->sum('total_amount');
+                                    $pendingExtraFee = $isCancelled ? 0 : $surgery->extraServices->where('payment_status', '!=', 'paid')->sum(function($extra) {
+                                        if ($extra->is_package_included) return 0;
+                                        return (float)($extra->total_amount ?? 0);
+                                    });
                                     $paidExtraFee = $surgery->extraServices->where('payment_status', 'paid')->sum(function($extra) {
                                         if ($extra->is_package_included) return 0;
                                         return (float)($extra->total_amount ?? 0);
@@ -339,7 +303,8 @@
                                     };
 
                                     // تحاليل
-                                    $pendingLabFee = $isCancelled ? 0 : $surgery->labTests->where('payment_status', '!=', 'paid')->sum(function($test) use ($sIns, $isIns, $labCopayPct) {
+                                    $pendingLabFee = $isCancelled ? 0 : $surgery->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->sum(function($test) use ($sIns, $isIns, $labCopayPct) {
+                                        if ($test->is_package_included) return 0;
                                         $m = $test->labTest;
                                         if (!$m) return 0;
                                         $base = (float)($m->price ?? 0);
@@ -355,7 +320,8 @@
                                     });
 
                                     // أشعة
-                                    $pendingRadiologyFee = $isCancelled ? 0 : $surgery->radiologyTests->where('payment_status', '!=', 'paid')->sum(function($test) use ($sIns, $isIns, $radCopayPct) {
+                                    $pendingRadiologyFee = $isCancelled ? 0 : $surgery->radiologyTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->sum(function($test) use ($sIns, $isIns, $radCopayPct) {
+                                        if ($test->is_package_included) return 0;
                                         $m = $test->radiologyType;
                                         if (!$m) return 0;
                                         $base = (float)($m->base_price ?? 0);
@@ -372,6 +338,7 @@
 
                                     // استشارات
                                     $pendingConsultationsFee = $isCancelled ? 0 : $surgery->consultations->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->sum(function($c) {
+                                        if ($c->is_package_included) return 0;
                                         return (float)($c->fee > 0 ? $c->fee : 50000);
                                     });
                                     $paidConsultationsFee = $surgery->consultations->where('payment_status', 'paid')->sum(function($c) {
@@ -412,194 +379,147 @@
                                     data-filter-type="{{ $rowFilterType }}" 
                                     data-search-text="{{ $searchText }}">
                                     
-                                    <!-- 1. رقم العملية -->
-                                    <td class="text-center">
-                                        <span class="badge bg-secondary-subtle text-secondary border font-monospace px-2.5 py-1.5 fw-bold fs-7">
-                                            #{{ $surgery->id }}
-                                        </span>
-                                    </td>
-
-                                    <!-- 2. المريض والتغطية -->
+                                    <!-- 1. # والمريض والتغطية -->
                                     <td>
-                                        <div class="d-flex align-items-center gap-2.5">
-                                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center shadow-2xs {{ $excessAmount > 0 ? 'bg-danger-subtle text-danger' : 'bg-primary-subtle text-primary' }}" 
-                                                 style="width: 36px; height: 36px; flex-shrink: 0;">
-                                                <i class="fas {{ $excessAmount > 0 ? 'fa-undo' : 'fa-user' }} small"></i>
-                                            </div>
+                                        <div class="d-flex align-items-start gap-2">
+                                            <span class="badge bg-secondary-subtle text-secondary border font-monospace px-2 py-1 fw-bold mt-0.5">
+                                                #{{ $surgery->id }}
+                                            </span>
                                             <div>
-                                                <div class="d-flex align-items-center gap-1.5 mb-0.5">
-                                                    <span class="fw-bold text-slate-800 fs-6">
+                                                <div class="d-flex align-items-center flex-wrap gap-1 mb-0.5">
+                                                    <span class="fw-bold text-slate-800">
                                                         {{ $patient && $patient->user ? $patient->user->name : __('غير محدد') }}
                                                     </span>
-
                                                     @php $pIns = $surgery->insurance_type ?: ($patient?->insurance_type ?: 'none'); @endphp
                                                     @if($pIns === 'moi')
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                                            <i class="fas fa-shield-alt me-1"></i>{{ __('داخليّة') }} ({{ $surgery->copay_percentage !== null ? $surgery->copay_percentage : ($patient->copay_percentage ?? 15) }}%)
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-1.5 py-0" style="font-size: 0.66rem;">
+                                                            {{ __('داخليّة') }} {{ $surgery->copay_percentage !== null ? $surgery->copay_percentage : ($patient->copay_percentage ?? 15) }}%
                                                         </span>
                                                     @elseif($pIns === 'hi')
-                                                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                                            <i class="fas fa-shield-alt me-1"></i>{{ __('ضمان صحي') }}
+                                                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-1.5 py-0" style="font-size: 0.66rem;">
+                                                            {{ __('ضمان') }}
                                                         </span>
                                                     @else
-                                                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                                            <i class="fas fa-coins me-1"></i>{{ __('كاش') }}
+                                                        <span class="badge bg-light text-secondary border rounded-pill px-1.5 py-0" style="font-size: 0.66rem;">
+                                                            {{ __('كاش') }}
                                                         </span>
                                                     @endif
                                                 </div>
-
-                                                <div class="d-flex align-items-center flex-wrap gap-2 text-muted small" style="font-size: 0.78rem;">
-                                                    @if($patient && $patient->national_id)
-                                                        <span><i class="fas fa-id-card me-1 text-secondary"></i>{{ $patient->national_id }}</span>
-                                                    @endif
-                                                    @if($patient && $patient->user && $patient->user->phone)
-                                                        <span><i class="fas fa-phone me-1 text-secondary"></i><span dir="ltr">{{ $patient->user->phone }}</span></span>
-                                                    @endif
-                                                </div>
+                                                @if($patient && $patient->user && $patient->user->phone)
+                                                    <div class="text-muted" style="font-size: 0.74rem;" dir="ltr">{{ $patient->user->phone }}</div>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
 
-                                    <!-- 3. العملية والقسم والغرفة -->
+                                    <!-- 2. العملية والجراح والغرفة -->
                                     <td>
-                                        <div class="fw-bold text-slate-800 d-flex align-items-center gap-1.5 mb-0.5">
-                                            <i class="fas fa-procedures text-danger small"></i>
+                                        <div class="fw-bold text-slate-800 mb-0.5" style="font-size: 0.86rem;">
                                             @if($surgery->is_inpatient)
-                                                <span class="badge text-white rounded-pill px-2 py-0.5 me-1" style="background-color: #6f42c1; font-size: 0.72rem;">
-                                                    <i class="fas fa-bed me-1"></i>{{ __('رقود سريري') }}
-                                                </span>
+                                                <span class="badge text-white rounded-pill px-1.5 py-0 me-1" style="background-color: #6f42c1; font-size: 0.68rem;">{{ __('رقود') }}</span>
                                             @endif
-                                            <span>{{ $surgery->surgery_type }}</span>
+                                            {{ $surgery->surgery_type }}
                                         </div>
-
-                                        <div class="d-flex align-items-center flex-wrap gap-1 text-muted small" style="font-size: 0.78rem;">
-                                            <span><i class="fas fa-hospital me-1"></i>{{ $surgery->department->name ?? __('عام') }}</span>
-
+                                        <div class="d-flex align-items-center flex-wrap gap-2 text-muted" style="font-size: 0.75rem;">
+                                            <span><i class="fas fa-user-md text-danger me-1"></i>{{ $surgery->doctor->user->name ?? $surgery->surgeon_name ?? __('غير محدد') }}</span>
                                             @if($surgery->room)
-                                                <span class="badge bg-light text-secondary border ms-1">
-                                                    <i class="fas fa-door-open me-1 text-primary"></i>{{ __('غرفة') }} {{ $surgery->room->room_number }}
-                                                </span>
-                                            @endif
-
-                                            @if($isCancelled)
-                                                <span class="badge bg-danger rounded-pill px-2 py-0.5 ms-1">
-                                                    <i class="fas fa-times-circle me-1"></i>{{ __('ملغاة') }}
-                                                </span>
-                                            @elseif($surgery->billing_status === 'pending_review')
-                                                <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-2 py-0.5 ms-1">
-                                                    <i class="fas fa-calculator me-1"></i>{{ __('بانتظار التسعير') }}
-                                                </span>
-                                            @elseif($surgery->payment_status === 'partial')
-                                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-0.5 ms-1">
-                                                    <i class="fas fa-adjust me-1"></i>{{ __('دفع جزئي') }}
+                                                <span class="badge bg-light text-secondary border px-1.5 py-0">
+                                                    <i class="fas fa-door-open text-primary me-1"></i>{{ $surgery->room->room_number }}
                                                 </span>
                                             @endif
                                         </div>
                                     </td>
 
-                                    <!-- 4. الطبيب الجراح -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <div class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width: 26px; height: 26px; flex-shrink: 0;">
-                                                <i class="fas fa-user-md small"></i>
-                                            </div>
-                                            <span class="fw-semibold text-slate-800 text-truncate" style="max-width: 150px;">
-                                                {{ $surgery->doctor->user->name ?? $surgery->surgeon_name ?? __('غير محدد') }}
-                                            </span>
-                                        </div>
-                                    </td>
-
-                                    <!-- 5. التكلفة الإجمالية -->
-                                    <td class="text-end fw-semibold text-slate-700">
-                                        {{ number_format($totalAmount, 0) }} 
-                                        <small class="text-muted">IQD</small>
-                                    </td>
-
-                                    <!-- 6. المسدد -->
-                                    <td class="text-end fw-semibold text-success">
-                                        {{ number_format($paidAmount, 0) }} 
-                                        <small class="text-muted">IQD</small>
-                                    </td>
-
-                                    <!-- 7. المتبقي / الفارق الاسترجاعي -->
+                                    <!-- 3. الموقف المالي -->
                                     <td class="text-end">
                                         @if($pendingAmount > 0)
-                                            <div class="d-inline-flex flex-column align-items-end">
-                                                <strong class="text-danger fs-6">{{ number_format($pendingAmount, 0) }}</strong>
-                                                <small class="text-danger fw-semibold" style="font-size: 0.72rem;">{{ __('مطلوب دفعه') }}</small>
-                                            </div>
+                                            <div class="fw-extrabold text-danger fs-6">{{ number_format($pendingAmount, 0) }} <small class="fw-normal">IQD</small></div>
                                         @elseif($excessAmount > 0)
-                                            <div class="d-inline-flex flex-column align-items-end">
-                                                <strong class="text-warning fs-6 text-dark">+{{ number_format($excessAmount, 0) }}</strong>
-                                                <small class="text-danger fw-bold" style="font-size: 0.72rem;">{{ __('مستحق استرجاع') }}</small>
-                                            </div>
+                                            <div class="fw-extrabold text-warning text-dark fs-6">+{{ number_format($excessAmount, 0) }} <small class="fw-normal">IQD</small></div>
                                         @else
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small">
-                                                <i class="fas fa-check-circle me-1"></i>0 IQD
-                                            </span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5">0 IQD</span>
                                         @endif
+                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                            {{ __('كلي') }}: {{ number_format($totalAmount, 0) }} | {{ __('مسدد') }}: <span class="text-success fw-semibold">{{ number_format($paidAmount, 0) }}</span>
+                                        </div>
+                                    </td>
+
+                                    <!-- 4. سبب الانتظار -->
+                                    <td>
+                                        @php
+                                            $reasons = [];
+                                            if ($isCancelled) $reasons[] = ['ملغاة', 'danger'];
+                                            if ($surgery->billing_status === 'pending_review') $reasons[] = ['بانتظار التسعير', 'warning'];
+                                            if ($remainingSurgeryFee > 0) $reasons[] = ['رسم العملية', 'danger'];
+                                            if ($remainingRoomFee > 0) $reasons[] = ['الإقامة', 'info'];
+                                            if ($pendingLabFee > 0) $reasons[] = ['تحاليل', 'primary'];
+                                            if ($pendingRadiologyFee > 0) $reasons[] = ['أشعة', 'primary'];
+                                            if ($pendingExtraFee > 0) $reasons[] = ['خدمات إضافية', 'secondary'];
+                                            if ($pendingConsultationsFee > 0) $reasons[] = ['استشارات', 'secondary'];
+                                        @endphp
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @forelse($reasons as [$rLabel, $rColor])
+                                                <span class="badge bg-{{ $rColor }}-subtle text-{{ $rColor === 'warning' ? 'dark' : $rColor }} border border-{{ $rColor }}-subtle rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
+                                                    {{ __($rLabel) }}
+                                                </span>
+                                            @empty
+                                                <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">{{ __('متابعة') }}</span>
+                                            @endforelse
+                                        </div>
                                     </td>
 
                                     <!-- 8. الإجراء المالي المباشر -->
                                     <td class="text-center">
                                         @php
-                                            $canPaySurgeries = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('process surgery payments');
-                                            $canRefund = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('process refunds') || auth()->user()->can('process surgery payments');
+                                            $canPaySurgeries = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('process surgery payments');
+                                            $canRefund = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('process refunds') || auth()->user()->can('process surgery payments');
                                         @endphp
 
                                         @if($isCancelled && $excessAmount > 0)
                                             @if($canRefund)
-                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" 
-                                                   class="btn btn-danger btn-sm px-3 py-1.5 fw-bold rounded-pill shadow-xs d-inline-flex align-items-center gap-1.5">
-                                                    <i class="fas fa-undo"></i>
-                                                    <span>{{ __('إرجاع المبلغ') }}</span>
-                                                    <span class="badge bg-white text-danger ms-1 font-monospace">({{ number_format($excessAmount, 0) }})</span>
+                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-void">
+                                                    <i class="fas fa-undo" style="font-size: 0.65rem;"></i>
+                                                    <span>{{ __('إرجاع') }} ({{ number_format($excessAmount, 0) }})</span>
                                                 </a>
                                             @else
-                                                <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1">{{ __('غير مصرح بالاسترجاع') }}</span>
+                                                <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالاسترجاع') }}</span>
                                             @endif
 
                                         @elseif($pendingAmount > 0)
                                             @if($canPaySurgeries)
-                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" 
-                                                   class="btn btn-success btn-sm px-3.5 py-1.5 fw-bold rounded-pill shadow-xs d-inline-flex align-items-center gap-1.5"
-                                                   style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none;">
-                                                    <i class="fas fa-cash-register"></i>
+                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-print">
+                                                    <i class="fas fa-cash-register" style="font-size: 0.65rem;"></i>
                                                     <span>{{ __('قبض وتسديد') }}</span>
-                                                    <i class="fas fa-arrow-left ms-0.5 fa-xs"></i>
                                                 </a>
                                             @else
-                                                <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1">{{ __('غير مصرح بالقبض') }}</span>
+                                                <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالقبض') }}</span>
                                             @endif
 
                                         @elseif($excessAmount > 0)
                                             @if($canRefund)
-                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" 
-                                                   class="btn btn-warning btn-sm px-3 py-1.5 text-dark fw-bold rounded-pill shadow-xs d-inline-flex align-items-center gap-1.5">
-                                                    <i class="fas fa-undo text-dark"></i>
-                                                    <span>{{ __('إرجاع الفارق') }}</span>
-                                                    <span class="badge bg-dark text-white ms-1 font-monospace">({{ number_format($excessAmount, 0) }})</span>
+                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-warn">
+                                                    <i class="fas fa-undo" style="font-size: 0.65rem;"></i>
+                                                    <span>{{ __('إرجاع الفارق') }} ({{ number_format($excessAmount, 0) }})</span>
                                                 </a>
                                             @else
-                                                <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1">{{ __('غير مصرح بالاسترجاع') }}</span>
+                                                <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالاسترجاع') }}</span>
                                             @endif
 
                                         @elseif($pendingAmount == 0 && $surgery->billing_status === 'pending_review')
                                             @can('review surgery prices')
-                                                <a href="{{ route('accountant.surgeries.review', $surgery->id) }}" 
-                                                   class="btn btn-warning btn-sm px-3 py-1.5 text-dark fw-bold rounded-pill shadow-xs d-inline-flex align-items-center gap-1.5">
-                                                    <i class="fas fa-calculator"></i>
-                                                    <span>{{ __('تسعير العملية') }}</span>
+                                                <a href="{{ route('accountant.surgeries.review', $surgery->id) }}" class="apple-pill-btn apple-pill-warn">
+                                                    <i class="fas fa-calculator" style="font-size: 0.65rem;"></i>
+                                                    <span>{{ __('تسعير') }}</span>
                                                 </a>
                                             @else
-                                                <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-2.5 py-1">
+                                                <span class="rounded-pill px-2 py-0.5" style="background: #fefce8; color: #a16207; font-size: 0.7rem;">
                                                     <i class="fas fa-clock me-1"></i>{{ __('بانتظار التسعير') }}
                                                 </span>
                                             @endcan
 
                                         @else
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1">
-                                                <i class="fas fa-check-double"></i>{{ __('مدفوع بالكامل') }}
+                                            <span class="rounded-pill px-2 py-0.5 fw-semibold" style="background: #ecfdf5; color: #059669; font-size: 0.7rem;">
+                                                <i class="fas fa-check-double me-1"></i>{{ __('مدفوع بالكامل') }}
                                             </span>
                                         @endif
                                     </td>
@@ -623,292 +543,143 @@
                     <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 80px; height: 80px;">
                         <i class="fas fa-check-circle fa-3x"></i>
                     </div>
-                    <h4 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد عمليات معلقة حالياً') }}</h4>
-                    <p class="text-muted small mb-0">{{ __('جميع العمليات الجراحية المجدولة مسددة ومصفاة بالكامل.') }}</p>
+                    <h4 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد عمليات معلقة للدفع حالياً') }}</h4>
+                    <p class="text-muted small mb-0">{{ __('جميع العمليات الجراحية مسددة، ويمكنك متابعة التخريج وبراءة الذمة من تبويب التخريج.') }}</p>
                 </div>
             @endif
         </div>
-        {{-- نهاية التبويب الأول (المعلقة) --}}
+        {{-- نهاية التبويب الأول (بانتظار الدفع) --}}
 
-        {{-- التبويب الثاني: نزلاء الردهة المسددون وقسم الخدج (قيد الإقامة) --}}
-        <div class="tab-pane fade {{ $activeTabKey === 'inpatient' ? 'show active' : '' }}" id="tab-inpatient-pane" role="tabpanel">
-            {{-- شريط التنقل الفرعي بين ردهة الجراحة والعمليات وردهة الخدج والحاضنات --}}
-            <div class="p-3 bg-light border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-                <ul class="nav nav-pills gap-2" id="inpatientTypePills" role="tablist">
-                    <li class="nav-item">
-                        <button class="nav-link active rounded-pill fw-bold px-3 py-1.5 btn-sm d-flex align-items-center gap-1.5" id="inp-surgeries-tab" data-bs-toggle="pill" data-bs-target="#inp-surgeries-subpane" type="button">
-                            <i class="fas fa-procedures text-primary"></i>
-                            <span>{{ __('نزلاء ردهة الجراحة والعمليات') }}</span>
-                            <span class="badge bg-primary rounded-pill px-2 py-0.5">{{ isset($inpatientSurgeries) ? $inpatientSurgeries->count() : 0 }}</span>
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold px-3 py-1.5 btn-sm d-flex align-items-center gap-1.5" id="inp-nicu-tab" data-bs-toggle="pill" data-bs-target="#inp-nicu-subpane" type="button">
-                            <i class="fas fa-baby text-info"></i>
-                            <span>{{ __('نزلاء وحالات الخدج والحاضنات') }}</span>
-                            <span class="badge bg-info rounded-pill px-2 py-0.5">{{ isset($inpatientNicus) ? $inpatientNicus->count() : 0 }}</span>
-                            @if(isset($surgeryStats['nicu_medically_cleared_count']) && $surgeryStats['nicu_medically_cleared_count'] > 0)
-                                <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" title="{{ __('أطفال صدر لهم إذن خروج طبي وتفريغ الحاضنة بانتظار براءة ذمة الكاشير') }}">
-                                    <i class="fas fa-stethoscope me-1"></i>{{ $surgeryStats['nicu_medically_cleared_count'] }} {{ __('جاهز للتخريج') }}
-                                </span>
-                            @endif
-                        </button>
-                    </li>
-                </ul>
-            </div>
-
-            <div class="tab-content" id="inpatientTypeContent">
-                {{-- قسم جراحة وردهات --}}
-                <div class="tab-pane fade show active" id="inp-surgeries-subpane" role="tabpanel">
-                    @if(isset($inpatientSurgeries) && $inpatientSurgeries->count() > 0)
+        {{-- التبويب الثاني: التخريج وبراءة الذمة --}}
+        <div class="tab-pane fade {{ $activeTabKey === 'discharge' ? 'show active' : '' }}" id="tab-discharge-pane" role="tabpanel">
+            @if($dischargePendingCount > 0)
+                <div class="px-4 py-2.5 bg-light border-bottom d-flex justify-content-between align-items-center">
+                    <span class="fw-bold text-primary small"><i class="fas fa-user-check me-1"></i>{{ __('حالات مسددة بانتظار براءة الذمة والتخريج النهائي') }}</span>
+                    <span class="badge bg-primary rounded-pill">{{ $dischargePendingCount }}</span>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
-                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
-                            <tr class="text-uppercase">
-                                <th style="width: 75px;" class="text-center">{{ __('رقم العملية') }}</th>
-                                <th style="min-width: 220px;">{{ __('المريض والتغطية') }}</th>
-                                <th style="min-width: 200px;">{{ __('العملية والقسم والغرفة') }}</th>
-                                <th style="min-width: 160px;">{{ __('الطبيب الجراح') }}</th>
-                                <th style="min-width: 170px;">{{ __('حالة الإقامة والإذن الطبي') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('المسدد') }}</th>
-                                <th class="text-center" style="width: 230px;">{{ __('إجراء الكاشير') }}</th>
+                    <table class="table align-middle mb-0 text-right apple-soft-table" style="direction: rtl;">
+                        <thead>
+                            <tr>
+                                <th style="min-width: 205px;">{{ __('# والمريض') }}</th>
+                                <th style="min-width: 205px;">{{ __('العملية والجراح والغرفة') }}</th>
+                                <th class="text-end" style="width: 165px;">{{ __('المبلغ المسدد') }}</th>
+                                <th style="width: 145px;">{{ __('حالة التخريج') }}</th>
+                                <th class="text-center" style="width: 155px;">{{ __('الإجراء') }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($inpatientSurgeries as $inpatient)
+                            @foreach($inpatientSurgeries ?? [] as $inpatient)
                                 @php
                                     $inpPatient = $inpatient->patient;
-                                    $inpPatientName = $inpPatient?->user?->name ?? __('غير محدد');
-                                    $inpRoom = $inpatient->room;
-                                    $inpStay = $inpatient->calculateStayDetails();
-                                    $inpPaidTotal = (float)($inpatient->surgery_fee_paid_amount ?? 0) + (float)($inpatient->room_fee_paid_amount ?? 0) + (float)$inpatient->extraServices->where('payment_status', 'paid')->sum('total_amount');
-                                    $isHighlighted = (string)request('highlight') === (string)$inpatient->id;
+                                    $inpName = $inpPatient?->user?->name ?? __('غير محدد');
+                                    $inpPaidTotal = (float) ($inpatient->surgery_fee_paid_amount ?? 0) + (float) ($inpatient->room_fee_paid_amount ?? 0) + (float) $inpatient->extraServices->where('payment_status', 'paid')->sum('total_amount');
+                                    $inpSearch = strtolower($inpatient->id . ' ' . $inpName . ' ' . ($inpPatient?->user?->phone ?? '') . ' ' . $inpatient->surgery_type . ' ' . ($inpatient->doctor?->user?->name ?? '') . ' ' . ($inpatient->room?->room_number ?? ''));
                                 @endphp
-                                <tr class="inpatient-table-row {{ $isHighlighted ? 'table-success' : '' }}" style="{{ $isHighlighted ? 'border-right: 4px solid #10b981 !important;' : '' }}">
-                                    <td class="text-center font-monospace fw-bold text-muted">
-                                        #{{ $inpatient->id }}
-                                    </td>
+                                <tr class="surgery-table-row" data-filter-type="paid" data-search-text="{{ $inpSearch }}">
                                     <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <div class="rounded-circle bg-success-subtle text-success p-2 d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                                                <i class="fas fa-user-check"></i>
-                                            </div>
+                                        <div class="d-flex align-items-start gap-2">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace px-2 py-1 fw-bold mt-0.5">#{{ $inpatient->id }}</span>
                                             <div>
-                                                <a href="{{ route('patients.show', $inpPatient->id ?? 0) }}" class="fw-bold text-dark text-decoration-none">
-                                                    {{ $inpPatientName }}
-                                                </a>
-                                                <div class="small text-muted">
-                                                    @if($inpPatient?->phone)
-                                                        <span class="font-monospace">{{ $inpPatient->phone }}</span>
-                                                    @endif
-                                                    @if($inpatient->insurance_type === 'hi')
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">ضمان صحي</span>
-                                                    @elseif($inpatient->insurance_type === 'moi')
-                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">داخلية</span>
-                                                    @else
-                                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1">نقدي</span>
-                                                    @endif
-                                                </div>
+                                                <div class="fw-bold text-slate-800">{{ $inpName }}</div>
+                                                @if($inpPatient?->user?->phone)
+                                                    <div class="text-muted" style="font-size: 0.74rem;" dir="ltr">{{ $inpPatient->user->phone }}</div>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
                                     <td>
-                                        <div class="fw-semibold text-slate-800">
-                                            {{ $inpatient->surgicalOperation?->name ?? $inpatient->surgery_type ?? __('عملية جراحية') }}
+                                        <div class="fw-bold text-slate-800 mb-0.5" style="font-size: 0.86rem;">
+                                            @if($inpatient->is_inpatient)
+                                                <span class="badge text-white rounded-pill px-1.5 py-0 me-1" style="background-color: #6f42c1; font-size: 0.68rem;">{{ __('رقود') }}</span>
+                                            @endif
+                                            {{ $inpatient->surgery_type }}
                                         </div>
-                                        <div class="small text-muted mt-0.5">
-                                            <span>{{ $inpatient->department?->name ?? '-' }}</span>
-                                            @if($inpRoom)
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">
-                                                    <i class="fas fa-bed me-1"></i>غرفة {{ $inpRoom->room_number }}
-                                                </span>
-                                            @else
-                                                <span class="badge bg-warning-subtle text-dark border border-warning ms-1">
-                                                    <i class="fas fa-hourglass-half me-1"></i>وضع الانتظار
-                                                </span>
+                                        <div class="d-flex align-items-center flex-wrap gap-2 text-muted" style="font-size: 0.75rem;">
+                                            <span><i class="fas fa-user-md text-danger me-1"></i>{{ $inpatient->doctor->user->name ?? $inpatient->surgeon_name ?? __('غير محدد') }}</span>
+                                            @if($inpatient->room)
+                                                <span class="badge bg-light text-secondary border px-1.5 py-0"><i class="fas fa-door-open text-primary me-1"></i>{{ $inpatient->room->room_number }}</span>
                                             @endif
                                         </div>
                                     </td>
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1.5 text-slate-800">
-                                            <i class="fas fa-user-md text-primary"></i>
-                                            <span class="fw-medium">{{ $inpatient->doctor?->user?->name ?? __('غير محدد') }}</span>
-                                        </div>
+                                    <td class="text-end">
+                                        <div class="fw-bold text-success">{{ number_format($inpPaidTotal, 0) }} <small class="fw-normal text-muted">IQD</small></div>
+                                        <small class="text-success fw-semibold" style="font-size: 0.72rem;">{{ __('مسدد بالكامل') }}</small>
                                     </td>
                                     <td>
                                         @if($inpatient->medical_discharged_at)
-                                            <span class="badge bg-success py-1 px-2.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center">
-                                                <i class="fas fa-stethoscope me-1"></i>{{ __('إذن طبي صادر') }} ({{ $inpatient->medical_discharged_at->format('H:i') }})
+                                            <span class="badge bg-warning text-dark border border-warning rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
+                                                <i class="fas fa-stethoscope me-1"></i>{{ __('جاهز للتخريج') }}
                                             </span>
-                                            <div class="small text-muted mt-1">
-                                                <i class="fas fa-check-double text-success me-1"></i>{{ __('السرير مفرغ ومتاح') }}
-                                            </div>
                                         @else
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-1 px-2 rounded-pill fw-semibold">
-                                                <i class="fas fa-procedures me-1"></i>{{ __('نزيل بالردهة (مسدد)') }}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
+                                                {{ __('نزيل مسدد') }}
                                             </span>
-                                            <div class="small text-muted mt-1">
-                                                <i class="fas fa-clock me-1"></i>{{ __('إقامة:') }} {{ $inpStay['days_count'] ?? 1 }} {{ __('أيام') }}
-                                            </div>
                                         @endif
                                     </td>
-                                    <td class="text-end fw-bold text-success font-monospace">
-                                        {{ number_format($inpPaidTotal, 0) }}
-                                        <small class="text-muted fw-normal">IQD</small>
-                                    </td>
                                     <td class="text-center">
-                                        <div class="d-flex align-items-center justify-content-center gap-1.5 flex-wrap">
-                                            {{-- زر إضافة خدمة متفرقة --}}
-                                            <a href="{{ route('cashier.surgeries.payment.form', $inpatient->id) }}" 
-                                               class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1 shadow-2xs"
-                                               title="{{ __('إضافة خدمات ومستلزمات متفرقة وقبض وصل جديد فوراً دون إعادة فتح الوصل القديم') }}">
-                                                <i class="fas fa-plus-circle"></i>
-                                                <span>{{ __('إضافة خدمة') }}</span>
-                                            </a>
-
-                                            {{-- زر التخريج النهائي وبراءة الذمة وتفريغ الغرفة من الكاشير مباشرة --}}
-                                            <form action="{{ route('cashier.surgeries.final-discharge', $inpatient->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للمريض (:name) وتفريغ الغرفة وإغلاق ملف العملية مالياً؟', ['name' => $inpPatientName]) }}');">
+                                        <div class="d-flex align-items-center justify-content-center gap-1 flex-wrap">
+                                            <form action="{{ route('cashier.surgeries.final-discharge', $inpatient->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد براءة الذمة والتخريج النهائي للمريض (:name)؟', ['name' => $inpName]) }}');">
                                                 @csrf
-                                                <button type="submit" 
-                                                        class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
-                                                        title="{{ __('إتمام براءة الذمة وتفريغ الغرفة وتخريج المريض نهائياً من المستشفى') }}">
-                                                    <i class="fas fa-sign-out-alt"></i>
-                                                    <span>{{ __('تخريج وبراءة ذمة') }}</span>
+                                                <button type="submit" class="apple-pill-btn apple-pill-print">
+                                                    <i class="fas fa-sign-out-alt" style="font-size: 0.64rem;"></i>{{ __('براءة ذمة') }}
                                                 </button>
                                             </form>
                                         </div>
                                     </td>
                                 </tr>
                             @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @else
-                <div class="text-center py-5 px-3">
-                    <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 70px; height: 70px;">
-                        <i class="fas fa-bed fa-2x"></i>
-                    </div>
-                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا يوجد نزلاء ردهة مسددون حالياً') }}</h5>
-                    <p class="text-muted small mb-0">{{ __('المرضى المسددون بالكامل والراقدون في الردهة سيظهرون هنا لإضافة أي خدمات أو إتمام براءة الذمة.') }}</p>
-                </div>
-            @endif
-        </div>
 
-        {{-- قسم الخدج والحاضنات --}}
-        <div class="tab-pane fade" id="inp-nicu-subpane" role="tabpanel">
-            @if(isset($inpatientNicus) && $inpatientNicus->count() > 0)
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
-                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
-                            <tr class="text-uppercase">
-                                <th style="width: 85px;" class="text-center">{{ __('رقم الحجز') }}</th>
-                                <th style="min-width: 220px;">{{ __('الطفل والولي والتغطية') }}</th>
-                                <th style="min-width: 200px;">{{ __('الحاضنة وباقة الخدمة') }}</th>
-                                <th style="min-width: 160px;">{{ __('تاريخ الدخول') }}</th>
-                                <th style="min-width: 170px;">{{ __('حالة الإقامة والإذن الطبي') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('المسدد / الأمانات') }}</th>
-                                <th class="text-center" style="width: 230px;">{{ __('إجراء الكاشير') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($inpatientNicus as $nicu)
+                            @foreach($inpatientNicus ?? [] as $nicu)
                                 @php
-                                    $nicuPatient = $nicu->patient;
-                                    $nicuBabyName = $nicu->baby_name ?: 'طفل خديج';
-                                    $nicuGuardian = $nicu->guardian_name ?: ($nicuPatient?->user?->name ?? '—');
-                                    $nicuIncubator = $nicu->incubator;
-                                    $nicuService = $nicu->nicuService;
-                                    $nicuBilling = app(\App\Services\NicuBillingService::class)->calculateStayDetails($nicu);
+                                    $nicuBabyName = $nicu->patient?->user?->name ?? __('طفل خديج');
+                                    $nicuBilling = method_exists($nicu, 'calculateBillingSummary') ? $nicu->calculateBillingSummary() : ['total_paid' => 0, 'net_balance' => 0];
+                                    $nicuNet = (float) ($nicuBilling['net_balance'] ?? 0);
+                                    $nicuPaid = (float) ($nicuBilling['total_paid'] ?? 0);
+                                    $nicuSearch = strtolower($nicu->id . ' ' . $nicuBabyName . ' ' . ($nicu->incubator?->incubator_number ?? '') . ' خدج nicu');
                                 @endphp
-                                <tr class="inpatient-table-row">
-                                    <td class="text-center fw-bold text-dark">
-                                        #{{ $nicu->id }}
-                                    </td>
+                                <tr class="surgery-table-row" data-filter-type="{{ $nicuNet > 0 ? 'pending' : 'paid' }}" data-search-text="{{ $nicuSearch }}">
                                     <td>
-                                        <div class="fw-bold text-slate-800">{{ $nicuBabyName }}</div>
-                                        <small class="text-muted d-block">
-                                            <i class="fas fa-user-shield me-1 text-secondary"></i> {{ $nicuGuardian }}
-                                        </small>
-                                        @if($nicu->insurance_type === 'moi')
-                                            <span class="badge bg-info-subtle text-info border border-info px-1.5 py-0.5 mt-1" style="font-size: 10px;">
-                                                <i class="fas fa-shield-alt me-1"></i> قوى الأمن ({{ $nicu->moi_copay_percentage == 15 ? 'تحمل 15%' : 'تغطية 100%' }})
-                                            </span>
-                                        @elseif($nicu->insurance_type === 'hi' || $nicu->insurance_type === 'health_insurance')
-                                            <span class="badge bg-success-subtle text-success border border-success px-1.5 py-0.5 mt-1" style="font-size: 10px;">
-                                                <i class="fas fa-file-medical me-1"></i> ضمان صحي ({{ $nicu->policy_category ?: 'E' }})
-                                            </span>
-                                        @else
-                                            <span class="badge bg-secondary-subtle text-secondary px-1.5 py-0.5 mt-1" style="font-size: 10px;">
-                                                نقدي (كاش)
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <div class="fw-bold text-dark">
-                                            حاضنة #{{ $nicuIncubator ? $nicuIncubator->incubator_number : '—' }}
+                                        <div class="d-flex align-items-start gap-2">
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle font-monospace px-2 py-1 fw-bold mt-0.5">NICU</span>
+                                            <div>
+                                                <div class="fw-bold text-slate-800">{{ $nicuBabyName }}</div>
+                                                <div class="text-muted" style="font-size: 0.74rem;">{{ $nicu->admission_date?->format('Y-m-d') ?? '-' }}</div>
+                                            </div>
                                         </div>
-                                        <small class="text-muted d-block">
-                                            {{ $nicuService ? $nicuService->name : 'حاضنة رعاية الخدج' }}
-                                        </small>
                                     </td>
                                     <td>
-                                        <span class="text-dark small fw-semibold">{{ $nicu->admission_date ? $nicu->admission_date->format('Y-m-d') : '—' }}</span>
-                                        <small class="text-muted d-block">{{ $nicu->admission_time ? $nicu->admission_time->format('H:i') : '' }}</small>
+                                        <div class="fw-bold text-slate-800 mb-0.5" style="font-size: 0.86rem;">{{ $nicu->nicuService?->name ?? __('رعاية الخدج والحاضنات') }}</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">
+                                            <i class="fas fa-baby text-info me-1"></i>{{ __('حاضنة') }} #{{ $nicu->incubator?->incubator_number ?? '—' }}
+                                        </div>
+                                    </td>
+                                    <td class="text-end">
+                                        @if($nicuNet > 0)
+                                            <div class="fw-extrabold text-danger fs-6">{{ number_format($nicuNet, 0) }} <small class="fw-normal">IQD</small></div>
+                                        @else
+                                            <div class="fw-bold text-success">{{ number_format($nicuPaid, 0) }} <small class="fw-normal text-muted">IQD</small></div>
+                                        @endif
                                     </td>
                                     <td>
                                         @if($nicu->medical_discharged_at)
-                                            <span class="badge bg-warning text-dark border border-warning px-2 py-1 shadow-2xs d-inline-flex align-items-center gap-1">
-                                                <i class="fas fa-stethoscope"></i>
-                                                <span>{{ __('صادر خروج طبي (مجمد)') }}</span>
-                                            </span>
-                                            <small class="text-muted d-block mt-0.5" style="font-size: 10px;">
-                                                {{ \Carbon\Carbon::parse($nicu->medical_discharged_at)->format('Y-m-d H:i') }}
-                                            </small>
+                                            <span class="badge bg-warning text-dark border border-warning rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">{{ __('خدج — جاهز للتخريج') }}</span>
                                         @else
-                                            <span class="badge bg-success-subtle text-success border border-success px-2 py-1 d-inline-flex align-items-center gap-1">
-                                                <i class="fas fa-baby"></i>
-                                                <span>{{ __('قيد الرعاية بالحاضنة') }}</span>
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td class="text-end">
-                                        <div class="fw-bold text-success">{{ number_format($nicuBilling['total_paid'] ?? 0) }} {{ __('د.ع') }}</div>
-                                        @if(($nicuBilling['net_balance'] ?? 0) > 0)
-                                            <small class="text-danger fw-bold d-block" style="font-size: 10px;">
-                                                متبقي: {{ number_format($nicuBilling['net_balance']) }} د.ع
-                                            </small>
-                                        @else
-                                            <small class="text-success fw-bold d-block" style="font-size: 10px;">
-                                                مسدد بالكامل ✓
-                                            </small>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">{{ __('خدج قيد الرعاية') }}</span>
                                         @endif
                                     </td>
                                     <td class="text-center">
-                                        <div class="d-flex align-items-center justify-content-center gap-1.5 flex-wrap">
-                                            <a href="{{ route('cashier.nicu.payment.form', $nicu->id) }}" 
-                                               class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1 shadow-2xs">
-                                                <i class="fas fa-cash-register"></i>
-                                                <span>{{ __('كاشير الخدج') }}</span>
+                                        <div class="d-flex align-items-center justify-content-center gap-1 flex-wrap">
+                                            <a href="{{ route('cashier.nicu.payment.form', $nicu->id) }}" class="apple-pill-btn apple-pill-view">
+                                                <i class="fas fa-cash-register" style="font-size: 0.64rem;"></i>{{ __('دفع') }}
                                             </a>
-
                                             @if($nicu->medical_discharged_at)
-                                                <form action="{{ route('cashier.nicu.final-discharge', $nicu->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد إتمام براءة الذمة والتخريج النهائي للطفل (:name) وإغلاق الحساب وأرشفة الإضبارة؟', ['name' => $nicuBabyName]) }}');">
+                                                <form action="{{ route('cashier.nicu.final-discharge', $nicu->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد براءة الذمة والتخريج النهائي للطفل (:name)؟', ['name' => $nicuBabyName]) }}');">
                                                     @csrf
-                                                    <button type="submit" 
-                                                            class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
-                                                            title="{{ __('إتمام براءة الذمة وتخريج الطفل نهائياً من المستشفى وأرشفة الإضبارة') }}">
-                                                        <i class="fas fa-sign-out-alt"></i>
-                                                        <span>{{ __('تخريج وبراءة ذمة') }}</span>
+                                                    <button type="submit" class="apple-pill-btn apple-pill-print">
+                                                        <i class="fas fa-sign-out-alt" style="font-size: 0.64rem;"></i>{{ __('براءة ذمة') }}
                                                     </button>
                                                 </form>
-                                            @else
-                                                <button type="button" 
-                                                        class="btn btn-sm btn-secondary rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 opacity-60" 
-                                                        disabled
-                                                        title="{{ __('غير متاح: بانتظار قيام طبيب الخدج بمنح إذن الخروج الطبي وتفريغ الحاضنة أولاً') }}">
-                                                    <i class="fas fa-lock text-warning"></i>
-                                                    <span>{{ __('تخريج وبراءة ذمة') }}</span>
-                                                </button>
                                             @endif
                                         </div>
                                     </td>
@@ -919,97 +690,256 @@
                 </div>
             @else
                 <div class="text-center py-5 px-3">
-                    <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 70px; height: 70px;">
-                        <i class="fas fa-baby fa-2x"></i>
+                    <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 72px; height: 72px;">
+                        <i class="fas fa-check-circle fa-2x"></i>
                     </div>
-                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد حالات خدج نشطة حالياً') }}</h5>
-                    <p class="text-muted small mb-0">{{ __('أطفال الخدج الراقدون في الحاضنات سيظهرون هنا لإضافة خدمات أو تسوية الحساب وبراءة الذمة.') }}</p>
+                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد حالات بانتظار براءة الذمة حالياً') }}</h5>
+                    <p class="text-muted small mb-0">{{ __('تمت براءة ذمة جميع الحالات المسددة وانتقلت إلى أرشيف المقبوضات.') }}</p>
                 </div>
             @endif
         </div>
-    </div>
-</div>
-{{-- نهاية التبويب الثاني --}}
+        {{-- نهاية التبويب الثاني (التخريج وبراءة الذمة) --}}
 
-        {{-- التبويب الثالث: حالات الرقود السريري (بدون عملية جراحية) --}}
-        <div class="tab-pane fade {{ $activeTabKey === 'bed_admissions' ? 'show active' : '' }}" id="tab-bed-admissions-pane" role="tabpanel">
-            @if(isset($bedAdmissions) && $bedAdmissions->count() > 0)
+        <div class="tab-pane fade {{ $activeTabKey === 'paid' ? 'show active' : '' }}" id="tab-paid-pane" role="tabpanel">
+            @if(isset($paidPayments) && $paidPayments->count() > 0)
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 text-right" style="direction: rtl;">
-                        <thead class="table-light text-slate-700 border-bottom" style="background: #f8fafc; font-size: 0.85rem;">
-                            <tr class="text-uppercase">
-                                <th style="width: 75px;" class="text-center">{{ __('رقم الملف') }}</th>
-                                <th style="min-width: 220px;">{{ __('المريض والتغطية') }}</th>
-                                <th style="min-width: 200px;">{{ __('القسم والغرفة وأيام الإقامة') }}</th>
-                                <th style="min-width: 160px;">{{ __('الطبيب المعالج') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('أجور الإقامة') }}</th>
-                                <th class="text-end" style="width: 130px;">{{ __('المسدد / الأمانات') }}</th>
-                                <th class="text-center" style="width: 220px;">{{ __('إجراء الكاشير') }}</th>
+                    <table class="table align-middle mb-0 text-right apple-soft-table" style="direction: rtl;">
+                        <thead>
+                            <tr>
+                                <th>{{ __('رقم الإيصال') }}</th>
+                                <th>{{ __('المريض') }}</th>
+                                <th class="text-end">{{ __('المبلغ') }}</th>
+                                <th>{{ __('الدفع') }}</th>
+                                <th>{{ __('الكاشير') }}</th>
+                                <th>{{ __('التاريخ والوقت') }}</th>
+                                <th class="text-center">{{ __('الإجراءات') }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($bedAdmissions as $adm)
+                            @php
+                                $groupedPaidPayments = $paidPayments->getCollection()->groupBy(function ($item) {
+                                    return $item->surgery_id ? 'surg_' . $item->surgery_id : 'pat_' . $item->patient_id;
+                                });
+                            @endphp
+                            @foreach($groupedPaidPayments as $groupKey => $groupItems)
                                 @php
-                                    $admPatient = $adm->patient;
-                                    $admStay = $adm->calculateStayDetails();
-                                    $admNights = 1 + ($admStay['extra_nights'] ?? 0);
-                                    $admIns = $adm->insurance_type ?: ($admPatient?->insurance_type ?: 'none');
-                                    $admTotal = $admStay['patient_stay_share'] ?? ($admStay['total_fee'] ?? 0);
-                                    $admPaid = ($adm->room_fee_paid_amount ?? 0) + ($adm->deposit_amount ?? 0);
+                                    $firstPayment = $groupItems->first();
+                                    $pName = $firstPayment->patient && $firstPayment->patient->user ? $firstPayment->patient->user->name : __('غير محدد');
+                                    $cName = $firstPayment->cashier ? $firstPayment->cashier->name : __('غير محدد');
+                                    $groupTotal = (float) $groupItems->sum('amount');
+                                    $groupSearchText = strtolower($groupItems->pluck('receipt_number')->implode(' ') . ' ' . $pName . ' ' . $cName . ' ' . $firstPayment->surgery_id);
+                                    $isMulti = $groupItems->count() > 1;
+                                    $collapseId = 'paid-group-' . preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $groupKey);
                                 @endphp
-                                <tr>
-                                    <td class="text-center fw-bold text-primary">#{{ $adm->id }}</td>
+                                <tr class="paid-receipt-row" data-search-text="{{ $groupSearchText }}">
                                     <td>
-                                        <div class="fw-bold text-dark">{{ $admPatient?->user?->name ?? __('غير معروف') }}</div>
-                                        <span class="badge {{ $admIns === 'none' ? 'bg-secondary' : ($admIns === 'moi' ? 'bg-primary' : 'bg-success') }} text-xs mt-1">
-                                            {{ $admIns === 'none' ? __('نقد خاص') : ($admIns === 'moi' ? __('قوى الأمن') : __('ضمان صحي')) }}
-                                        </span>
+                                        @if($isMulti)
+                                            <button type="button" class="apple-pill-btn apple-pill-view" data-bs-toggle="collapse" data-bs-target="#{{ $collapseId }}">
+                                                <i class="fas fa-layer-group" style="font-size: 0.66rem;"></i>{{ $groupItems->count() }} {{ __('إيصالات') }}
+                                            </button>
+                                        @else
+                                            <span class="font-monospace px-2 py-0.5 rounded-pill" style="background: #f0fdf4; color: #15803d; font-size: 0.74rem;">
+                                                {{ $firstPayment->receipt_number }}
+                                            </span>
+                                        @endif
                                     </td>
                                     <td>
-                                        <span class="badge text-white rounded-pill px-2 py-0.5 mb-1" style="background-color: #6f42c1;">
-                                            <i class="fas fa-bed me-1"></i>{{ __('رقود سريري') }} ({{ $admNights }} {{ __('يوم') }})
-                                        </span>
-                                        <div class="small text-muted">
-                                            {{ $adm->department?->name ?? '-' }} |
-                                            @if($adm->room)
-                                                <strong class="text-success">{{ __('غرفة') }} {{ $adm->room->room_number }}</strong>
-                                            @else
-                                                <span class="text-warning">{{ __('وضع الانتظار') }}</span>
+                                        <div class="d-flex align-items-center flex-wrap gap-1.5">
+                                            <span class="fw-semibold" style="color: #1e293b;">{{ $pName }}</span>
+                                            @if($firstPayment->surgery_id)
+                                                <small class="font-monospace" style="color: #94a3b8; font-size: 0.72rem;">#{{ $firstPayment->surgery_id }}</small>
+                                                @if($firstPayment->surgery?->discharged_at)
+                                                    <span class="rounded-pill px-2 py-0" style="background: #ecfdf5; color: #047857; font-size: 0.66rem; font-weight: 600;">{{ __('مخرّج') }}</span>
+                                                @else
+                                                    <span class="rounded-pill px-2 py-0" style="background: #f1f5f9; color: #64748b; font-size: 0.66rem;">{{ __('نزيل') }}</span>
+                                                @endif
                                             @endif
                                         </div>
                                     </td>
-                                    <td>د. {{ $adm->doctor?->user?->name ?? '-' }}</td>
-                                    <td class="text-end fw-bold text-dark">{{ number_format($admTotal) }} د.ع</td>
-                                    <td class="text-end fw-bold text-success">{{ number_format($admPaid) }} د.ع</td>
+                                    <td class="text-end fw-semibold {{ $groupTotal < 0 ? 'text-danger' : '' }}" style="{{ $groupTotal >= 0 ? 'color: #059669;' : '' }}">
+                                        {{ number_format($groupTotal, 0) }} <small style="color: #94a3b8; font-size: 0.7rem;">IQD</small>
+                                    </td>
+                                    <td>
+                                        @if($isMulti)
+                                            <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('متعدد') }}</span>
+                                        @elseif($firstPayment->payment_method === 'card')
+                                            <span class="rounded-pill px-2 py-0.5" style="background: #eff6ff; color: #2563eb; font-size: 0.7rem;">{{ __('بطاقة') }}</span>
+                                        @elseif($firstPayment->payment_method === 'split')
+                                            <span class="rounded-pill px-2 py-0.5" style="background: #fefce8; color: #a16207; font-size: 0.7rem;">{{ __('مختلط') }}</span>
+                                        @elseif($firstPayment->payment_method === 'insurance')
+                                            <span class="rounded-pill px-2 py-0.5" style="background: #f5f3ff; color: #6d28d9; font-size: 0.7rem;">{{ __('تأمين') }}</span>
+                                        @else
+                                            <span class="rounded-pill px-2 py-0.5" style="background: #ecfdf5; color: #059669; font-size: 0.7rem;">{{ __('نقدي') }}</span>
+                                        @endif
+                                    </td>
+                                    <td style="color: #64748b; font-size: 0.78rem;">{{ $cName }}</td>
+                                    <td class="font-monospace" dir="ltr" style="color: #94a3b8; font-size: 0.74rem;">
+                                        {{ $firstPayment->paid_at ? $firstPayment->paid_at->format('Y-m-d H:i') : '-' }}
+                                    </td>
                                     <td class="text-center">
-                                        <div class="d-inline-flex align-items-center gap-1">
-                                            <a href="{{ route('cashier.surgeries.payment.form', $adm->id) }}" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold">
-                                                <i class="fas fa-cash-register me-1"></i> {{ __('محاسبة وتصفية') }}
+                                        @if($isMulti)
+                                            <button type="button" class="apple-pill-btn apple-pill-neutral" data-bs-toggle="collapse" data-bs-target="#{{ $collapseId }}">
+                                                <i class="fas fa-chevron-down" style="font-size: 0.62rem;"></i>{{ __('عرض') }} ({{ $groupItems->count() }})
+                                            </button>
+                                        @else
+                                            <div class="d-inline-flex align-items-center justify-content-center gap-1">
+                                                <a href="{{ route('cashier.receipt', $firstPayment->id) }}" class="apple-pill-btn apple-pill-view" target="_blank" title="{{ __('عرض الإيصال') }}">
+                                                    <i class="fas fa-eye" style="font-size: 0.66rem;"></i>{{ __('عرض') }}
+                                                </a>
+                                                <a href="{{ route('cashier.receipt.print', $firstPayment->id) }}" class="apple-pill-btn apple-pill-print" target="_blank" title="{{ __('طباعة') }}">
+                                                    <i class="fas fa-print" style="font-size: 0.66rem;"></i>{{ __('طباعة') }}
+                                                </a>
+                                                @if((float) $firstPayment->amount > 0)
+                                                    @can('void payment receipt')
+                                                        <a href="{{ route('cashier.payments.void.form', $firstPayment->id) }}" class="apple-pill-btn apple-pill-warn" title="{{ __('تعديل / تسوية الوصل') }}">
+                                                            <i class="fas fa-sliders-h" style="font-size: 0.64rem;"></i>{{ __('تعديل / تسوية') }}
+                                                        </a>
+                                                    @endcan
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </td>
+                                </tr>
+                                @if($isMulti)
+                                    <tr class="collapse" id="{{ $collapseId }}" style="background: #f8fafc;">
+                                        <td colspan="7" class="p-2 ps-4">
+                                            <div class="rounded-3 bg-white overflow-hidden" style="border: 1px solid #e2e8f0;">
+                                                <table class="table table-sm mb-0 align-middle apple-soft-table">
+                                                    <tbody>
+                                                        @foreach($groupItems as $subPay)
+                                                            <tr>
+                                                                <td style="width: 165px;">
+                                                                    <span class="font-monospace px-2 py-0.5 rounded-pill" style="{{ $subPay->amount < 0 ? 'background: #fff1f2; color: #e11d48;' : 'background: #f0fdf4; color: #15803d;' }} font-size: 0.73rem;">
+                                                                        {{ $subPay->receipt_number }}
+                                                                    </span>
+                                                                </td>
+                                                                <td class="text-end fw-semibold {{ $subPay->amount < 0 ? 'text-danger' : '' }}" style="width: 130px; {{ $subPay->amount >= 0 ? 'color: #059669;' : '' }}">
+                                                                    {{ number_format($subPay->amount, 0) }} <small style="color: #94a3b8;">IQD</small>
+                                                                </td>
+                                                                <td style="width: 85px;">
+                                                                    <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #475569; font-size: 0.69rem;">{{ $subPay->payment_method === 'card' ? __('بطاقة') : ($subPay->payment_method === 'split' ? __('مختلط') : __('نقدي')) }}</span>
+                                                                </td>
+                                                                <td style="color: #64748b; font-size: 0.76rem;">{{ $subPay->cashier?->name ?? '-' }}</td>
+                                                                <td class="font-monospace" dir="ltr" style="color: #94a3b8; font-size: 0.72rem;">{{ $subPay->paid_at?->format('Y-m-d H:i') }}</td>
+                                                                <td class="text-center" style="width: 215px;">
+                                                                    <div class="d-inline-flex align-items-center justify-content-center gap-1">
+                                                                        <a href="{{ route('cashier.receipt', $subPay->id) }}" class="apple-pill-btn apple-pill-view" target="_blank"><i class="fas fa-eye" style="font-size: 0.65rem;"></i>{{ __('عرض') }}</a>
+                                                                        <a href="{{ route('cashier.receipt.print', $subPay->id) }}" class="apple-pill-btn apple-pill-print" target="_blank"><i class="fas fa-print" style="font-size: 0.65rem;"></i>{{ __('طباعة') }}</a>
+                                                                        @if((float) $subPay->amount > 0)
+                                                                            @can('void payment receipt')
+                                                                                <a href="{{ route('cashier.payments.void.form', $subPay->id) }}" class="apple-pill-btn apple-pill-warn" title="{{ __('تعديل / تسوية الوصل') }}"><i class="fas fa-sliders-h" style="font-size: 0.63rem;"></i>{{ __('تعديل / تسوية') }}</a>
+                                                                            @endcan
+                                                                        @endif
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endif
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @if($paidPayments->hasPages())
+                    <div class="p-3 border-top bg-light d-flex justify-content-between align-items-center">
+                        <small class="text-muted">{{ __('عرض') }} {{ $paidPayments->firstItem() }} - {{ $paidPayments->lastItem() }} {{ __('من') }} {{ $paidPayments->total() }}</small>
+                        {{ $paidPayments->appends(array_merge(request()->query(), ['tab' => 'paid']))->links() }}
+                    </div>
+                @endif
+            @else
+                <div class="text-center py-5 px-3">
+                    <i class="fas fa-receipt fa-2x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد إيصالات مسددة في هذا التاريخ') }}</h6>
+                    <p class="text-muted small mb-0">{{ __('اختر يوماً أو شهراً من شجرة التواريخ يميناً أو اضغط «كل المعلق والنشط» لعرض السجلات.') }}</p>
+                </div>
+            @endif
+        </div>
+        {{-- نهاية التبويب الرابع --}}
+
+        {{-- التبويب الرابع: الوصولات الملغاة والمسترجعة --}}
+        <div class="tab-pane fade {{ $activeTabKey === 'voided' ? 'show active' : '' }}" id="tab-voided-pane" role="tabpanel">
+            @if(isset($voidedLogs) && $voidedLogs->count() > 0)
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0 text-right apple-soft-table" style="direction: rtl;">
+                        <thead>
+                            <tr>
+                                <th>{{ __('رقم الإيصال') }}</th>
+                                <th>{{ __('المريض') }}</th>
+                                <th class="text-end">{{ __('المبلغ') }}</th>
+                                <th>{{ __('نوع الإجراء') }}</th>
+                                <th>{{ __('السبب') }}</th>
+                                <th>{{ __('بواسطة والتاريخ') }}</th>
+                                <th class="text-center">{{ __('عرض') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($voidedLogs as $vLog)
+                                @php
+                                    $vPatientName = $vLog->patient && $vLog->patient->user ? $vLog->patient->user->name : __('غير محدد');
+                                    $vByName = $vLog->voidedBy ? $vLog->voidedBy->name : __('غير محدد');
+                                    $vSearch = strtolower($vLog->receipt_number . ' ' . $vPatientName . ' ' . $vByName . ' ' . $vLog->void_reason);
+                                    $vTypeBadge = match($vLog->void_type) {
+                                        'discount_refund' => ['خصم طبيب', 'primary'],
+                                        'partial_refund' => ['استرجاع جزئي', 'info'],
+                                        'rebill' => ['إعادة فتح', 'warning'],
+                                        default => ['إلغاء كامل', 'danger'],
+                                    };
+                                @endphp
+                                <tr class="voided-receipt-row" data-search-text="{{ $vSearch }}">
+                                    <td>
+                                        <span class="badge bg-secondary-subtle text-dark border font-monospace px-2 py-1">{{ $vLog->receipt_number }}</span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-slate-800">{{ $vPatientName }}</div>
+                                        @if($vLog->payment?->surgery_id)
+                                            <small class="text-muted font-monospace">#{{ $vLog->payment->surgery_id }}</small>
+                                        @endif
+                                    </td>
+                                    <td class="text-end fw-bold text-danger">
+                                        {{ number_format($vLog->amount, 0) }} <small class="text-muted fw-normal">IQD</small>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-{{ $vTypeBadge[1] }}-subtle text-{{ $vTypeBadge[1] === 'warning' ? 'dark' : $vTypeBadge[1] }} border rounded-pill px-2">
+                                            {{ __($vTypeBadge[0]) }}
+                                        </span>
+                                    </td>
+                                    <td class="small text-muted" style="max-width: 240px;">{{ $vLog->void_reason }}</td>
+                                    <td>
+                                        <div class="small fw-semibold">{{ $vByName }}</div>
+                                        <div class="text-muted font-monospace" style="font-size: 0.72rem;" dir="ltr">{{ $vLog->created_at?->format('Y-m-d H:i') }}</div>
+                                    </td>
+                                    <td class="text-center">
+                                        @if($vLog->payment_id)
+                                            <a href="{{ route('cashier.receipt', $vLog->payment_id) }}" class="apple-pill-btn apple-pill-view" target="_blank" title="{{ __('عرض الوصل') }}">
+                                                <i class="fas fa-eye" style="font-size: 0.65rem;"></i>{{ __('عرض') }}
                                             </a>
-                                            <form action="{{ route('cashier.surgeries.final-discharge', $adm->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد تخريج المريض وتفريغ الغرفة؟') }}');">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold" title="{{ __('تخريج وبراءة ذمة وتفريغ الغرفة') }}">
-                                                    <i class="fas fa-sign-out-alt"></i>
-                                                </button>
-                                            </form>
-                                        </div>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
+                @if($voidedLogs->hasPages())
+                    <div class="p-3 border-top bg-light d-flex justify-content-between align-items-center">
+                        <small class="text-muted">{{ __('عرض') }} {{ $voidedLogs->firstItem() }} - {{ $voidedLogs->lastItem() }} {{ __('من') }} {{ $voidedLogs->total() }}</small>
+                        {{ $voidedLogs->appends(array_merge(request()->query(), ['tab' => 'voided']))->links() }}
+                    </div>
+                @endif
             @else
                 <div class="text-center py-5 px-3">
-                    <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center p-4 mb-3" style="width: 70px; height: 70px;">
-                        <i class="fas fa-hospital-user fa-2x"></i>
-                    </div>
-                    <h5 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد حالات رقود سريري نشطة حالياً') }}</h5>
-                    <p class="text-muted small mb-0">{{ __('حالات الرقود المحجوزة من شاشة حجز الرقود السريري ستظهر هنا لمتابعة إقامتها وتصفيتها.') }}</p>
+                    <i class="fas fa-ban fa-2x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد وصولات ملغاة أو مسترجعة في هذا التاريخ') }}</h6>
                 </div>
             @endif
         </div>
-        {{-- نهاية التبويب الثالث --}}
+        {{-- نهاية تبويب الملغاة والمسترجعة --}}
+    </div>
+        </div>
     </div>
         </div>
     </div>
@@ -1067,6 +997,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (noResults) {
             noResults.classList.toggle('d-none', visibleCount > 0);
         }
+
+        document.querySelectorAll('.paid-receipt-row, .voided-receipt-row').forEach(row => {
+            const txt = row.getAttribute('data-search-text') || '';
+            row.style.display = (q.length === 0 || txt.includes(q)) ? '' : 'none';
+        });
     }
 
     if (searchInput) {

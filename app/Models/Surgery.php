@@ -958,25 +958,28 @@ class Surgery extends Model
         $isInsurance = in_array($insuranceType, ['hi', 'moi'], true);
         $isStayIns = $isInsurance && ($stayDetails['is_insurance_calculated'] ?? false);
 
-        $targetRoomFee = $isCancelled
+        $isRoomPkgIncluded = (bool) ($this->is_room_package_included ?? false);
+        $targetRoomFee = ($isCancelled || $isRoomPkgIncluded)
             ? 0.0
             : (float) ($isStayIns ? ($stayDetails['patient_stay_share'] ?? 0) : ($stayDetails['total_fee'] ?? ($this->room_fee ?? 0)));
         $roomPaidAmount = (float) ($this->room_fee_paid_amount ?? 0);
-        $remainingRoomFee = $isCancelled ? 0.0 : max(0.0, $targetRoomFee - $roomPaidAmount);
+        $remainingRoomFee = ($isCancelled || $isRoomPkgIncluded) ? 0.0 : max(0.0, $targetRoomFee - $roomPaidAmount);
         $excessRoomFee = $isCancelled ? 0.0 : max(0.0, $roomPaidAmount - $targetRoomFee);
+
+        $isNotPackageIncluded = fn ($item): bool => ! (bool) ($item->is_package_included ?? false);
 
         $pendingLabTests = $isCancelled
             ? collect()
-            : $this->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+            : $this->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->filter($isNotPackageIncluded);
         $pendingRadiologyTests = $isCancelled
             ? collect()
-            : $this->radiologyTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+            : $this->radiologyTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->filter($isNotPackageIncluded);
         $pendingConsultations = $isCancelled
             ? collect()
-            : $this->consultations->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
+            : $this->consultations->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled')->filter($isNotPackageIncluded);
         $pendingExtraServices = $isCancelled
             ? collect()
-            : $this->extraServices->where('payment_status', '!=', 'paid');
+            : $this->extraServices->where('payment_status', '!=', 'paid')->filter($isNotPackageIncluded);
 
         $hasUnpaidItems = ! $isCancelled && (
             $remainingSurgeryFee > 0
@@ -987,7 +990,7 @@ class Surgery extends Model
             || $pendingExtraServices->isNotEmpty()
         );
 
-        $hasRefundDue = ($isCancelled && (($surgeryPaidAmount + $roomPaidAmount) > 0 || $this->payments()->whereNull('voided_at')->where('amount', '>', 0)->exists()))
+        $hasRefundDue = ($isCancelled && $this->payment_status !== 'refunded' && (($surgeryPaidAmount + $roomPaidAmount) > 0 || $this->payments()->whereNull('voided_at')->where('amount', '>', 0)->exists()))
             || (! $isCancelled && ($excessSurgeryFee > 0 || $excessRoomFee > 0));
 
         return [

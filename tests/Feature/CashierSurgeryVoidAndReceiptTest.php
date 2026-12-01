@@ -468,4 +468,48 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         $this->assertEquals('refunded', $this->surgery->fresh()->surgery_fee_paid);
         $this->assertEquals('cancelled', $this->surgery->fresh()->status);
     }
+
+    public function test_discount_refund_keeps_original_receipt_intact_and_issues_negative_voucher(): void
+    {
+        $paidAt = now()->subDay();
+        $originalPayment = Payment::create([
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'surgery_id' => $this->surgery->id,
+            'receipt_number' => 'REC-DISC-001',
+            'amount' => 10000000,
+            'total_amount' => 10000000,
+            'patient_share' => 10000000,
+            'insurance_share' => 0,
+            'payment_method' => 'card',
+            'payment_type' => 'surgery',
+            'description' => 'دفع رسوم العملية الجراحية',
+            'paid_at' => $paidAt,
+        ]);
+
+        $response = $this->actingAs($this->admin)->post(route('cashier.payments.void', $originalPayment->id), [
+            'void_type' => 'discount_refund',
+            'refund_amount' => 1000000,
+            'discount_doctor_name' => 'د. أحمد الجراح',
+            'refund_payment_method' => 'cash',
+            'void_reason' => 'خصم بأمر الطبيب المعالج بعد التسديد',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $response->assertRedirect();
+
+        $freshOriginal = $originalPayment->fresh();
+        $this->assertEquals('REC-DISC-001', $freshOriginal->receipt_number);
+        $this->assertNotNull($freshOriginal->paid_at);
+        $this->assertNull($freshOriginal->voided_at);
+        $this->assertStringContainsString('د. أحمد الجراح', (string) $freshOriginal->notes);
+
+        $discountVoucher = Payment::where('original_receipt_number', 'REC-DISC-001')
+            ->where('amount', '<', 0)
+            ->first();
+
+        $this->assertNotNull($discountVoucher);
+        $this->assertEquals(-1000000, (float) $discountVoucher->amount);
+        $this->assertEquals('cash', $discountVoucher->payment_method);
+    }
 }

@@ -21,12 +21,6 @@
                 <span class="badge bg-danger fs-6 d-flex align-items-center px-3 py-2 rounded-pill shadow-sm">
                     <i class="fas fa-ban me-1"></i> {{ __('وصل ملغى ومبطل') }} ({{ $payment->void_type === 'rebill' ? __('أُعيد فتحه للتصحيح') : ($payment->void_type === 'partial_refund' ? __('تمت تسويته واسترجاع جزئي') : __('استرداد مالي')) }})
                 </span>
-            @elseif($payment->paid_at)
-                @can('void payment receipt')
-                    <a href="{{ route('cashier.payments.void.form', $payment->id) }}" class="btn btn-outline-danger px-3 rounded-pill shadow-sm">
-                        <i class="fas fa-undo-alt me-1"></i> {{ __("إبطال الوصل / إعادة فتح للتصحيح") }}
-                    </a>
-                @endcan
             @endif
             <a href="{{ route('cashier.receipt.print', $payment->id) }}" class="btn btn-primary px-4 rounded-pill shadow-sm" target="_blank">
                 <i class="fas fa-print me-1"></i> {{ __("طباعة الوصل") }}

@@ -77,36 +77,8 @@ class SurgeryController extends Controller
             }
         }
 
-        // 1. العمليات النشطة (المجدولة والمنتظرة والجارية فقط - استبعاد ما اكتملت صالته أو تم تخريجه رسمياً من المستشفى)
-        $activeSurgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
-            ->whereIn('status', ['scheduled', 'waiting', 'in_progress'])
-            ->whereNull('discharged_at')
-            ->whereDoesntHave('operationTheaterStation', function ($q) {
-                $q->where('status', 'completed');
-            });
-
-        // 2. العمليات المكتملة بالصالة (قيد الرقود والاستشفاء ولم تُخرّج بعد)
-        $completedSurgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
-            ->whereNull('discharged_at')
-            ->where('status', '!=', 'cancelled')
-            ->where(function ($q) {
-                $q->where('status', 'completed')
-                    ->orWhereHas('operationTheaterStation', function ($oq) {
-                        $oq->where('status', 'completed');
-                    });
-            });
-
-        // 3. المرضى المخرّجين رسمياً من المستشفى (تم إخلاء الأسرة)
-        $dischargedSurgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
-            ->whereNotNull('discharged_at')
-            ->where('status', '!=', 'cancelled');
-
-        // 4. العمليات الملغاة
-        $cancelledSurgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
-            ->where('status', 'cancelled');
-
-        // تطبيق الفلترة حسب الطبيب والبحث والتاريخ على جميع الاستعلامات
-        $applyFilters = function ($query) use ($user, $isAdmin) {
+        // دالة موحدة لتطبيق نطاق الصلاحيات حسب دور المستخدم
+        $applyRoleScope = function ($query) use ($user, $isAdmin) {
             if ($user->doctor && ! $isAdmin && ! $user->hasRole(['receptionist', 'surgery_staff'])) {
                 if ($user->doctor->type === 'consultant') {
                     $query->whereRaw('1 = 0');
@@ -118,57 +90,212 @@ class SurgeryController extends Controller
                     });
                 }
             }
-
-            if (request('search')) {
-                $search = request('search');
-                $query->where(function ($q) use ($search) {
-                    $q->whereHas('patient.user', function ($uq) use ($search) {
-                        $uq->where('name', 'like', '%'.$search.'%');
-                    })
-                        ->orWhereHas('doctor.user', function ($dq) use ($search) {
-                            $dq->where('name', 'like', '%'.$search.'%');
-                        })
-                        ->orWhere('surgery_type', 'like', '%'.$search.'%');
-                });
-            }
-
-            if (request('date')) {
-                $query->whereDate('scheduled_date', request('date'));
-            }
         };
 
-        $applyFilters($activeSurgeriesQuery);
-        $applyFilters($completedSurgeriesQuery);
-        $applyFilters($dischargedSurgeriesQuery);
-        $applyFilters($cancelledSurgeriesQuery);
+        $selectedDate = request('date');
+        $selectedMonth = request('month');
+        $selectedYear = request('year');
+        $selectedStatus = request('status');
+        $selectedCoverage = request('coverage');
+        $selectedRoomState = request('room_state');
+        $search = trim((string) request('search', ''));
+        $requestedScope = request('scope');
 
-        $activeSurgeries = $activeSurgeriesQuery->orderBy('scheduled_date', 'desc')
-            ->orderBy('scheduled_time', 'desc')
-            ->paginate(20, ['*'], 'active_page')
-            ->appends(request()->query());
+        // تحديد وضع العرض الحالي (عقدة النشطة والنزلاء، أو يوم/شهر/سنة، أو الكل)
+        if ($selectedDate) {
+            $selectionMode = 'date';
+        } elseif ($selectedMonth) {
+            $selectionMode = 'month';
+        } elseif ($selectedYear) {
+            $selectionMode = 'year';
+        } elseif ($requestedScope === 'all' || in_array($selectedStatus, ['discharged', 'cancelled'], true)) {
+            $selectionMode = 'all';
+        } else {
+            $selectionMode = 'active_now';
+        }
 
-        $completedSurgeries = $completedSurgeriesQuery->orderBy('scheduled_date', 'desc')
-            ->orderBy('scheduled_time', 'desc')
-            ->paginate(20, ['*'], 'completed_page')
-            ->appends(request()->query());
+        // الاستعلام الموحّد للجدول
+        $surgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
+            ->withCount('additionalOperations');
+        $applyRoleScope($surgeriesQuery);
 
-        $dischargedSurgeries = $dischargedSurgeriesQuery->orderBy('discharged_at', 'desc')
-            ->paginate(20, ['*'], 'discharged_page')
-            ->appends(request()->query());
+        if ($selectionMode === 'date') {
+            $surgeriesQuery->whereDate('scheduled_date', $selectedDate);
+        } elseif ($selectionMode === 'month' && preg_match('/^(\d{4})-(\d{2})$/', $selectedMonth, $m)) {
+            $surgeriesQuery->whereYear('scheduled_date', (int) $m[1])
+                ->whereMonth('scheduled_date', (int) $m[2]);
+        } elseif ($selectionMode === 'year' && ctype_digit((string) $selectedYear)) {
+            $surgeriesQuery->whereYear('scheduled_date', (int) $selectedYear);
+        } elseif ($selectionMode === 'active_now') {
+            $surgeriesQuery->whereNull('discharged_at')
+                ->where('status', '!=', 'cancelled');
+        }
 
-        $cancelledSurgeries = $cancelledSurgeriesQuery->orderBy('updated_at', 'desc')
-            ->paginate(20, ['*'], 'cancelled_page')
-            ->appends(request()->query());
+        // فلتر الحالة (يعمل فعلياً على كل الأوضاع)
+        if ($selectedStatus === 'scheduled') {
+            $surgeriesQuery->where('status', 'scheduled')
+                ->whereNull('discharged_at')
+                ->whereDoesntHave('operationTheaterStation', fn ($q) => $q->where('status', 'completed'));
+        } elseif ($selectedStatus === 'waiting') {
+            $surgeriesQuery->where('status', 'waiting')
+                ->whereNull('discharged_at')
+                ->whereDoesntHave('operationTheaterStation', fn ($q) => $q->where('status', 'completed'));
+        } elseif ($selectedStatus === 'in_progress') {
+            $surgeriesQuery->where('status', 'in_progress')
+                ->whereNull('discharged_at')
+                ->whereDoesntHave('operationTheaterStation', fn ($q) => $q->where('status', 'completed'));
+        } elseif ($selectedStatus === 'completed') {
+            $surgeriesQuery->whereNull('discharged_at')
+                ->where('status', '!=', 'cancelled')
+                ->where(function ($q) {
+                    $q->where('status', 'completed')
+                        ->orWhereHas('operationTheaterStation', fn ($oq) => $oq->where('status', 'completed'));
+                });
+        } elseif ($selectedStatus === 'discharged') {
+            $surgeriesQuery->whereNotNull('discharged_at')
+                ->where('status', '!=', 'cancelled');
+        } elseif ($selectedStatus === 'cancelled') {
+            $surgeriesQuery->where('status', 'cancelled');
+        }
+
+        // البحث الموسّع (اسم المريض، الهاتف، الجراح الداخلي أو الخارجي، نوع العملية، أو رقم الحجز)
+        if ($search !== '') {
+            $numericSearch = ltrim($search, '#');
+            $surgeriesQuery->where(function ($q) use ($search, $numericSearch) {
+                $q->whereHas('patient.user', function ($uq) use ($search) {
+                    $uq->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('phone', 'like', '%'.$search.'%');
+                })
+                    ->orWhereHas('doctor.user', function ($dq) use ($search) {
+                        $dq->where('name', 'like', '%'.$search.'%');
+                    })
+                    ->orWhere('surgeon_name', 'like', '%'.$search.'%')
+                    ->orWhere('surgery_type', 'like', '%'.$search.'%');
+
+                if (ctype_digit($numericSearch)) {
+                    $q->orWhere('id', (int) $numericSearch);
+                }
+            });
+        }
+
+        // فلتر التغطية المالية
+        if ($selectedCoverage === 'cash') {
+            $surgeriesQuery->where(function ($q) {
+                $q->whereNull('insurance_type')->orWhere('insurance_type', 'none');
+            });
+        } elseif (in_array($selectedCoverage, ['hi', 'moi'], true)) {
+            $surgeriesQuery->where('insurance_type', $selectedCoverage);
+        }
+
+        // فلتر حالة الغرفة
+        if ($selectedRoomState === 'waiting_room') {
+            $surgeriesQuery->whereNull('room_id')
+                ->whereNull('discharged_at')
+                ->where('status', '!=', 'cancelled');
+        } elseif ($selectedRoomState === 'occupied') {
+            $surgeriesQuery->whereNotNull('room_id')
+                ->whereNull('discharged_at')
+                ->where('status', '!=', 'cancelled');
+        }
+
+        if ($selectedStatus === 'discharged') {
+            $surgeriesQuery->orderByDesc('discharged_at')->orderByDesc('id');
+        } else {
+            $surgeriesQuery->orderByDesc('scheduled_date')
+                ->orderByDesc('scheduled_time')
+                ->orderByDesc('id');
+        }
+
+        $surgeries = $surgeriesQuery->paginate(20)->appends(request()->query());
+
+        $arabicMonths = [
+            '01' => 'كانون الثاني',
+            '02' => 'شباط',
+            '03' => 'آذار',
+            '04' => 'نيسان',
+            '05' => 'أيار',
+            '06' => 'حزيران',
+            '07' => 'تموز',
+            '08' => 'آب',
+            '09' => 'أيلول',
+            '10' => 'تشرين الأول',
+            '11' => 'تشرين الثاني',
+            '12' => 'كانون الأول',
+        ];
+
+        $summaryLabel = match ($selectionMode) {
+            'date' => __('حجوزات يوم :date', ['date' => $selectedDate]),
+            'month' => __('حجوزات شهر :month', ['month' => $selectedMonth]),
+            'year' => __('حجوزات سنة :year', ['year' => $selectedYear]),
+            'all' => __('جميع العمليات المسجلة'),
+            default => __('العمليات النشطة والنزلاء حالياً (غير المخرّجين)'),
+        };
+
+        $activeNowBase = Surgery::query();
+        $applyRoleScope($activeNowBase);
+        $activeNowCount = $activeNowBase->whereNull('discharged_at')
+            ->where('status', '!=', 'cancelled')
+            ->count();
+
+        if (request()->boolean('ajax')) {
+            return response()->json([
+                'html' => view('surgeries.partials.registry-table', compact('surgeries', 'summaryLabel', 'selectionMode'))->render(),
+                'total' => $surgeries->total(),
+                'summaryLabel' => $summaryLabel,
+                'activeNowCount' => $activeNowCount,
+            ]);
+        }
+
+        // بناء شجرة التواريخ (سنة > شهر > يوم) للأيام التي فيها عمليات فقط
+        $dateTreeBase = Surgery::query();
+        $applyRoleScope($dateTreeBase);
+        $dateCounts = $dateTreeBase->whereNotNull('scheduled_date')
+            ->selectRaw('DATE(scheduled_date) as day_date, COUNT(*) as total')
+            ->groupBy('day_date')
+            ->orderByDesc('day_date')
+            ->get();
+
+        $dateTree = [];
+        foreach ($dateCounts as $row) {
+            $dayStr = (string) $row->day_date;
+            if (strlen($dayStr) < 10) {
+                continue;
+            }
+            $year = substr($dayStr, 0, 4);
+            $monthNum = substr($dayStr, 5, 2);
+            $monthKey = $year.'-'.$monthNum;
+            $dayNum = substr($dayStr, 8, 2);
+            $count = (int) $row->total;
+
+            if (! isset($dateTree[$year])) {
+                $dateTree[$year] = [
+                    'year' => $year,
+                    'count' => 0,
+                    'months' => [],
+                ];
+            }
+            if (! isset($dateTree[$year]['months'][$monthKey])) {
+                $dateTree[$year]['months'][$monthKey] = [
+                    'key' => $monthKey,
+                    'month_num' => $monthNum,
+                    'name' => $arabicMonths[$monthNum] ?? $monthNum,
+                    'count' => 0,
+                    'days' => [],
+                ];
+            }
+
+            $dateTree[$year]['count'] += $count;
+            $dateTree[$year]['months'][$monthKey]['count'] += $count;
+            $dateTree[$year]['months'][$monthKey]['days'][] = [
+                'date' => $dayStr,
+                'day_num' => $dayNum,
+                'count' => $count,
+            ];
+        }
 
         // احتساب إحصاءات ومؤشرات العمليات الشاملة للوحة المؤشرات
         $statsQuery = Surgery::query();
-        if ($user->hasRole('doctor') && $user->doctor) {
-            if ($user->doctor->type === 'consultant') {
-                $statsQuery->whereRaw('1 = 0');
-            } else {
-                $statsQuery->where('doctor_id', $user->doctor->id);
-            }
-        }
+        $applyRoleScope($statsQuery);
         $stats = (clone $statsQuery)
             ->selectRaw("
                 COUNT(*) as total,
@@ -207,13 +334,6 @@ class SurgeryController extends Controller
                 ->get();
         }
 
-        $allowedIndexTabs = $canViewOrStoreTab
-            ? ['active', 'completed', 'discharged', 'cancelled', 'or_store']
-            : ['active', 'completed', 'discharged', 'cancelled'];
-        $activeIndexTab = in_array(request()->query('tab'), $allowedIndexTabs, true)
-            ? request()->query('tab')
-            : 'active';
-
         $occupiedSurgeriesForSwap = Surgery::with(['patient.user', 'room'])
             ->whereNull('discharged_at')
             ->whereNull('medical_discharged_at')
@@ -243,10 +363,18 @@ class SurgeryController extends Controller
             ->get();
 
         return view('surgeries.index', compact(
-            'activeSurgeries',
-            'completedSurgeries',
-            'dischargedSurgeries',
-            'cancelledSurgeries',
+            'surgeries',
+            'dateTree',
+            'activeNowCount',
+            'selectionMode',
+            'summaryLabel',
+            'selectedDate',
+            'selectedMonth',
+            'selectedYear',
+            'selectedStatus',
+            'selectedCoverage',
+            'selectedRoomState',
+            'search',
             'stats',
             'canViewOrStoreTab',
             'orLocations',
@@ -254,9 +382,79 @@ class SurgeryController extends Controller
             'isOperationCustodian',
             'orStockBatches',
             'orRecentMovements',
-            'activeIndexTab',
             'occupiedSurgeriesForSwap',
             'availableRoomsForTransfer'
+        ));
+    }
+
+    public function dailyStaffReport(\Illuminate\Http\Request $request)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        $canAccessSurgeries = $user && ($user->can('view surgeries') || $user->can('view anesthesia station'));
+        if (! $isAdmin && ! $canAccessSurgeries) {
+            abort(403, 'غير مصرح لك بالوصول إلى هذا التقرير');
+        }
+
+        $reportDate = $request->input('date');
+        if (! $reportDate || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $reportDate)) {
+            $reportDate = now()->format('Y-m-d');
+        }
+
+        $surgeries = Surgery::with(['doctor.user', 'anesthesiologist.user', 'anesthesiologist2.user', 'anesthesiaStation', 'operationTheaterStation'])
+            ->whereDate('scheduled_date', $reportDate)
+            ->where('status', '!=', 'cancelled')
+            ->orderBy('scheduled_time')
+            ->orderBy('id')
+            ->get();
+
+        $morningAnesthesiologists = collect();
+        $eveningAnesthesiologists = collect();
+
+        foreach ($surgeries as $surgery) {
+            $timeValue = $surgery->start_time ?: $surgery->scheduled_time;
+            $hour = $timeValue ? (int) \Carbon\Carbon::parse($timeValue)->format('H') : 9;
+            $isEvening = $hour >= 14;
+
+            $names = collect([
+                $surgery->anesthesiologist?->user?->name ? 'د '.$surgery->anesthesiologist->user->name : null,
+                $surgery->anesthesiologist2?->user?->name ? 'د '.$surgery->anesthesiologist2->user->name : null,
+            ])->filter();
+
+            if ($isEvening) {
+                $eveningAnesthesiologists = $eveningAnesthesiologists->merge($names);
+            } else {
+                $morningAnesthesiologists = $morningAnesthesiologists->merge($names);
+            }
+        }
+
+        $morningAnesthesiologistsText = $request->filled('morning_anesthesia')
+            ? $request->input('morning_anesthesia')
+            : $morningAnesthesiologists->unique()->implode(' + ');
+
+        $eveningAnesthesiologistsText = $request->filled('evening_anesthesia')
+            ? $request->input('evening_anesthesia')
+            : $eveningAnesthesiologists->unique()->implode(' + ');
+
+        $carbonDate = \Carbon\Carbon::parse($reportDate);
+        $arabicDays = [
+            0 => 'الأحد',
+            1 => 'الإثنين',
+            2 => 'الثلاثاء',
+            3 => 'الأربعاء',
+            4 => 'الخميس',
+            5 => 'الجمعة',
+            6 => 'السبت',
+        ];
+        $dayName = $arabicDays[$carbonDate->dayOfWeek] ?? '';
+
+        return view('surgeries.daily-staff-report', compact(
+            'surgeries',
+            'reportDate',
+            'carbonDate',
+            'dayName',
+            'morningAnesthesiologistsText',
+            'eveningAnesthesiologistsText'
         ));
     }
 

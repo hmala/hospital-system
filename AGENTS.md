@@ -56,6 +56,17 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-01 — المرحلة 357: فصل كاشير العمليات إلى SurgeryCashierController و SurgeryBillingService، تطوير الإبطال/الخصم/إضافة خدمة، تبويب التخريج وبراءة الذمة، ومنع الوصولات الصفرية SurgeryCashierController Extraction, Void Enhancements, Discharge Tab & Zero-Receipt Prevention)
+
+### Done
+- **فصل كاشير العمليات ([SurgeryCashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryCashierController.php), [SurgeryBillingService.php](file:///c:/wamp64/www/hospital-system/app/Services/SurgeryBillingService.php), [CashierController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/CashierController.php), [routes/web.php](file:///c:/wamp64/www/hospital-system/routes/web.php))**:
+  * استخراج مسارات ودوال كاشير العمليات الـ 17 من `CashierController` إلى `SurgeryCashierController` ونقل `reconcileVoidedSurgeryPayments` و `buildCashierDateTree` إلى `SurgeryBillingService`.
+- **تطوير شاشة الإبطال والأمان ([PaymentVoidController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/PaymentVoidController.php), [VoidPaymentRequest.php](file:///c:/wamp64/www/hospital-system/app/Http/Requests/VoidPaymentRequest.php), [void.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/payments/void.blade.php))**:
+  * إضافة `discount_refund` و `add_service` بقائمة ICD-10، التوجيه للطباعة، سقف `partial_refund` التراكمي، منع إبطال الوصولات السالبة/المبطلة، و `lockForUpdate()`.
+- **تبويب التخريج وبراءة الذمة ومنع الوصولات الصفرية ([index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/cashier/surgeries/index.blade.php), [Surgery.php](file:///c:/wamp64/www/hospital-system/app/Models/Surgery.php))**:
+  * فصل تبويب `التخريج وبراءة الذمة` وتوجيه `finalDischarge()` لـ `أرشيف المقبوضات`، إظهار الحالات المعلقة من كل الأيام افتراضياً، منع وصل `0.00` عند وجود وصل موجب سابق، دعم `is_room_package_included`، وتأمين `printReceipt()` / `showReceipt()`.
+- **ضمان الجودة**: اجتياز `php -l` و `php artisan route:list --path=cashier/surgeries` و `Laravel Pint` (`PASS 11 files`) و `view:cache` / `view:clear` (محلي فقط دون `git push`).
+
 ## Session log (2026-12-01 — المرحلة 356: إصلاح مسار اعتماد محطة التخدير 404 على المسار الفرعي وتوحيد حفظ بيانات العملية من الشريط العلوي Fix Anesthesia Complete 404 on Subdirectory & Unified Top Surgery Save)
 
 ### Done

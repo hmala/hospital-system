@@ -2,6 +2,46 @@
 
 @section('content')
 <style>
+    .apple-pay-page .card {
+        border-color: #e2e8f0 !important;
+        border-radius: 14px;
+    }
+    .apple-pay-page .table th {
+        background: #f8fafc;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 8px 10px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .apple-pay-page .table td {
+        padding: 7px 10px;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 0.82rem;
+    }
+    .apple-pay-page .table tbody tr:hover {
+        background-color: #f8fafc;
+    }
+    .apple-pay-topbar {
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 12px 18px;
+        border-radius: 14px 14px 0 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .apple-pay-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+    }
     .segmented-control-pills {
         display: inline-flex;
         align-items: center;
@@ -319,31 +359,35 @@
     $totalAmount = $isRefundMode ? $totalSurgeryFee : ($targetPatientSurgeryFee + $roomFee + $pendingLabFee + $paidLabFee + $pendingRadiologyFee + $paidRadiologyFee + $pendingExtraFee + $paidExtraFee + $pendingConsultationsFee + $paidConsultationsFee);
 @endphp
 
-<div class="container-fluid">
+<div class="container-fluid px-3 py-2 apple-pay-page">
     <div class="row justify-content-center">
-        <div class="col-md-11">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header text-white" style="background: linear-gradient(135deg, {{ $isCancelled ? '#dc2626 0%, #b91c1c 100%' : '#0d6efd 0%, #0a58ca 100%' }});">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <h5 class="mb-0 fw-bold">
-                            @if($isCancelled)
-                                <i class="fas fa-undo me-2"></i>
-                                {{ __('استرجاع رسوم العملية الجراحية (Refund)') }}
-                                <span class="badge bg-white text-danger ms-2">{{ __('عملية ملغاة') }}</span>
-                            @else
-                                <i class="fas fa-file-invoice-dollar me-2"></i>
-                                {{ __('تسوية ودفع رسوم العملية الجراحية') }}
-                                @if($surgery->payment_status === 'partial')
-                                    <span class="badge bg-warning text-dark ms-2">{{ __('دفع جزئي سابق') }}</span>
+        <div class="col-12">
+            <div class="card border shadow-xs">
+                <div class="apple-pay-topbar">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="apple-pay-icon" style="{{ $isCancelled ? 'background: #fff1f2; color: #e11d48;' : 'background: #eff6ff; color: #2563eb;' }}">
+                            <i class="fas {{ $isCancelled ? 'fa-undo' : 'fa-file-invoice-dollar' }}"></i>
+                        </span>
+                        <div>
+                            <h5 class="mb-0 fw-bold" style="color: #0f172a; font-size: 1.02rem;">
+                                @if($isCancelled)
+                                    {{ __('استرجاع رسوم العملية الجراحية') }}
+                                    <span class="badge rounded-pill ms-1" style="background: #ffe4e6; color: #be123c; font-size: 0.72rem;">{{ __('عملية ملغاة') }}</span>
+                                @else
+                                    {{ __('تسوية ودفع رسوم العملية الجراحية') }}
+                                    @if($surgery->payment_status === 'partial')
+                                        <span class="badge rounded-pill ms-1" style="background: #fef3c7; color: #92400e; font-size: 0.72rem;">{{ __('دفع جزئي سابق') }}</span>
+                                    @endif
                                 @endif
-                            @endif
-                        </h5>
-                        <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-sm btn-outline-light">
-                            <i class="fas fa-arrow-right me-1"></i>{{ __('العودة لسجل العمليات') }}
-                        </a>
+                            </h5>
+                            <small style="color: #64748b; font-size: 0.76rem;">{{ __('عملية') }} #{{ $surgery->id }} — {{ $surgery->surgery_type }}</small>
+                        </div>
                     </div>
+                    <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-sm rounded-pill px-3 fw-semibold" style="background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; font-size: 0.78rem;">
+                        <i class="fas fa-arrow-right me-1"></i>{{ __('العودة لسجل العمليات') }}
+                    </a>
                 </div>
-                <div class="card-body p-4">
+                <div class="card-body p-3">
                     @if(session('error'))
                         <div class="alert alert-danger alert-dismissible fade show" role="alert">
                             <i class="fas fa-exclamation-circle me-2"></i> {{ session('error') }}
@@ -377,126 +421,72 @@
                         </div>
                     @endif
 
-                    <!-- بطاقة معلومات العملية والمريض الموحدة السريرية -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-6">
-                            <div class="border rounded-3 p-3 bg-light h-100 shadow-2xs">
-                                <h6 class="text-primary fw-bold mb-3 d-flex align-items-center gap-2">
-                                    <i class="fas fa-procedures"></i>
-                                    {{ __('تفاصيل العملية الجراحية') }}
-                                </h6>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('رقم العملية:') }}</span>
-                                    <span class="badge bg-dark font-monospace fs-7">#{{ $surgery->id }}</span>
-                                </div>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('نوع العملية:') }}</span>
-                                    <strong class="text-dark">{{ $surgery->surgery_type }}</strong>
-                                </div>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('الموقع السريري:') }}</span>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">
-                                        <i class="fas fa-bed me-1"></i>{{ __('غرفة') }} {{ $surgery->room?->room_number ?? __('غير محدد') }} ({{ $surgery->room?->floor ?? '—' }})
+                    <!-- شريط ملخص العملية والمريض والحساب الموحد (Compact Executive Strip) -->
+                    <div class="border rounded-3 mb-3 p-2.5" style="background: #f8fafc;">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-lg-7">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="badge bg-dark font-monospace">#{{ $surgery->id }}</span>
+                                    <strong class="text-dark">{{ $surgery->patient?->user?->name ?? __('غير محدد') }}</strong>
+                                    <span class="badge rounded-pill" style="{{ $defaultInsurance !== 'none' ? 'background: #dcfce7; color: #166534;' : 'background: #dbeafe; color: #1d4ed8;' }} font-size: 0.72rem;">
+                                        {{ $defaultInsurance === 'hi' ? __('🛡️ الضمان الصحي') : ($defaultInsurance === 'moi' ? __('🛡️ قوى الأمن') : __('💵 نقدي')) }}
+                                        @if($defaultInsurance !== 'none') ({{ (float)$defaultCopay }}%) @endif
                                     </span>
+                                    @if($surgery->patient?->user?->phone)
+                                        <small class="text-muted font-monospace" dir="ltr"><i class="fas fa-phone me-1"></i>{{ $surgery->patient->user->phone }}</small>
+                                    @endif
+                                    @if($paidAmount > 0)
+                                        <button type="button" class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold" style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 0.71rem;" data-bs-toggle="collapse" data-bs-target="#paidItemsCollapse">
+                                            <i class="fas fa-history me-1"></i>{{ __('المدفوع سابقاً') }} ({{ number_format($paidAmount, 0) }})
+                                        </button>
+                                    @endif
                                 </div>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('الجراح المعالج:') }}</span>
-                                    <strong>{{ __('د.') }} {{ $surgery->doctor?->user?->name ?? __('غير محدد') }}</strong>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('الموعد المحدد:') }}</span>
-                                    <span class="font-monospace">{{ $surgery->scheduled_date->format('Y-m-d') }} ({{ $surgery->scheduled_time->format('H:i') }})</span>
+                                <div class="d-flex flex-wrap align-items-center gap-3 small text-muted" style="font-size: 0.78rem;">
+                                    <span><i class="fas fa-procedures text-primary me-1"></i><strong class="text-dark">{{ $surgery->surgery_type }}</strong></span>
+                                    <span><i class="fas fa-user-md text-danger me-1"></i>{{ __('د.') }} {{ $surgery->doctor?->user?->name ?? __('غير محدد') }}</span>
+                                    <span><i class="fas fa-bed text-info me-1"></i>{{ __('غرفة') }} {{ $surgery->room?->room_number ?? '—' }}</span>
+                                    @if($defaultInsurance !== 'none' && $defaultCardNo)
+                                        <span class="font-monospace text-primary">{{ $defaultCardNo }}</span>
+                                    @endif
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <div class="border rounded-3 p-3 bg-light h-100 shadow-2xs">
-                                <h6 class="text-success fw-bold mb-3 d-flex align-items-center justify-content-between">
-                                    <span><i class="fas fa-user-circle me-2"></i>{{ __('معلومات المريض والتغطية المالية') }}</span>
-                                    <span class="badge {{ $defaultInsurance !== 'none' ? 'bg-success' : 'bg-primary' }}">
-                                        {{ $defaultInsurance === 'hi' ? __('🛡️ الضمان الصحي الوطني') : ($defaultInsurance === 'moi' ? __('🛡️ ضمان الداخلية') : __('💵 نقدي (كاش)')) }}
-                                    </span>
-                                </h6>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('اسم المريض:') }}</span>
-                                    <strong class="text-dark fs-6">{{ $surgery->patient?->user?->name ?? __('غير محدد') }}</strong>
-                                </div>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('رقم الهوية / الملف:') }}</span>
-                                    <span class="font-monospace text-dark fw-bold">{{ $surgery->patient?->national_id ?? __('غير محدد') }}</span>
-                                </div>
-                                <div class="mb-2 d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">{{ __('رقم الهاتف:') }}</span>
-                                    <span class="font-monospace" dir="ltr">{{ $surgery->patient?->user?->phone ?? __('غير محدد') }}</span>
-                                </div>
-                                @if($defaultInsurance !== 'none')
-                                    <div class="mb-2 d-flex justify-content-between align-items-center">
-                                        <span class="text-muted">{{ __('رقم بطاقة الضمان:') }}</span>
-                                        <span class="font-monospace text-primary fw-bold">{{ $defaultCardNo ?: __('مسجل') }}</span>
+                            <div class="col-lg-5">
+                                <div class="row g-2 text-center">
+                                    <div class="col-4">
+                                        <div class="bg-white border rounded-3 py-1 px-2">
+                                            <small class="text-muted d-block" style="font-size: 0.68rem;">{{ __('المدفوع') }}</small>
+                                            <strong class="text-success small font-monospace">{{ number_format($paidAmount, 0) }}</strong>
+                                        </div>
                                     </div>
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <span class="text-muted">{{ __('فئة المريض والتحمل:') }}</span>
-                                        <span class="badge bg-info text-dark">
-                                            {{ $hiCategory?->name ?? __('الفئة المعرفة') }} ({{ __('استقطاع') }} {{ __('العمليات:') }} {{ (float)$defaultCopay }}%)
-                                        </span>
+                                    <div class="col-4">
+                                        <div class="bg-white border border-danger-subtle rounded-3 py-1 px-2">
+                                            <small class="text-muted d-block" style="font-size: 0.68rem;">{{ __('المتبقي') }}</small>
+                                            <strong class="text-danger small font-monospace">{{ number_format($pendingAmount, 0) }}</strong>
+                                        </div>
                                     </div>
-                                @else
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <span class="text-muted">{{ __('التصنيف المالي:') }}</span>
-                                        <span class="badge bg-secondary-subtle text-secondary border">{{ __('دفع نقدي كامل (خارج التأمين)') }}</span>
+                                    <div class="col-4">
+                                        <div class="bg-white border rounded-3 py-1 px-2">
+                                            <small class="text-muted d-block" style="font-size: 0.68rem;">{{ __('الإجمالي') }}</small>
+                                            <strong class="text-primary small font-monospace">{{ number_format($totalAmount, 0) }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                                @if($insurancePaidAmount > 0 || in_array($defaultInsurance, ['hi', 'moi']))
+                                    <div class="d-flex justify-content-between mt-1 px-1" style="font-size: 0.74rem;">
+                                        <span class="text-success fw-semibold">{{ __('نقدي:') }} {{ number_format($patientPaidCash, 0) }} د.ع</span>
+                                        <span class="text-info-emphasis fw-semibold">{{ __('الضمان:') }} {{ number_format($insurancePaidAmount, 0) }} د.ع</span>
                                     </div>
                                 @endif
                             </div>
                         </div>
                     </div>
 
-                    <!-- ملخص حالة الدفع -->
                     @if($paidAmount > 0)
-                    <div class="alert alert-info mb-4">
-                        <div class="row align-items-center">
-                            <div class="col-md-4 text-center border-end">
-                                <small class="text-muted d-block">{{ __('المدفوع سابقاً (المعتمد المسدد)') }}</small>
-                                <h4 class="text-success mb-0">{{ number_format($paidAmount, 0) }} IQD</h4>
-                            </div>
-                            <div class="col-md-4 text-center border-end">
-                                <small class="text-muted d-block">{{ __('المتبقي للدفع') }}</small>
-                                <h4 class="text-warning mb-0">{{ number_format($pendingAmount, 0) }} IQD</h4>
-                            </div>
-                            <div class="col-md-4 text-center">
-                                <small class="text-muted d-block">{{ __('الإجمالي الكلي المعتمد') }}</small>
-                                <h4 class="text-primary mb-0">{{ number_format($totalAmount, 0) }} IQD</h4>
-                            </div>
-                        </div>
-                        @if($insurancePaidAmount > 0 || in_array($defaultInsurance, ['hi', 'moi']))
-                        <div class="row pt-2 mt-2 border-top text-center" style="font-size: 0.85rem;">
-                            <div class="col-md-6 text-md-start ps-3">
-                                <span class="badge bg-success-subtle text-success border border-success px-2 py-1">
-                                    <i class="fas fa-user-check me-1"></i>
-                                    {{ __('المدفوع نقداً من المريض:') }} <strong>{{ number_format($patientPaidCash, 0) }} {{ __('د.ع') }}</strong>
-                                </span>
-                            </div>
-                            <div class="col-md-6 text-md-end pe-3">
-                                <span class="badge bg-info-subtle text-info-emphasis border border-info px-2 py-1">
-                                    <i class="fas fa-shield-alt me-1"></i>
-                                    {{ __('مغطى بالضمان الصحي:') }} <strong>{{ number_format($insurancePaidAmount, 0) }} {{ __('د.ع') }}</strong>
-                                </span>
-                            </div>
-                        </div>
-                        @endif
-                    </div>
-                    @endif
-
-                    <!-- العناصر المدفوعة سابقاً -->
-                    @if($paidAmount > 0)
-                    <div class="mb-4">
-                        <h6 class="text-success mb-3">
-                            <i class="fas fa-check-circle me-2"></i>
-                            {{ __('العناصر المدفوعة سابقاً') }}
-                        </h6>
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-sm">
-                                <thead class="table-success">
+                    <div class="collapse mb-3" id="paidItemsCollapse">
+                        <div class="border rounded-3 bg-white overflow-hidden">
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                <thead>
                                     <tr>
                                         <th>{{ __('البند') }}</th>
                                         <th>{{ __('التفاصيل') }}</th>
@@ -666,201 +656,178 @@
                                     @endif
                                 </tfoot>
                             </table>
+                            </div>
                         </div>
                     </div>
                     @endif
 
                     @if($totalExcess > 0)
-                    <!-- نموذج إرجاع المبلغ (Refund) -->
-                    <div class="alert {{ $isCancelled ? 'alert-danger border-danger' : 'alert-info border-info' }} shadow-sm mb-4">
-                        <div class="d-flex align-items-center">
-                            <i class="fas {{ $isCancelled ? 'fa-ban text-danger' : 'fa-info-circle text-info' }} fa-2x me-3"></i>
-                            <div>
-                                <h5 class="alert-heading fw-bold mb-1">
-                                    {{ $isCancelled ? __('العملية ملغاة - مستحق استرجاع مالي للمريض') : __('مسترجع مالي معلق للمريض') }}
-                                </h5>
-                                <p class="mb-0">
-                                    @if($isCancelled)
-                                        {{ __('تم إلغاء حجز العملية. المبلغ النقدي الفعلي المسدد من قبل المريض والمستحق إرجاعه هو:') }} 
-                                        <strong class="text-danger fs-5">{{ number_format($totalExcess, 0) }} {{ __('د.ع') }}</strong>
-                                        @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                            <span class="badge bg-secondary ms-2">{{ __('تم إلغاء مطالبة التأمين تلقائياً') }}</span>
-                                        @endif
-                                    @else
-                                        {{ __('يوجد مبلغ مدفوع فائض للمريض يستوجب الاسترجاع بمقدار:') }} <strong>{{ number_format($totalExcess, 0) }} {{ __('د.ع') }}</strong>
-                                        @if($excessRoomFee > 0 && $excessSurgeryFee > 0)
-                                            ({{ __('فارق تخفيض الغرفة:') }} {{ number_format($excessRoomFee, 0) }} {{ __('د.ع') }} + {{ __('فارق العملية:') }} {{ number_format($excessSurgeryFee, 0) }} {{ __('د.ع') }})
-                                        @elseif($excessRoomFee > 0)
-                                            ({{ __('بسبب تخفيض') }} {{ __('أجور الغرفة') }} {{ __('من') }} {{ number_format($roomFeePaidAmount, 0) }} {{ __('إلى') }} {{ number_format($roomFee, 0) }} {{ __('د.ع') }})
-                                        @endif
-                                    @endif
-                                </p>
+                    <!-- شريط استرجاع الفائض المدمج -->
+                    <div class="border rounded-3 mb-3 p-2.5" style="{{ $isCancelled ? 'background: #fff1f2; border-color: #fecdd3 !important;' : 'background: #eff6ff; border-color: #bfdbfe !important;' }}">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge rounded-pill px-2.5 py-1 fw-bold" style="{{ $isCancelled ? 'background: #ffe4e6; color: #be123c;' : 'background: #dbeafe; color: #1d4ed8;' }}">
+                                    <i class="fas {{ $isCancelled ? 'fa-ban' : 'fa-undo' }} me-1"></i>
+                                    {{ $isCancelled ? __('مسترجع عملية ملغاة:') : __('فائض مستحق للاسترجاع:') }}
+                                    {{ number_format($totalExcess, 0) }} {{ __('د.ع') }}
+                                </span>
+                                @if(!$isCancelled && $excessRoomFee > 0 && $excessSurgeryFee > 0)
+                                    <small class="text-muted">({{ __('غرفة:') }} {{ number_format($excessRoomFee, 0) }} + {{ __('عملية:') }} {{ number_format($excessSurgeryFee, 0) }})</small>
+                                @elseif(!$isCancelled && $excessRoomFee > 0)
+                                    <small class="text-muted">({{ __('فارق الغرفة') }})</small>
+                                @elseif($isCancelled && $surgery->insurance_type && $surgery->insurance_type !== 'none')
+                                    <small class="text-muted">{{ __('تم إلغاء مطالبة التأمين تلقائياً') }}</small>
+                                @endif
                             </div>
-                        </div>
-                    </div>
 
-                    @if(!$isRefundMode)
-                    <div class="card {{ $isCancelled ? 'border-danger' : 'border-info' }} mb-4 shadow-sm">
-                        <div class="card-header {{ $isCancelled ? 'bg-danger' : 'bg-info' }} text-white fw-bold d-flex justify-content-between align-items-center">
-                            <span><i class="fas fa-undo me-2"></i> {{ __('معالجة إرجاع المبلغ (Refund)') }}</span>
-                            <span class="badge bg-white {{ $isCancelled ? 'text-danger' : 'text-info' }} fs-6">{{ number_format($totalExcess, 0) }} {{ __('د.ع') }}</span>
-                        </div>
-                        <div class="card-body bg-white">
-                            <form action="{{ route('cashier.surgeries.payment.refund', $surgery->id) }}" method="POST">
+                            @if(!$isRefundMode)
+                            <form action="{{ route('cashier.surgeries.payment.refund', $surgery->id) }}" method="POST" class="d-flex flex-wrap align-items-center gap-2 m-0">
                                 @csrf
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <div class="p-3 border rounded bg-light">
-                                            <label class="form-label fw-bold">{{ __('طريقة إرجاع المبلغ') }} <span class="text-danger">*</span></label>
-                                            <div class="d-flex gap-4 mt-2">
-                                                <div class="form-check">
-                                                    <input class="form-check-input" type="radio" name="payment_method" id="refund_cash" value="cash" checked required>
-                                                    <label class="form-check-label fw-bold" for="refund_cash">{{ __('💵 نقداً (Cash)') }}</label>
-                                                </div>
-                                                <div class="form-check">
-                                                    <input class="form-check-input" type="radio" name="payment_method" id="refund_card" value="card">
-                                                    <label class="form-check-label fw-bold" for="refund_card">{{ __('💳 بطاقة (Card)') }}</label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="p-3 border rounded bg-light">
-                                            <label for="refund_notes" class="form-label fw-bold">{{ __('ملاحظات الاسترجاع') }}</label>
-                                            <textarea class="form-control" id="refund_notes" name="notes" rows="2" placeholder="{{ __('ملاحظات حول سبب الاسترجاع...') }}"></textarea>
-                                        </div>
-                                    </div>
+                                <div class="d-flex align-items-center gap-2 bg-white border rounded-pill px-2.5 py-1">
+                                    <label class="form-check-label small fw-semibold mb-0" style="cursor: pointer;">
+                                        <input class="form-check-input me-1" type="radio" name="payment_method" value="cash" checked required> {{ __('نقدي') }}
+                                    </label>
+                                    <label class="form-check-label small fw-semibold mb-0" style="cursor: pointer;">
+                                        <input class="form-check-input me-1" type="radio" name="payment_method" value="card"> {{ __('بطاقة') }}
+                                    </label>
                                 </div>
-                                <div class="text-end mt-3">
-                                    <button type="submit" class="btn {{ $isCancelled ? 'btn-danger' : 'btn-info text-white' }} btn-lg fw-bold px-5 shadow">
-                                        <i class="fas fa-check-circle me-2"></i> {{ __('تأكيد استرجاع') }} {{ number_format($totalExcess, 0) }} {{ __('د.ع للمريض') }}
-                                    </button>
-                                </div>
+                                <input type="text" class="form-control form-control-sm rounded-pill" name="notes" style="width: 190px;" placeholder="{{ __('ملاحظة الاسترجاع...') }}">
+                                <button type="submit" class="btn btn-sm {{ $isCancelled ? 'btn-danger' : 'btn-primary' }} rounded-pill px-3 fw-bold">
+                                    <i class="fas fa-check-circle me-1"></i> {{ __('استرجاع') }} {{ number_format($totalExcess, 0) }}
+                                </button>
                             </form>
+                            @endif
                         </div>
                     </div>
-                    @endif
                     @endif
 
                     @if(!$isCancelled || $isRefundMode)
-                    <!-- صندوق إضافة الخدمات الإضافية والفندقية الذكي -->
-                    <div class="card border border-warning border-opacity-75 rounded-4 mb-4 shadow-sm bg-white overflow-visible position-relative" style="z-index: 1050;">
-                        <div class="card-header bg-gradient bg-warning bg-opacity-10 border-bottom border-warning border-opacity-25 py-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                                <span class="badge bg-warning text-dark p-2 rounded-circle shadow-xs">
-                                    <i class="fas fa-concierge-bell"></i>
-                                </span>
-                                <span>{{ __('إضافة خدمات إضافية وفندقية ومستلزمات للعملية الجراحية') }}</span>
-                            </h6>
-                            <span class="badge bg-white text-dark border border-warning border-opacity-50 px-2.5 py-1 rounded-pill small shadow-xs">
-                                <i class="fas fa-sparkles text-warning me-1"></i> {{ __('دليل الخدمات المعتمد والبحث الذكي') }}
-                            </span>
+                    <!-- شريط أدوات سريع: إضافة خدمة + تعديل الضمان/الخصم -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 px-3 py-2 border rounded-3" style="background: #f8fafc;">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" class="btn btn-sm fw-bold rounded-pill px-3" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.78rem;" data-bs-toggle="collapse" data-bs-target="#addExtraServiceCollapse">
+                                <i class="fas fa-plus-circle me-1"></i> {{ __('إضافة خدمة إضافية / فندقية') }}
+                            </button>
+                            @if(($pendingAmount > 0 || $hasPendingItems))
+                                <button type="button" class="btn btn-sm fw-bold rounded-pill px-3" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.78rem;" data-bs-toggle="collapse" data-bs-target="#coverageDiscountCollapse">
+                                    <i class="fas fa-sliders-h me-1"></i> {{ $defaultInsurance !== 'none' ? __('تفاصيل الضمان والتحمل') : __('إضافة خصم مالي') }}
+                                </button>
+                            @endif
                         </div>
-                        <div class="card-body p-3">
-                            <!-- شرائح التصفية السريعة للفئات -->
-                            <div class="d-flex flex-wrap align-items-center gap-1.5 mb-3 p-2 bg-light rounded-3 border border-secondary border-opacity-10">
-                                <span class="small text-muted fw-bold me-1"><i class="fas fa-filter me-1 text-warning"></i> {{ __('تصنيف الخدمات:') }}</span>
-                                <button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-2.5 py-0.5 extra-cat-filter-btn active shadow-xs" data-category="all" style="font-size: 11px;">
-                                    {{ __('الكل') }} ({{ $availableExtraServices->count() }})
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="medical" style="font-size: 11px;">
-                                    <i class="fas fa-heartbeat text-danger me-1"></i> {{ __('فحوصات وسريرية') }}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="accommodation" style="font-size: 11px;">
-                                    <i class="fas fa-bed text-primary me-1"></i> {{ __('فندقية ومرافق') }}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="administrative" style="font-size: 11px;">
-                                    <i class="fas fa-file-invoice text-info me-1"></i> {{ __('إدارية وطبلة') }}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="decorating" style="font-size: 11px;">
-                                    <i class="fas fa-ribbon me-1" style="color: #e91e63;"></i> {{ __('تزيين الغرف') }}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="fine" style="font-size: 11px;">
-                                    <i class="fas fa-exclamation-triangle text-danger me-1"></i> {{ __('غرامات ومخالفات') }}
-                                </button>
-                            </div>
+                        <small style="color: #64748b; font-size: 0.76rem;">
+                            <i class="fas fa-info-circle me-1"></i>{{ __('حدّد البنود المطلوبة بالأسفل ثم اختر طريقة الدفع') }}
+                        </small>
+                    </div>
 
-                            <form action="{{ route('cashier.surgeries.extra-services.add', $surgery) }}" method="POST" id="addExtraServiceForm">
-                                @csrf
-                                <div class="row g-2 align-items-end">
-                                    <div class="col-lg-5 col-md-6">
-                                        <label class="form-label small text-dark mb-1 fw-bold">
-                                            <i class="fas fa-search text-warning me-1"></i>
-                                            {{ __('ابحث أو اختر الخدمة الإضافية') }} <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="position-relative icd10-autocomplete-wrapper extra-service-autocomplete-wrapper">
-                                            <div class="input-group input-group-sm shadow-xs">
-                                                <span class="input-group-text bg-warning text-dark border-warning px-2.5">
-                                                    <i class="fas fa-search" id="extra-service-search-icon"></i>
-                                                </span>
-                                                <input type="text"
-                                                       class="form-control form-control-sm fw-bold border-warning"
-                                                       id="service_name_input"
-                                                       name="service_name"
-                                                       placeholder="{{ __('انقر لعرض الخدمات أو اكتب للبحث (سريرية، فندقية، تزيين...)...') }}"
-                                                       required
-                                                       autocomplete="off">
-                                                <button type="button" class="btn btn-outline-secondary px-2.5 d-none" id="btn-clear-extra-service" title="{{ __('مسح الحقل') }}">
-                                                    <i class="fas fa-times"></i>
-                                                </button>
-                                            </div>
-                                            <input type="hidden" name="service_id" id="service_id_hidden">
-                                            <input type="hidden" name="service_category" id="service_category_hidden" value="general">
-
-                                            <!-- القائمة المنسدلة الذكية المرتبة المطابقة تماماً لتصميم ICD-10 -->
-                                            <div id="extra_services_dropdown" class="icd10-autocomplete-dropdown shadow-lg d-none"></div>
-                                        </div>
-                                    </div>
-                                    <div class="col-lg-3 col-md-3 col-sm-6">
-                                        <label class="form-label small text-dark mb-1 fw-bold">
-                                            <i class="fas fa-coins text-success me-1"></i>
-                                            {{ __('السعر للوحدة (IQD)') }} <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group input-group-sm shadow-xs">
-                                            <span class="input-group-text bg-light text-success fw-bold">IQD</span>
-                                            <input type="number" class="form-control form-control-sm fw-bold text-success fs-6 text-end" id="service_price_input" name="service_price" min="0" step="any" placeholder="0" required>
-                                        </div>
-                                    </div>
-                                    <div class="col-lg-1 col-md-2 col-sm-6">
-                                        <label class="form-label small text-dark mb-1 fw-bold text-center d-block">
-                                            <i class="fas fa-cubes text-secondary me-1"></i>
-                                            {{ __('العدد') }}
-                                        </label>
-                                        <input type="number" class="form-control form-control-sm text-center fw-bold shadow-xs" id="service_qty_input" name="service_quantity" min="1" value="1">
-                                    </div>
-                                    <div class="col-lg-2 col-md-8 col-sm-8">
-                                        <label class="form-label small text-muted mb-1 fw-bold">
-                                            <i class="fas fa-comment-alt text-muted me-1"></i>
-                                            {{ __('ملاحظات أو تفاصيل') }}
-                                        </label>
-                                        <input type="text" class="form-control form-control-sm shadow-xs" name="service_notes" placeholder="{{ __('تفاصيل اختيارية...') }}">
-                                    </div>
-                                    <div class="col-lg-2 col-md-4 col-sm-4">
-                                        <button type="submit" class="btn btn-warning btn-sm w-100 fw-bold text-dark shadow-xs d-flex align-items-center justify-content-center gap-1 py-1.5" id="btnAddExtraService">
-                                            <i class="fas fa-plus-circle"></i>
-                                            <span>{{ __('إضافة الخدمة') }}</span>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- بطاقة تأكيد الخدمة المختارة النشطة -->
-                                <div id="selected_extra_service_card" class="mt-2.5 p-2 px-3 rounded-3 border bg-warning bg-opacity-10 border-warning border-opacity-25 d-flex align-items-center justify-content-between d-none">
-                                    <div class="d-flex align-items-center gap-2.5">
-                                        <span class="badge bg-warning text-dark font-monospace px-2.5 py-1" id="selected_extra_cat_badge">{{ __('خدمة إضافية') }}</span>
-                                        <div>
-                                            <strong class="text-dark small d-block" id="selected_extra_name_text">{{ __('اسم الخدمة') }}</strong>
-                                            <span class="text-muted small" style="font-size: 11px;">{{ __('السعر المعتمد بالدليل:') }} <strong class="text-success" id="selected_extra_price_text">0 {{ __('د.ع') }}</strong></span>
-                                        </div>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-link text-danger text-decoration-none p-0 d-flex align-items-center gap-1" id="btn_change_extra_service">
-                                        <i class="fas fa-times-circle"></i>
-                                        <span style="font-size: 11px;">{{ __('تغيير أو اختيار خدمة أخرى') }}</span>
+                    <div class="collapse mb-3" id="addExtraServiceCollapse">
+                        <div class="card border border-warning rounded-3 shadow-sm bg-white overflow-visible position-relative" style="z-index: 1050;">
+                            <div class="card-body p-3">
+                                <!-- شرائح التصفية السريعة للفئات -->
+                                <div class="d-flex flex-wrap align-items-center gap-1.5 mb-3 p-2 bg-light rounded-3 border border-secondary border-opacity-10">
+                                    <span class="small text-muted fw-bold me-1"><i class="fas fa-filter me-1 text-warning"></i> {{ __('تصنيف الخدمات:') }}</span>
+                                    <button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-2.5 py-0.5 extra-cat-filter-btn active shadow-xs" data-category="all" style="font-size: 11px;">
+                                        {{ __('الكل') }} ({{ $availableExtraServices->count() }})
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="medical" style="font-size: 11px;">
+                                        <i class="fas fa-heartbeat text-danger me-1"></i> {{ __('فحوصات وسريرية') }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="accommodation" style="font-size: 11px;">
+                                        <i class="fas fa-bed text-primary me-1"></i> {{ __('فندقية ومرافق') }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="administrative" style="font-size: 11px;">
+                                        <i class="fas fa-file-invoice text-info me-1"></i> {{ __('إدارية وطبلة') }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="decorating" style="font-size: 11px;">
+                                        <i class="fas fa-ribbon me-1" style="color: #e91e63;"></i> {{ __('تزيين الغرف') }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 extra-cat-filter-btn" data-category="fine" style="font-size: 11px;">
+                                        <i class="fas fa-exclamation-triangle text-danger me-1"></i> {{ __('غرامات ومخالفات') }}
                                     </button>
                                 </div>
-                            </form>
+
+                                <form action="{{ route('cashier.surgeries.extra-services.add', $surgery) }}" method="POST" id="addExtraServiceForm">
+                                    @csrf
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-lg-5 col-md-6">
+                                            <label class="form-label small text-dark mb-1 fw-bold">
+                                                <i class="fas fa-search text-warning me-1"></i>
+                                                {{ __('ابحث أو اختر الخدمة الإضافية') }} <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="position-relative icd10-autocomplete-wrapper extra-service-autocomplete-wrapper">
+                                                <div class="input-group input-group-sm shadow-xs">
+                                                    <span class="input-group-text bg-warning text-dark border-warning px-2.5">
+                                                        <i class="fas fa-search" id="extra-service-search-icon"></i>
+                                                    </span>
+                                                    <input type="text"
+                                                           class="form-control form-control-sm fw-bold border-warning"
+                                                           id="service_name_input"
+                                                           name="service_name"
+                                                           placeholder="{{ __('انقر لعرض الخدمات أو اكتب للبحث (سريرية، فندقية، تزيين...)...') }}"
+                                                           required
+                                                           autocomplete="off">
+                                                    <button type="button" class="btn btn-outline-secondary px-2.5 d-none" id="btn-clear-extra-service" title="{{ __('مسح الحقل') }}">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                </div>
+                                                <input type="hidden" name="service_id" id="service_id_hidden">
+                                                <input type="hidden" name="service_category" id="service_category_hidden" value="general">
+
+                                                <!-- القائمة المنسدلة الذكية المرتبة المطابقة تماماً لتصميم ICD-10 -->
+                                                <div id="extra_services_dropdown" class="icd10-autocomplete-dropdown shadow-lg d-none"></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-lg-3 col-md-3 col-sm-6">
+                                            <label class="form-label small text-dark mb-1 fw-bold">
+                                                <i class="fas fa-coins text-success me-1"></i>
+                                                {{ __('السعر للوحدة (IQD)') }} <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="input-group input-group-sm shadow-xs">
+                                                <span class="input-group-text bg-light text-success fw-bold">IQD</span>
+                                                <input type="number" class="form-control form-control-sm fw-bold text-success fs-6 text-end" id="service_price_input" name="service_price" min="0" step="any" placeholder="0" required>
+                                            </div>
+                                        </div>
+                                        <div class="col-lg-1 col-md-2 col-sm-6">
+                                            <label class="form-label small text-dark mb-1 fw-bold text-center d-block">
+                                                <i class="fas fa-cubes text-secondary me-1"></i>
+                                                {{ __('العدد') }}
+                                            </label>
+                                            <input type="number" class="form-control form-control-sm text-center fw-bold shadow-xs" id="service_qty_input" name="service_quantity" min="1" value="1">
+                                        </div>
+                                        <div class="col-lg-2 col-md-8 col-sm-8">
+                                            <label class="form-label small text-muted mb-1 fw-bold">
+                                                <i class="fas fa-comment-alt text-muted me-1"></i>
+                                                {{ __('ملاحظات أو تفاصيل') }}
+                                            </label>
+                                            <input type="text" class="form-control form-control-sm shadow-xs" name="service_notes" placeholder="{{ __('تفاصيل اختيارية...') }}">
+                                        </div>
+                                        <div class="col-lg-2 col-md-4 col-sm-4">
+                                            <button type="submit" class="btn btn-warning btn-sm w-100 fw-bold text-dark shadow-xs d-flex align-items-center justify-content-center gap-1 py-1.5" id="btnAddExtraService">
+                                                <i class="fas fa-plus-circle"></i>
+                                                <span>{{ __('إضافة الخدمة') }}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- بطاقة تأكيد الخدمة المختارة النشطة -->
+                                    <div id="selected_extra_service_card" class="mt-2.5 p-2 px-3 rounded-3 border bg-warning bg-opacity-10 border-warning border-opacity-25 d-flex align-items-center justify-content-between d-none">
+                                        <div class="d-flex align-items-center gap-2.5">
+                                            <span class="badge bg-warning text-dark font-monospace px-2.5 py-1" id="selected_extra_cat_badge">{{ __('خدمة إضافية') }}</span>
+                                            <div>
+                                                <strong class="text-dark small d-block" id="selected_extra_name_text">{{ __('اسم الخدمة') }}</strong>
+                                                <span class="text-muted small" style="font-size: 11px;">{{ __('السعر المعتمد بالدليل:') }} <strong class="text-success" id="selected_extra_price_text">0 {{ __('د.ع') }}</strong></span>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-link text-danger text-decoration-none p-0 d-flex align-items-center gap-1" id="btn_change_extra_service">
+                                            <i class="fas fa-times-circle"></i>
+                                            <span style="font-size: 11px;">{{ __('تغيير أو اختيار خدمة أخرى') }}</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
                         </div>
                     </div>
                     @endif
+
 
                     @if(!$isCancelled && $surgery->billing_status === 'pending_review')
                         <div class="alert alert-warning border-warning shadow-sm mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -884,6 +851,10 @@
                         <input type="hidden" name="additional_operations_rendered" value="1">
                         <input type="hidden" name="package_included_submitted" value="1">
 
+                        <div class="row g-3 align-items-start">
+                            <div class="col-lg-8">
+
+                        <div class="collapse mb-3" id="coverageDiscountCollapse">
                         @if($defaultInsurance !== 'none')
                             <!-- قسم الضمان الصحي ونسبة التحمل التلقائية المحمية للعمليات -->
                             <div class="p-3 mb-4 rounded-3 border" style="background-color: #f8fafc;">
@@ -1123,6 +1094,7 @@
                                 </div>
                             </div>
                         @endif
+                        </div>
 
                         <!-- العناصر المعلقة للدفع -->
                         <div class="mb-4">
@@ -2022,219 +1994,139 @@
                         <!-- حقل المبلغ المخفي -->
                         <input type="hidden" name="amount" id="amountInput" value="{{ $pendingAmount }}">
                         <input type="hidden" name="total_amount" value="{{ $totalAmount }}">
+                            </div><!-- /col-lg-8 -->
+
+                            <div class="col-lg-4" style="position: sticky; top: 14px;">
+                                <div class="card border shadow-xs p-3 bg-white">
 
                         @if($isRefundMode)
                         <!-- بطاقة تسوية واحتساب استرجاع العملية الملغاة -->
-                        <div class="card border border-danger rounded-4 p-3 mb-4 shadow-sm bg-danger-subtle bg-opacity-25" id="refund_summary_box">
-                            <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="fas fa-calculator text-danger fs-5"></i>
-                                    <h6 class="fw-bold mb-0 text-dark">{{ __('ملخص احتساب تسوية واسترجاع العملية الملغاة:') }}</h6>
-                                </div>
-                                <span class="badge bg-danger text-white px-3 py-1.5 fs-6 fw-bold">
-                                    <i class="fas fa-undo me-1"></i> {{ __('تسوية عملية ملغاة') }}
-                                </span>
+                        <div class="p-2.5 rounded-3 border border-danger-subtle mb-3" style="background: #fff1f2;" id="refund_summary_box">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="fw-bold small text-dark"><i class="fas fa-calculator text-danger me-1"></i> {{ __('ملخص تسوية الإلغاء') }}</span>
+                                <span class="badge bg-danger rounded-pill">{{ __('ملغاة') }}</span>
                             </div>
-                            <div class="row g-3 text-center align-items-center mt-1">
-                                <div class="col-md-4">
-                                    <div class="p-2.5 rounded-3 bg-white border shadow-xs">
-                                        <span class="text-muted small d-block mb-1">{{ __('إجمالي المسدد من المريض سابقاً:') }}</span>
-                                        <span class="fw-bold text-dark fs-5 font-monospace" id="refund_original_paid_disp">{{ number_format($surgeryFeePaidAmount, 0) }}</span>
-                                        <small class="text-muted">{{ __('د.ع') }}</small>
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="p-2.5 rounded-3 bg-white border border-warning shadow-xs">
-                                        <span class="text-muted small d-block mb-1">
-                                            <i class="fas fa-cut text-warning me-1"></i> {{ __('(-) المستقطع للخدمات المنفذة:') }}
-                                        </span>
-                                        <span class="fw-bold text-warning fs-5 font-monospace" id="refund_deductions_disp">0</span>
-                                        <small class="text-muted">{{ __('د.ع') }}</small>
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="p-2.5 rounded-3 bg-white border border-danger shadow-xs">
-                                        <span class="text-muted small d-block mb-1">
-                                            <i class="fas fa-undo text-danger me-1"></i> {{ __('(=) صافي المسترجع للمريض:') }}
-                                        </span>
-                                        <span class="fw-bolder text-danger fs-4 font-monospace" id="refund_net_return_disp">{{ number_format($surgeryFeePaidAmount, 0) }}</span>
-                                        <small class="text-danger fw-bold">{{ __('د.ع') }}</small>
-                                    </div>
-                                </div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">{{ __('المسدد سابقاً:') }}</span>
+                                <strong class="font-monospace" id="refund_original_paid_disp">{{ number_format($surgeryFeePaidAmount, 0) }} د.ع</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">{{ __('(-) المستقطع:') }}</span>
+                                <strong class="text-warning font-monospace" id="refund_deductions_disp">0 د.ع</strong>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center pt-1.5 mt-1.5 border-top">
+                                <span class="fw-bold small text-danger">{{ __('صافي المسترجع:') }}</span>
+                                <strong class="text-danger fs-5 font-monospace" id="refund_net_return_disp">{{ number_format($surgeryFeePaidAmount, 0) }} د.ع</strong>
                             </div>
                         </div>
                         @else
-                        <!-- بطاقة اختيار نمط السداد الإجمالي: دفع كامل أو دفع جزئي من إجمالي الفاتورة -->
-                        <div class="card border rounded-4 p-3 mb-4 shadow-2xs bg-white" id="global_payment_split_card">
-                            <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="fas fa-hand-holding-usd text-primary fs-5"></i>
-                                    <label class="form-label fw-bolder mb-0 text-dark fs-6">{{ __('نمط تسديد الفاتورة الإجمالية:') }}</label>
-                                </div>
-                                <span class="badge bg-light text-dark border px-2.5 py-1.5 small fw-bold">
-                                    {{ __('صافي المطلوب قبضه:') }} <strong class="text-success fs-6" id="grand_patient_total_display">{{ number_format($pendingAmount, 0) }} {{ __('د.ع') }}</strong>
-                                </span>
+                        <!-- بطاقة اختيار نمط السداد الإجمالي -->
+                        <div class="p-2.5 rounded-3 border mb-3" style="background: #f8fafc;" id="global_payment_split_card">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="fw-bold small text-dark">{{ __('صافي المطلوب قبضه') }}</span>
+                                <strong class="text-success fs-5 font-monospace" id="grand_patient_total_display">{{ number_format($pendingAmount, 0) }} {{ __('د.ع') }}</strong>
                             </div>
 
-                            <div class="row g-3 align-items-center">
-                                <div class="col-md-6">
-                                    <div class="segmented-control-pills w-100" style="height: 42px;">
-                                        <input type="radio" class="segmented-pill-input global-payment-mode" name="payment_mode" id="pay_mode_full" value="full" checked autocomplete="off">
-                                        <label class="segmented-pill-label pill-included fs-6 fw-bold" for="pay_mode_full">
-                                            <i class="fas fa-check-circle me-1"></i>
-                                            {{ __('دفع كامل للمبلغ المعتمد') }} (<span id="btn_full_amount_label">{{ number_format($pendingAmount, 0) }}</span> {{ __('د.ع') }})
-                                        </label>
+                            <div class="segmented-control-pills w-100 mb-2" style="height: 36px;">
+                                <input type="radio" class="segmented-pill-input global-payment-mode" name="payment_mode" id="pay_mode_full" value="full" checked autocomplete="off">
+                                <label class="segmented-pill-label pill-included fw-bold" for="pay_mode_full" style="font-size: 0.72rem;">
+                                    {{ __('دفع كامل') }} (<span id="btn_full_amount_label">{{ number_format($pendingAmount, 0) }}</span>)
+                                </label>
 
-                                        <input type="radio" class="segmented-pill-input global-payment-mode" name="payment_mode" id="pay_mode_partial" value="partial" autocomplete="off">
-                                        <label class="segmented-pill-label pill-unbundled fs-6 fw-bold" for="pay_mode_partial">
-                                            <i class="fas fa-coins me-1"></i>
-                                            {{ __('دفع جزئي (دفعة مقبوضة الآن)') }}
-                                        </label>
-                                    </div>
+                                <input type="radio" class="segmented-pill-input global-payment-mode" name="payment_mode" id="pay_mode_partial" value="partial" autocomplete="off">
+                                <label class="segmented-pill-label pill-unbundled fw-bold" for="pay_mode_partial" style="font-size: 0.72rem;">
+                                    {{ __('دفع جزئي') }}
+                                </label>
+                            </div>
+
+                            <div id="partial_payment_amount_container" style="display: none;">
+                                <label class="form-label small fw-bold text-dark mb-1">{{ __('المبلغ المقبوض فعلياً الآن (IQD) *') }}</label>
+                                <div class="input-group input-group-sm mb-1">
+                                    <span class="input-group-text bg-white text-success fw-bold">IQD</span>
+                                    <input type="number" class="form-control form-control-sm fw-bolder text-success" id="custom_paid_amount" name="custom_paid_amount" min="1" step="1000" placeholder="0">
                                 </div>
-
-                                <div class="col-md-6" id="partial_payment_amount_container" style="display: none;">
-                                    <div class="p-2.5 rounded-3 border bg-warning-subtle d-flex align-items-center justify-content-between gap-3">
-                                        <div class="flex-grow-1">
-                                            <label class="form-label small fw-bold text-dark mb-1">{{ __('المبلغ المقبوض فعلياً الآن (IQD) *') }}</label>
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text bg-white text-success fw-bold">IQD</span>
-                                                <input type="number" class="form-control form-control-sm fw-bolder text-success fs-6" 
-                                                       id="custom_paid_amount" name="custom_paid_amount" min="1" step="1000" placeholder="0">
-                                            </div>
-                                        </div>
-                                        <div class="text-end">
-                                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">{{ __('المتبقي كدين / مؤجل') }}</small>
-                                            <span class="badge bg-danger fs-6" id="partial_remaining_badge">0 {{ __('د.ع') }}</span>
-                                        </div>
-                                    </div>
+                                <div class="d-flex justify-content-between small">
+                                    <span class="text-muted">{{ __('المتبقي مؤجل:') }}</span>
+                                    <span class="badge bg-danger" id="partial_remaining_badge">0 {{ __('د.ع') }}</span>
                                 </div>
                             </div>
                         </div>
                         @endif
 
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold">
-                                        <i class="fas fa-money-bill-wave me-1 text-success"></i>
-                                        {{ __('طريقة الدفع') }} <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="payment-methods-group">
-                                        <div class="form-check form-check-lg mb-2">
-                                            <input class="form-check-input" type="radio" name="payment_method" id="surgery_payment_cash" 
-                                                   value="cash" {{ old('payment_method', 'cash') == 'cash' ? 'checked' : '' }} 
-                                                   onchange="if(typeof updateSplitUI === 'function') updateSplitUI();" required>
-                                            <label class="form-check-label fw-semibold" for="surgery_payment_cash" style="cursor: pointer;">
-                                                {{ __('💵 نقدي (Cash)') }}
-                                            </label>
-                                        </div>
-                                        <div class="form-check form-check-lg mb-2">
-                                            <input class="form-check-input" type="radio" name="payment_method" id="surgery_payment_card" 
-                                                   value="card" {{ old('payment_method') == 'card' ? 'checked' : '' }}
-                                                   onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
-                                            <label class="form-check-label fw-semibold" for="surgery_payment_card" style="cursor: pointer;">
-                                                {{ __('💳 بطاقة ائتمان (Card)') }}
-                                            </label>
-                                        </div>
-                                        <div class="form-check form-check-lg mb-2">
-                                            <input class="form-check-input" type="radio" name="payment_method" id="surgery_payment_split" 
-                                                   value="split" {{ old('payment_method') == 'split' ? 'checked' : '' }}
-                                                   onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
-                                            <label class="form-check-label fw-semibold text-primary" for="surgery_payment_split" style="cursor: pointer;">
-                                                {{ __('🔄 دفع مركب / مختلط (مقسم كاش + بطاقة)') }}
-                                            </label>
-                                        </div>
-                                        <div class="form-check form-check-lg">
-                                            <input class="form-check-input" type="radio" name="payment_method" id="surgery_payment_insurance" 
-                                                   value="insurance" {{ old('payment_method') == 'insurance' ? 'checked' : '' }}
-                                                   onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
-                                            <label class="form-check-label fw-semibold" for="surgery_payment_insurance" style="cursor: pointer;">
-                                                {{ __('🏥 تأمين صحي (Insurance)') }}
-                                            </label>
-                                        </div>
-                                    </div>
-                                    
-                                    <!-- صندوق الدفع المركب (كاش + بطاقة) -->
-                                    <div id="split_payment_box" class="p-3 mt-3 rounded-3 border border-primary bg-primary-subtle" style="display: none;">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="fw-bold text-primary">
-                                                <i class="fas fa-coins me-1"></i> {{ __('تفصيل الدفع المركب:') }}
-                                            </span>
-                                            <span id="split_status_badge" class="badge bg-secondary">0 / 0 IQD</span>
-                                        </div>
-                                        <div class="row g-2">
-                                            <div class="col-6">
-                                                <label class="form-label small fw-bold mb-1">
-                                                    {{ __('💵 المبلغ نقداً (Cash)') }}
-                                                </label>
-                                                <div class="input-group input-group-sm">
-                                                    <input type="number" step="any" min="0" class="form-control fw-bold" id="cash_amount" name="cash_amount" value="{{ old('cash_amount', 0) }}" placeholder="0">
-                                                    <span class="input-group-text">IQD</span>
-                                                </div>
-                                            </div>
-                                            <div class="col-6">
-                                                <label class="form-label small fw-bold mb-1">
-                                                    {{ __('💳 المبلغ بالبطاقة (Card)') }}
-                                                </label>
-                                                <div class="input-group input-group-sm">
-                                                    <input type="number" step="any" min="0" class="form-control fw-bold" id="card_amount" name="card_amount" value="{{ old('card_amount', 0) }}" placeholder="0">
-                                                    <span class="input-group-text">IQD</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="d-flex justify-content-between align-items-center mt-2 small">
-                                            <span id="split_helper_text" class="text-muted">{{ __('أدخل جزءاً بالكاش وسيتم إكمال الباقي بالبطاقة آلياً.') }}</span>
-                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" id="split_equal_btn" style="font-size: 0.75rem;">
-                                                {{ __('مناصفة (50/50)') }}
-                                            </button>
-                                        </div>
-                                    </div>
-                                    @error('payment_method')
-                                        <div class="text-danger small mt-1">{{ $message }}</div>
-                                    @enderror
-                                </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small mb-2">
+                                <i class="fas fa-money-bill-wave me-1 text-success"></i>
+                                {{ __('طريقة الدفع') }} <span class="text-danger">*</span>
+                            </label>
+                            <div class="payment-methods-group d-grid gap-1.5" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+                                <label class="border rounded-3 px-2.5 py-1.5 d-flex align-items-center gap-2 mb-0" style="cursor: pointer; background: #f8fafc; font-size: 0.8rem;">
+                                    <input class="form-check-input mt-0" type="radio" name="payment_method" id="surgery_payment_cash" value="cash" {{ old('payment_method', 'cash') == 'cash' ? 'checked' : '' }} onchange="if(typeof updateSplitUI === 'function') updateSplitUI();" required>
+                                    <span class="fw-semibold">{{ __('💵 نقدي') }}</span>
+                                </label>
+                                <label class="border rounded-3 px-2.5 py-1.5 d-flex align-items-center gap-2 mb-0" style="cursor: pointer; background: #f8fafc; font-size: 0.8rem;">
+                                    <input class="form-check-input mt-0" type="radio" name="payment_method" id="surgery_payment_card" value="card" {{ old('payment_method') == 'card' ? 'checked' : '' }} onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
+                                    <span class="fw-semibold">{{ __('💳 بطاقة') }}</span>
+                                </label>
+                                <label class="border rounded-3 px-2.5 py-1.5 d-flex align-items-center gap-2 mb-0" style="cursor: pointer; background: #f8fafc; font-size: 0.8rem;">
+                                    <input class="form-check-input mt-0" type="radio" name="payment_method" id="surgery_payment_split" value="split" {{ old('payment_method') == 'split' ? 'checked' : '' }} onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
+                                    <span class="fw-semibold text-primary">{{ __('🔄 مختلط') }}</span>
+                                </label>
+                                <label class="border rounded-3 px-2.5 py-1.5 d-flex align-items-center gap-2 mb-0" style="cursor: pointer; background: #f8fafc; font-size: 0.8rem;">
+                                    <input class="form-check-input mt-0" type="radio" name="payment_method" id="surgery_payment_insurance" value="insurance" {{ old('payment_method') == 'insurance' ? 'checked' : '' }} onchange="if(typeof updateSplitUI === 'function') updateSplitUI();">
+                                    <span class="fw-semibold">{{ __('🏥 تأمين') }}</span>
+                                </label>
                             </div>
 
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="notes" class="form-label">
-                                        <i class="fas fa-sticky-note me-1"></i>
-                                        {{ __('ملاحظات') }}
-                                    </label>
-                                    <textarea class="form-control @error('notes') is-invalid @enderror" 
-                                              id="notes" 
-                                              name="notes" 
-                                              rows="2" 
-                                              placeholder="{{ __('أي ملاحظات إضافية...') }}">{{ old('notes') }}</textarea>
-                                    @error('notes')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
+                            <!-- صندوق الدفع المركب (كاش + بطاقة) -->
+                            <div id="split_payment_box" class="p-2.5 mt-2 rounded-3 border border-primary bg-primary-subtle" style="display: none;">
+                                <div class="d-flex align-items-center justify-content-between mb-1.5">
+                                    <span class="fw-bold text-primary small"><i class="fas fa-coins me-1"></i> {{ __('تفصيل المختلط:') }}</span>
+                                    <span id="split_status_badge" class="badge bg-secondary">0 / 0 IQD</span>
                                 </div>
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-secondary">
-                                        <i class="fas fa-arrow-left me-1"></i>
-                                        {{ __('العودة') }}
-                                    </a>
-                                    <div>
-                                        <span class="me-3 text-muted" id="itemsCount">
-                                            <i class="fas fa-check-circle text-success me-1"></i>
-                                            {{ __('تم تحديد') }} <strong id="selectedItemsCount">0</strong> {{ $isRefundMode ? __('خدمة للاستقطاع') : __('عنصر للدفع') }}
-                                        </span>
-                                        <button type="submit" class="btn {{ $isRefundMode ? 'btn-danger' : 'btn-success' }} btn-lg" id="submitBtn">
-                                            <i class="fas {{ $isRefundMode ? 'fa-undo' : 'fa-money-bill-wave' }} me-2"></i>
-                                            <span id="submitBtnText">{{ $isRefundMode ? __('تأكيد استرجاع المبلغ للمريض') : __('تأكيد الدفع') }}</span>
-                                            <span id="submitAmount" class="ms-2">({{ number_format($pendingAmount, 0) }} {{ __('د.ع') }})</span>
-                                        </button>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-0.5">{{ __('نقداً') }}</label>
+                                        <input type="number" step="any" min="0" class="form-control form-control-sm fw-bold" id="cash_amount" name="cash_amount" value="{{ old('cash_amount', 0) }}" placeholder="0">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-0.5">{{ __('بطاقة') }}</label>
+                                        <input type="number" step="any" min="0" class="form-control form-control-sm fw-bold" id="card_amount" name="card_amount" value="{{ old('card_amount', 0) }}" placeholder="0">
                                     </div>
                                 </div>
+                                <div class="d-flex justify-content-between align-items-center mt-1.5 small">
+                                    <span id="split_helper_text" class="text-muted" style="font-size: 0.72rem;">{{ __('يكمل الباقي آلياً') }}</span>
+                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" id="split_equal_btn" style="font-size: 0.7rem;">50/50</button>
+                                </div>
                             </div>
+                            @error('payment_method')
+                                <div class="text-danger small mt-1">{{ $message }}</div>
+                            @enderror
                         </div>
+
+                        <div class="mb-3">
+                            <label for="notes" class="form-label small fw-bold mb-1">
+                                <i class="fas fa-sticky-note me-1 text-muted"></i>{{ __('ملاحظات') }}
+                            </label>
+                            <textarea class="form-control form-control-sm @error('notes') is-invalid @enderror" id="notes" name="notes" rows="2" placeholder="{{ __('أي ملاحظات إضافية...') }}">{{ old('notes') }}</textarea>
+                            @error('notes')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <div class="text-center text-muted small" id="itemsCount">
+                                <i class="fas fa-check-circle text-success me-1"></i>
+                                {{ __('تم تحديد') }} <strong id="selectedItemsCount">0</strong> {{ $isRefundMode ? __('خدمة للاستقطاع') : __('عنصر للدفع') }}
+                            </div>
+                            <button type="submit" class="btn {{ $isRefundMode ? 'btn-danger' : 'btn-success' }} fw-bold rounded-pill py-2" id="submitBtn">
+                                <i class="fas {{ $isRefundMode ? 'fa-undo' : 'fa-check-circle' }} me-1"></i>
+                                <span id="submitBtnText">{{ $isRefundMode ? __('تأكيد استرجاع المبلغ') : __('تأكيد الدفع') }}</span>
+                                <span id="submitAmount" class="ms-1">({{ number_format($pendingAmount, 0) }} {{ __('د.ع') }})</span>
+                            </button>
+                        </div>
+                                </div><!-- /card -->
+                            </div><!-- /col-lg-4 -->
+                        </div><!-- /row -->
                     </form>
                     @elseif($totalExcess <= 0 && !$hasPendingItems)
                     <!-- تنبيه النزيل المسدد مع إمكانية إضافة خدمات إضافية فوراً -->

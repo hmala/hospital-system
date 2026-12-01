@@ -1,122 +1,39 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid" id="cashier-content">
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <h2 class="mb-1">
-                        <i class="fas fa-cash-register me-2 text-success"></i>
-                        {{ __('محطة الكاشير') }}
-                        <span class="badge bg-success" id="live-indicator">
+<div class="container-fluid py-2 px-3" id="cashier-content">
+    <!-- شريط علوي موحد: العنوان + البحث + التواريخ -->
+    <div class="card border-0 shadow-sm rounded-3 mb-2 bg-white" style="border: 1px solid #e2e8f0 !important;">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <!-- العنوان والتحديث -->
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h5 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                        <i class="fas fa-cash-register text-success"></i>
+                        <span>{{ __('محطة الكاشير') }}</span>
+                        <span class="badge bg-success rounded-pill" id="live-indicator" style="font-size: 0.7rem;">
                             <i class="fas fa-circle fa-xs"></i> {{ __("مباشر") }}
                         </span>
-                    </h2>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
-                        <p class="text-muted mb-0 small">
-                            {{ __('إدارة المدفوعات والإيصالات') }} - 
-                            <span id="last-update">{{ __("آخر تحديث: الآن") }}</span>
-                        </p>
-                        <span class="text-muted d-none d-sm-inline">|</span>
-                        <!-- أداة التحكم بوقت التحديث التلقائي والتحديث الفوري -->
-                        <div class="d-inline-flex align-items-center gap-1 bg-white px-2 py-1 rounded-pill border shadow-sm small">
-                            <i class="fas fa-stopwatch text-primary"></i>
-                            <span class="text-secondary small fw-bold">{{ __("التحديث:") }}</span>
-                            <select id="refreshIntervalSelect" class="form-select form-select-sm border-0 bg-transparent py-0 ps-1 pe-4 fw-bold text-dark" style="font-size: 0.8rem; width: auto; cursor: pointer;">
-                                <option value="15000">{{ __("15 ثانية") }}</option>
-                                <option value="30000" selected>{{ __("30 ثانية") }}</option>
-                                <option value="60000">{{ __("دقيقة واحدة") }}</option>
-                                <option value="120000">{{ __("دقيقتين") }}</option>
-                                <option value="0">{{ __("إيقاف التلقائي") }}</option>
-                            </select>
-                            <button type="button" id="manualRefreshBtn" class="btn btn-sm btn-outline-primary rounded-circle p-0 d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" title="{{ __("تحديث فوري الآن") }}">
-                                <i class="fas fa-sync-alt fa-xs" id="refreshIcon"></i>
-                            </button>
-                        </div>
+                    </h5>
+                    <span class="text-muted small d-none d-md-inline" id="last-update">{{ __("آخر تحديث: الآن") }}</span>
+                    <div class="d-inline-flex align-items-center gap-1 bg-light px-2 py-1 rounded-pill border small">
+                        <i class="fas fa-stopwatch text-primary"></i>
+                        <select id="refreshIntervalSelect" class="form-select form-select-sm border-0 bg-transparent py-0 ps-1 pe-4 fw-bold text-dark" style="font-size: 0.78rem; width: auto; cursor: pointer;">
+                            <option value="15000">{{ __("15 ثانية") }}</option>
+                            <option value="30000" selected>{{ __("30 ثانية") }}</option>
+                            <option value="60000">{{ __("دقيقة واحدة") }}</option>
+                            <option value="120000">{{ __("دقيقتين") }}</option>
+                            <option value="0">{{ __("إيقاف التلقائي") }}</option>
+                        </select>
+                        <button type="button" id="manualRefreshBtn" class="btn btn-sm btn-outline-primary rounded-circle p-0 d-inline-flex align-items-center justify-content-center" style="width: 22px; height: 22px;" title="{{ __("تحديث فوري الآن") }}">
+                            <i class="fas fa-sync-alt fa-xs" id="refreshIcon"></i>
+                        </button>
                     </div>
                 </div>
 
-                <!-- فلتر نطاق التاريخ للمقبوضات المعلقة والبحث المباشر -->
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <form method="GET" action="{{ route('cashier.index') }}" class="d-flex align-items-center gap-2" id="cashierSearchForm">
-                        <input type="hidden" name="date_filter" value="{{ $dateFilter ?? 'today' }}">
-                        @if(($dateFilter ?? '') === 'custom' && !empty($customDate))
-                            <input type="hidden" name="custom_date" value="{{ $customDate }}">
-                        @endif
-                        <div class="input-group input-group-sm shadow-sm" style="min-width: 270px;">
-                            <span class="input-group-text bg-white border-end-0 text-primary"><i class="fas fa-search"></i></span>
-                            <input type="text" name="search" id="cashierSearchInput" class="form-control border-start-0 border-end-0" placeholder="{{ __("بحث فوري بالمريض، الهاتف، رقم الوصل...") }}" value="{{ $search ?? '' }}" autocomplete="off">
-                            @if(!empty($search))
-                                <a href="{{ route('cashier.index', ['date_filter' => $dateFilter ?? 'today', 'custom_date' => $customDate ?? '']) }}" class="btn btn-white border-start-0 text-danger bg-white" title="{{ __('مسح البحث') }}"><i class="fas fa-times-circle"></i></a>
-                            @endif
-                        </div>
-                    </form>
-
-                    <div class="btn-group bg-white p-1 rounded-pill shadow-sm border" role="group">
-                        <a href="{{ route('cashier.index', ['date_filter' => 'today', 'search' => $search ?? '']) }}" 
-                           class="btn btn-sm rounded-pill px-3 fw-bold {{ ($dateFilter ?? 'today') === 'today' ? 'btn-primary text-white' : 'btn-light text-dark' }}">
-                            <i class="fas fa-calendar-day me-1"></i> {{ __("معلقات اليوم") }}
-                        </a>
-                        <a href="{{ route('cashier.index', ['date_filter' => 'previous', 'search' => $search ?? '']) }}" 
-                           class="btn btn-sm rounded-pill px-3 fw-bold {{ ($dateFilter ?? '') === 'previous' ? 'btn-warning text-dark' : 'btn-light text-dark' }}">
-                            <i class="fas fa-history me-1"></i> {{ __("المعلقات السابقة") }}
-                            @if(($previousPendingCount ?? 0) > 0)
-                                <span class="badge bg-danger rounded-pill ms-1">{{ $previousPendingCount }}</span>
-                            @endif
-                        </a>
-                        <a href="{{ route('cashier.index', ['date_filter' => 'all', 'search' => $search ?? '']) }}" 
-                           class="btn btn-sm rounded-pill px-3 fw-bold {{ ($dateFilter ?? '') === 'all' ? 'btn-secondary text-white' : 'btn-light text-dark' }}">
-                            <i class="fas fa-infinity me-1"></i> {{ __("كافة التواريخ") }}
-                        </a>
-                    </div>
-
-                    <!-- اختيار تأريخ محدد -->
-                    <form method="GET" action="{{ route('cashier.index') }}" class="d-flex align-items-center gap-1 bg-white p-1 rounded-pill border shadow-sm">
-                        <input type="hidden" name="date_filter" value="custom">
-                        @if(!empty($search))
-                            <input type="hidden" name="search" value="{{ $search }}">
-                        @endif
-                        <span class="ps-2 text-muted small"><i class="fas fa-calendar-alt text-primary"></i></span>
-                        <input type="date" name="custom_date" class="form-control form-control-sm border-0 bg-transparent" style="max-width: 140px; font-size: 0.8rem;" value="{{ $customDate ?? request('custom_date') }}" onchange="this.form.submit()">
-                        @if(($dateFilter ?? '') === 'custom' && !empty($customDate))
-                            <span class="badge bg-success rounded-pill me-1"><i class="fas fa-check"></i></span>
-                        @endif
-                    </form>
-
-                    @canany(['void payment receipt', 'view cashier reports'])
-                        <a href="{{ route('cashier.payments.void.logs') }}" class="btn btn-sm btn-outline-danger rounded-pill fw-bold px-3 shadow-sm d-flex align-items-center gap-1" title="{{ __("سجل تدقيق الوصولات الملغاة والمبطلة") }}">
-                            <i class="fas fa-shield-alt"></i>
-                            <span>{{ __("تدقيق الملغيات") }}</span>
-                        </a>
-                    @endcanany
-
-                    @if($canSurgeries ?? true)
-                        <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-sm btn-outline-danger rounded-pill fw-bold px-3 shadow-sm d-flex align-items-center gap-1" title="{{ __("الانتقال إلى كاشير العمليات المتقدم") }}" target="_blank">
-                            <i class="fas fa-procedures text-danger"></i>
-                            <span>{{ __("كاشير العمليات المتقدم") }}</span>
-                            <i class="fas fa-external-link-alt small ms-1"></i>
-                        </a>
-                    @endif
-                </div>
             </div>
         </div>
     </div>
-
-    @if(($canSurgeries ?? false) && ($pendingSurgeriesCount ?? 0) > 0)
-        <div class="alert alert-danger border-danger shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <div class="d-flex align-items-center gap-2">
-                <i class="fas fa-procedures fs-4 text-danger"></i>
-                <div>
-                    <strong>{{ __('تنبيه كاشير العمليات والرقود:') }}</strong>
-                    {{ __('يوجد حالياً') }} <span class="badge bg-danger fs-6">{{ $pendingSurgeriesCount }}</span> {{ __('ملف عملية/رقود يحتوي على رسوم أو طلبات مقيم (تحاليل، أشعة، استشارات، غرف) بانتظار التحصيل.') }}
-                </div>
-            </div>
-            <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-danger btn-sm fw-bold px-3 rounded-pill shadow-xs">
-                <i class="fas fa-cash-register me-1"></i> {{ __('الانتقال لكاشير العمليات والتحصيل') }}
-            </a>
-        </div>
-    @endif
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -154,69 +71,69 @@
     <!-- لوحة التحكم الرئيسية -->
     <div class="row mb-4">
         <div class="col-12">
-            <!-- إحصائيات اليوم المُبسطة -->
-            <div class="row gy-3">
-                <div class="col-md-6 col-xl-3">
-                    <div class="card border rounded-3 shadow-sm h-100">
-                        <div class="card-body py-3 px-3 d-flex align-items-center justify-content-between gap-3">
+            <!-- إحصائيات اليوم المضغوطة -->
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-xl-3">
+                    <div class="card border-0 rounded-3 shadow-sm h-100" style="border: 1px solid #d1fae5 !important;">
+                        <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <p class="text-muted small mb-1">{{ __("المحصلة اليوم") }}</p>
-                                <h5 class="mb-0 text-success fw-bold">{{ number_format($todayStats['total_collected'], 2) }} IQD</h5>
+                                <small class="text-muted d-block">{{ __("المحصلة اليوم") }}</small>
+                                <strong class="text-success fs-6">{{ number_format($todayStats['total_collected'], 0) }} <small class="fw-normal text-muted">IQD</small></strong>
                             </div>
-                            <div class="bg-success bg-opacity-15 p-2 rounded-circle">
-                                <i class="fas fa-money-bill-wave fa-lg text-success"></i>
-                            </div>
+                            <i class="fas fa-money-bill-wave text-success"></i>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-md-6 col-xl-3">
-                    <div class="card border rounded-3 shadow-sm h-100">
-                        <div class="card-body py-3 px-3 d-flex align-items-center justify-content-between gap-3">
+                <div class="col-6 col-xl-3">
+                    <div class="card border-0 rounded-3 shadow-sm h-100" style="border: 1px solid #cffafe !important;">
+                        <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <p class="text-muted small mb-1">{{ __("أجور الأطباء") }}</p>
-                                <h5 class="mb-0 text-info fw-bold">{{ number_format($todayStats['doctor_fees'], 2) }} IQD</h5>
+                                <small class="text-muted d-block">{{ __("أجور الأطباء") }}</small>
+                                <strong class="text-info fs-6">{{ number_format($todayStats['doctor_fees'], 0) }} <small class="fw-normal text-muted">IQD</small></strong>
                             </div>
-                            <div class="bg-info bg-opacity-15 p-2 rounded-circle">
-                                <i class="fas fa-user-md fa-lg text-info"></i>
-                            </div>
+                            <i class="fas fa-user-md text-info"></i>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-md-6 col-xl-3">
-                    <div class="card border rounded-3 shadow-sm h-100">
-                        <div class="card-body py-3 px-3 d-flex align-items-center justify-content-between gap-3">
+                <div class="col-6 col-xl-3">
+                    <div class="card border-0 rounded-3 shadow-sm h-100" style="border: 1px solid #dbeafe !important;">
+                        <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <p class="text-muted small mb-1">{{ __("ربح المستشفى") }}</p>
-                                <h5 class="mb-0 text-primary fw-bold">{{ number_format($todayStats['hospital_profit'], 2) }} IQD</h5>
+                                <small class="text-muted d-block">{{ __("ربح المستشفى") }}</small>
+                                <strong class="text-primary fs-6">{{ number_format($todayStats['hospital_profit'], 0) }} <small class="fw-normal text-muted">IQD</small></strong>
                             </div>
-                            <div class="bg-primary bg-opacity-15 p-2 rounded-circle">
-                                <i class="fas fa-building fa-lg text-primary"></i>
-                            </div>
+                            <i class="fas fa-building text-primary"></i>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-md-6 col-xl-3">
-                    <div class="card border rounded-3 shadow-sm h-100">
-                        <div class="card-body py-3 px-3 d-flex align-items-center justify-content-between gap-3">
+                <div class="col-6 col-xl-3">
+                    <div class="card border-0 rounded-3 shadow-sm h-100" style="border: 1px solid #fef3c7 !important;">
+                        <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <p class="text-muted small mb-1">{{ __("المعاملات المعلقة") }}</p>
-                                <h5 class="mb-0 text-warning fw-bold">{{ $todayStats['pending_appointments_count'] + $todayStats['pending_requests_count'] + ($todayStats['pending_emergency_count'] ?? 0) }}</h5>
-                                <small class="text-muted">{{ __('مواعيد:') }} {{ $todayStats['pending_appointments_count'] }} | {{ __('طلبات:') }} {{ $todayStats['pending_requests_count'] }}</small>
+                                <small class="text-muted d-block">{{ __("المعاملات المعلقة") }}</small>
+                                <strong class="text-warning fs-6">{{ $todayStats['pending_appointments_count'] + $todayStats['pending_requests_count'] + ($todayStats['pending_emergency_count'] ?? 0) }}</strong>
+                                <small class="text-muted ms-1">({{ __('مواعيد:') }} {{ $todayStats['pending_appointments_count'] }} | {{ __('طلبات:') }} {{ $todayStats['pending_requests_count'] }})</small>
                             </div>
-                            <div class="bg-warning bg-opacity-15 p-2 rounded-circle">
-                                <i class="fas fa-clock fa-lg text-warning"></i>
-                            </div>
+                            <i class="fas fa-clock text-warning"></i>
                         </div>
                     </div>
                 </div>
             </div>
 
-<!-- عرض المعاملات المعلقة بتبويبات منظمة -->
-                    <div class="row mb-4">
-                        <div class="col-12">
+<!-- عرض المعاملات المعلقة: شجرة التواريخ يميناً + التبويبات يساراً -->
+                    <div class="row g-3 align-items-start mb-4">
+                        <div class="col-lg-3">
+                            @include('cashier.surgeries.partials.date-tree', [
+                                'treeRouteName' => 'cashier.index',
+                                'treeTitle' => __('شجرة التواريخ والمعلقات'),
+                                'allLabel' => __('جميع المعلقات'),
+                                'allCount' => $totalAllGeneralPending ?? 0,
+                            ])
+                        </div>
+                        <div class="col-lg-9">
                             @php
                                 $canConsultation = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('process consultation payments');
                                 $canFullMedical = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('process medical requests payments');
@@ -232,23 +149,6 @@
                                 $pharmacyCount = ($canPharmacy && isset($pendingPharmacySales)) ? (is_object($pendingPharmacySales) && method_exists($pendingPharmacySales, 'total') ? $pendingPharmacySales->total() : $pendingPharmacySales->count()) : ($pendingPharmacyCount ?? 0);
                                 $combinedCount = $appointmentsCount + $requestsCount + $emergencyCount + $pharmacyCount;
                             @endphp
-
-                            @if(($pendingRefundCount ?? 0) > 0)
-                                <div class="alert alert-danger border-danger d-flex align-items-center justify-content-between p-3 mb-3 rounded-3 shadow-sm bg-danger bg-opacity-10">
-                                    <div class="d-flex align-items-center">
-                                        <div class="bg-danger text-white rounded-circle p-2 me-3 shadow-xs d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                                            <i class="fas fa-undo-alt fa-lg"></i>
-                                        </div>
-                                        <div>
-                                            <strong class="text-danger d-block fs-6 mb-0">{{ __("تنبيه الكاشير: يوجد (:count) طلبات طبية ملغاة بعد السداد بانتظار استرجاع المبالغ للمرضى!", ["count" => $pendingRefundCount]) }}</strong>
-                                            <span class="small text-muted">{{ __("يرجى تسليم المبالغ للمرضى وإصدار سندات الاسترجاع المالية الرسمية.") }}</span>
-                                        </div>
-                                    </div>
-                                    <button type="button" class="btn btn-danger btn-sm fw-bold px-3 shadow-sm" onclick="document.getElementById('tab-refunds-btn').click();">
-                                        <i class="fas fa-arrow-down me-1"></i> {{ __("فتح مستحقات الاسترجاع الآن") }}
-                                    </button>
-                                </div>
-                            @endif
 
                             @if(($postponedCount ?? 0) > 0)
                                 <div class="alert alert-warning border-warning d-flex align-items-center justify-content-between p-3 mb-3 rounded-3 shadow-sm bg-warning bg-opacity-10">
@@ -278,7 +178,7 @@
                                             <p class="text-muted small mb-0">{{ __("يمكنك استعراض كافة الطلبات معاً أو فرزها حسب التبويب المطلوب") }}</p>
                                         </div>
                                         
-                                        <ul class="nav nav-pills bg-light p-1 rounded-pill border" id="pendingTabs" role="tablist">
+                                        <ul class="nav nav-pills bg-light p-2 rounded-3 border flex-wrap gap-1" id="pendingTabs" role="tablist">
                                             <li class="nav-item" role="presentation">
                                                 <button class="nav-link active fw-bold px-3 py-1-5 rounded-pill" id="tab-all-btn" data-bs-toggle="pill" data-bs-target="#tab-all" type="button" role="tab">
                                                     <i class="fas fa-layer-group me-1"></i> {{ __("الكل") }}
@@ -345,15 +245,7 @@
                                                     <span class="badge bg-danger ms-1 rounded-pill">{{ $pendingCcuCount ?? 0 }}</span>
                                                 </button>
                                             </li>
-                                            @if($canSurgeries ?? true)
                                             <li class="nav-item ms-auto" role="presentation">
-                                                <a href="{{ route('cashier.surgeries.index') }}" class="nav-link fw-bold px-3 py-1-5 rounded-pill text-danger border border-danger-subtle bg-danger-subtle" title="{{ __("الانتقال إلى كاشير العمليات المتقدم") }}" target="_blank">
-                                                    <i class="fas fa-procedures me-1 text-danger"></i> {{ __("كاشير العمليات المتقدم") }}
-                                                    <i class="fas fa-external-link-alt small ms-1"></i>
-                                                </a>
-                                            </li>
-                                            @endif
-                                            <li class="nav-item" role="presentation">
                                                 <button class="nav-link fw-bold px-3 py-1-5 rounded-pill {{ ($pendingRefundCount ?? 0) > 0 ? 'text-danger border border-danger' : '' }}" id="tab-refunds-btn" data-bs-toggle="pill" data-bs-target="#tab-refunds" type="button" role="tab">
                                                     <i class="fas fa-undo-alt me-1 text-danger"></i> {{ __("مستحقات الاسترجاع") }}
                                                     @if(($pendingRefundCount ?? 0) > 0)
@@ -371,11 +263,10 @@
 
                                         <!-- تبويب الكل -->
                                         <div class="tab-pane fade show active" id="tab-all" role="tabpanel">
-                                            @if($combinedCount > 0)
-                                                <!-- شريط التصفية المالية السريعة (كاش / ضمان) -->
-                                                <div class="px-3 pt-3 pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom bg-white">
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <span class="text-muted small fw-bold"><i class="fas fa-filter text-primary me-1"></i>{{ __("تصفية مالية سريعة:") }}</span>
+                                                <!-- شريط التصفية المالية السريعة (كاش / ضمان) + حقل البحث -->
+                                                <div class="px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom bg-white">
+                                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                                        <span class="text-muted small fw-bold"><i class="fas fa-filter text-primary me-1"></i>{{ __("تصفية مالية:") }}</span>
                                                         <div class="btn-group btn-group-sm" role="group" id="financialFilterGroup">
                                                             <button type="button" class="btn btn-outline-secondary active py-1 px-3 fw-bold filter-finance-btn" data-filter="all">
                                                                 <i class="fas fa-list me-1"></i> {{ __("الكل") }} ({{ $combinedCount }})
@@ -387,12 +278,41 @@
                                                                 <i class="fas fa-shield-alt text-primary me-1"></i> {{ __("مشمول بالضمان") }}
                                                             </button>
                                                         </div>
+
+                                                        @canany(['void payment receipt', 'view cashier reports'])
+                                                            <a href="{{ route('cashier.payments.void.logs') }}" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" title="{{ __("سجل تدقيق الوصولات الملغاة والمبطلة") }}">
+                                                                <i class="fas fa-shield-alt me-1"></i>{{ __("تدقيق الملغيات") }}
+                                                            </a>
+                                                        @endcanany
+
+                                                        <form method="GET" action="{{ route('cashier.index') }}" class="d-flex align-items-center" id="cashierSearchForm">
+                                                            @if(request('scope'))
+                                                                <input type="hidden" name="scope" value="{{ request('scope') }}">
+                                                            @endif
+                                                            @if(request('date'))
+                                                                <input type="hidden" name="date" value="{{ request('date') }}">
+                                                            @endif
+                                                            @if(request('month'))
+                                                                <input type="hidden" name="month" value="{{ request('month') }}">
+                                                            @endif
+                                                            @if(request('year'))
+                                                                <input type="hidden" name="year" value="{{ request('year') }}">
+                                                            @endif
+                                                            <div class="input-group input-group-sm" style="width: 240px;">
+                                                                <span class="input-group-text bg-light text-primary"><i class="fas fa-search"></i></span>
+                                                                <input type="text" name="search" id="cashierSearchInput" class="form-control bg-light" placeholder="{{ __("بحث مريض، هاتف، وصل...") }}" value="{{ $search ?? '' }}" autocomplete="off">
+                                                                @if(!empty($search))
+                                                                    <a href="{{ route('cashier.index', request()->except(['search', 'appointments_page', 'requests_page', 'postponed_page', 'emergency_page', 'pharmacy_page'])) }}" class="btn btn-outline-secondary text-danger" title="{{ __('مسح البحث') }}"><i class="fas fa-times"></i></a>
+                                                                @endif
+                                                            </div>
+                                                        </form>
                                                     </div>
                                                     <div class="small text-muted" id="financialFilterCountText">
                                                         {{ __('عرض كافة المعاملات المعلقة') }}
                                                     </div>
                                                 </div>
 
+                                            @if($combinedCount > 0)
                                                 <div class="table-responsive">
                                                     <table class="table table-hover align-middle mb-0">
                                                         <thead class="table-light">
@@ -780,12 +700,6 @@
                                                             <button type="button" class="btn btn-outline-success btn-sm fw-bold px-2 py-1" onclick="document.getElementById('tab-pharmacy-btn').click()">
                                                                 <i class="fas fa-pills me-1"></i> {{ __("الصيدلية والعلاج") }} ({{ $pharmacyCount }})
                                                             </button>
-                                                        @endif
-                                                        @if($canSurgeries ?? true)
-                                                            <a href="{{ route('cashier.surgeries.index') }}" class="btn btn-outline-danger btn-sm fw-bold px-2 py-1" target="_blank">
-                                                                <i class="fas fa-procedures me-1"></i> {{ __("كاشير العمليات المتقدم") }}
-                                                                <i class="fas fa-external-link-alt small ms-1"></i>
-                                                            </a>
                                                         @endif
                                                     </div>
                                                 </div>
@@ -2297,27 +2211,68 @@ $(document).on('click', '.filter-finance-btn', function() {
     }
 });
 
-// البحث الفوري التلقائي الذكي لمحطة الكاشير بدون الحاجة لزر بحث
+// البحث الفوري عبر AJAX بدون إعادة تحميل الصفحة أو إظهار شاشة التحميل
 let cashierSearchTimer = null;
-const cashierSearchInput = document.getElementById('cashierSearchInput');
-const cashierSearchForm = document.getElementById('cashierSearchForm');
+let cashierSearchController = null;
 
-if (cashierSearchInput && cashierSearchForm) {
-    cashierSearchInput.addEventListener('input', function() {
-        clearTimeout(cashierSearchTimer);
-        const val = this.value;
-        const delay = val.trim() === '' ? 250 : 500;
-        cashierSearchTimer = setTimeout(() => {
-            cashierSearchForm.submit();
-        }, delay);
-    });
-
-    if (cashierSearchInput.value) {
-        cashierSearchInput.focus();
-        const len = cashierSearchInput.value.length;
-        cashierSearchInput.setSelectionRange(len, len);
+function runCashierAjaxSearch(query) {
+    const url = new URL(window.location.href);
+    const trimmed = (query || '').trim();
+    if (trimmed) {
+        url.searchParams.set('search', trimmed);
+    } else {
+        url.searchParams.delete('search');
     }
+    ['appointments_page', 'requests_page', 'postponed_page', 'emergency_page', 'pharmacy_page'].forEach(p => url.searchParams.delete(p));
+    window.history.replaceState({}, '', url.toString());
+
+    if (cashierSearchController) cashierSearchController.abort();
+    cashierSearchController = new AbortController();
+
+    fetch(url.toString(), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        signal: cashierSearchController.signal
+    })
+        .then(res => res.text())
+        .then(html => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const newTabs = doc.getElementById('pendingTabs');
+            const newContent = doc.getElementById('pendingTabsContent');
+            const curTabs = document.getElementById('pendingTabs');
+            const curContent = document.getElementById('pendingTabsContent');
+
+            if (newTabs && curTabs) curTabs.innerHTML = newTabs.innerHTML;
+            if (newContent && curContent) curContent.innerHTML = newContent.innerHTML;
+
+            const inp = document.getElementById('cashierSearchInput');
+            if (inp) {
+                inp.focus();
+                const len = inp.value.length;
+                inp.setSelectionRange(len, len);
+            }
+        })
+        .catch(err => {
+            if (err.name !== 'AbortError') console.error('Search error:', err);
+        });
 }
+
+document.addEventListener('input', function(e) {
+    if (e.target && e.target.id === 'cashierSearchInput') {
+        clearTimeout(cashierSearchTimer);
+        const val = e.target.value;
+        const delay = val.trim() === '' ? 200 : 350;
+        cashierSearchTimer = setTimeout(() => runCashierAjaxSearch(val), delay);
+    }
+});
+
+document.addEventListener('submit', function(e) {
+    if (e.target && e.target.id === 'cashierSearchForm') {
+        e.preventDefault();
+        clearTimeout(cashierSearchTimer);
+        const inp = document.getElementById('cashierSearchInput');
+        runCashierAjaxSearch(inp ? inp.value : '');
+    }
+});
 
 function openCashierCancelReqModal(requestId, patientName, description) {
     const modalEl = document.getElementById('cashierCancelReqModal');

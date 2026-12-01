@@ -79,6 +79,17 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 357 (2026-12-01 — محلي فقط `local`) — فصل كاشير العمليات، تطوير الإبطال/التعديل، تبويب التخريج وبراءة الذمة، ومنع الوصولات الصفرية (`SurgeryCashierController.php`, `SurgeryBillingService.php`, `PaymentVoidController.php`, `void.blade.php`, `cashier/surgeries/index.blade.php`)**:
+  * **فصل معماري لكاشير العمليات**: استخراج جميع دوال كاشير العمليات الـ 17 من `CashierController.php` إلى `SurgeryCashierController.php` واستخراج المصالحة وبناء شجرة التواريخ إلى `SurgeryBillingService.php` مع تحديث `routes/web.php` و `AccountantController.php` دون تغيير أسماء المسارات أو الربط المحاسبي (`FinancialRoutingService`).
+  * **شاشة الإبطال والتعديل (`PaymentVoidController.php`, `VoidPaymentRequest.php`, `void.blade.php`)**:
+    - ترتيب الصفحة ملء العرض بخيارات أفقية وإضافة `discount_refund` (خصم بعد الدفع مع إبقاء الوصل الأصلي) و `add_service` (إضافة خدمة متأخرة بقائمة ICD-10: مشمولة بالباقة بلا وصل صفري، أو مدفوعة بوصل جديد).
+    - فتح الطباعة مباشرة بعد `discount_refund` و `add_service` المدفوعة، منع تكرار `partial_refund` بطرح السندات السالبة السابقة، منع إبطال الوصولات الصفرية/السالبة/المبطلة، وإضافة `lockForUpdate()`.
+  * **تبويب التخريج وبراءة الذمة وشجرة التواريخ (`cashier/surgeries/index.blade.php`, `SurgeryCashierController.php`)**:
+    - فصل النزلاء والخدج المسددين بانتظار `براءة ذمة` إلى تبويب مستقل `التخريج وبراءة الذمة`، مع التوجيه إلى `أرشيف المقبوضات` بعد `finalDischarge()` وعرض شارة `مخرّج — براءة ذمة` أو `نزيل`.
+    - إبقاء `بانتظار الدفع` و `التخريج وبراءة الذمة` يعرضان كافة الأيام غير المخرجة افتراضياً دون إخفاء، وتوحيد حساب `getTargetPatientSurgeryFee()` في الواجهة ودعم `is_room_package_included` في `Surgery.php`.
+  * **منع الوصولات الصفرية والأمان**: منع إنشاء وصل `0.00` عند تسديد بنود مشمولة على عملية مدفوعة مسبقاً (مع استثناء حالات الضمان والخصم وعدم دمج `financial_breakdown` صفري فوق وصولات قديمة)، وإغلاق ثغرة صلاحيات `printReceipt()` / `showReceipt()` و `lockForUpdate()` في `processSurgeryPayment()`.
+  * **التحقق**: `php -l` (PASS)، `php artisan route:list --path=cashier/surgeries` (17 مساراً)، `php vendor/bin/pint --dirty --test` (`PASS 11 files`)، `php artisan view:cache` و `view:clear` (PASS). لم يُرفع إلى GitHub بعد.
+
 - **المرحلة 356 (2026-12-01 — `main`) — إصلاح مسار اعتماد محطة التخدير (404) وتوحيد حفظ بيانات العملية (`show.blade.php`, `SurgeryController.php`)**:
   * استبدال المسار المطلق في `completeAnesthesia` بدالة `url('/surgery-stations/anesthesia')` للعمل بسلاسة تحت `/hearmz/` والمحلي.
   * تحديث `submitUnifiedSurgeryForm()` لجمع كافة النماذج القابلة للتعديل (التشخيص، الفريق الطبي، التخدير، ملاحظات نوع العملية، العلاجات، الصالة والمدة) في طلب `PATCH` موحد دون تقييد بـ `tab` واحد، ومواءمة شرط `#detailTeamTimingForm` مع `$canWriteTeamTiming`، ومعالجة القيمة الصفرية لـ `estimated_duration_minutes` في `SurgeryController::updateDetails()`.

@@ -16,7 +16,6 @@
             --sg-card-bg: #ffffff;
         }
 
-        /* Canvas Card */
         .sg-canvas-card {
             background-color: #ffffff;
             border-radius: 20px;
@@ -25,7 +24,6 @@
             border: 1px solid var(--sg-border);
         }
 
-        /* Header */
         .sg-header-box {
             display: flex;
             align-items: center;
@@ -74,7 +72,6 @@
             margin: 3px 0 0 0;
         }
 
-        /* Buttons */
         .sg-btn-create {
             background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
             color: #ffffff !important;
@@ -108,6 +105,7 @@
             gap: 8px;
             transition: all 0.2s ease;
             text-decoration: none;
+            cursor: pointer;
         }
         .sg-btn-link-action:hover {
             background: #f8fafc;
@@ -119,15 +117,15 @@
         /* KPI Cards */
         .sg-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
             gap: 12px;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
         }
         .sg-kpi-card {
             background: #ffffff;
             border: 1px solid var(--sg-border);
             border-radius: 14px;
-            padding: 14px 18px;
+            padding: 13px 16px;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -135,11 +133,14 @@
             box-shadow: 0 2px 6px rgba(15, 23, 42, 0.02);
             position: relative;
             overflow: hidden;
+            cursor: pointer;
+            text-align: right;
+            width: 100%;
         }
         .sg-kpi-card:hover {
             transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
-            border-color: #cbd5e1;
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+            border-color: #94a3b8;
         }
         .sg-kpi-card::before {
             content: '';
@@ -148,148 +149,189 @@
             right: 0;
             width: 4px;
             height: 100%;
-            border-radius: 4px 0 0 4px;
         }
-        .sg-kpi-card.kpi-total::before { background: #64748b; }
-        .sg-kpi-card.kpi-active::before { background: #10b981; }
-        .sg-kpi-card.kpi-waiting::before { background: #0284c7; }
-        .sg-kpi-card.kpi-completed::before { background: #3b82f6; }
-        .sg-kpi-card.kpi-discharged::before { background: #64748b; }
-        .sg-kpi-card.kpi-cancelled::before { background: #f43f5e; }
-
+        .kpi-total::before { background: #64748b; }
+        .kpi-active::before { background: #10b981; }
+        .kpi-waiting::before { background: #0284c7; }
+        .kpi-completed::before { background: #3b82f6; }
+        .kpi-discharged::before { background: #475569; }
+        .kpi-cancelled::before { background: #ef4444; }
         .sg-kpi-title {
-            font-size: 0.78rem;
+            font-size: 0.77rem;
             font-weight: 700;
             color: #64748b;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
         }
         .sg-kpi-num {
-            font-size: 1.55rem;
-            font-weight: 900;
+            font-size: 1.45rem;
+            font-weight: 800;
             color: var(--sg-navy);
-            line-height: 1.1;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+            line-height: 1;
         }
         .sg-kpi-icon {
-            width: 40px;
-            height: 40px;
+            width: 38px;
+            height: 38px;
             border-radius: 10px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 17px;
+            font-size: 16px;
+            background: #f8fafc;
+            color: #475569;
+            flex-shrink: 0;
         }
-        .kpi-total .sg-kpi-icon { background: #f1f5f9; color: #475569; }
-        .kpi-active .sg-kpi-icon { background: #dcfce7; color: #15803d; }
-        .kpi-waiting .sg-kpi-icon { background: #e0f2fe; color: #0369a1; }
-        .kpi-completed .sg-kpi-icon { background: #eff6ff; color: #2563eb; }
-        .kpi-discharged .sg-kpi-icon { background: #f1f5f9; color: #475569; }
-        .kpi-cancelled .sg-kpi-icon { background: #ffe4e6; color: #e11d48; }
-
         .sg-pulse-dot {
-            width: 7px;
-            height: 7px;
-            background-color: #10b981;
-            border-radius: 50%;
             display: inline-block;
-            box-shadow: 0 0 0 rgba(16, 185, 129, 0.5);
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            margin-right: 6px;
             animation: sgPulse 1.8s infinite;
-            margin-left: 4px;
         }
         @keyframes sgPulse {
-            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(1.25); }
         }
 
-        /* Filter Box */
+        /* Filter Bar */
         .sg-filter-card {
             background: #f8fafc;
             border: 1px solid var(--sg-border);
             border-radius: 14px;
-            padding: 14px 18px;
-            margin-bottom: 20px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
         }
         .sg-form-label {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 700;
             color: #475569;
             margin-bottom: 4px;
         }
         .sg-input {
-            border: 1px solid #cbd5e1;
             border-radius: 10px;
-            padding: 8px 12px;
-            font-size: 0.86rem;
-            color: #0f172a;
-            background: #ffffff;
-            transition: all 0.15s ease;
+            border: 1px solid #cbd5e1;
+            font-size: 0.85rem;
+            padding: 7px 11px;
         }
         .sg-input:focus {
-            border-color: #0284c7;
+            border-color: var(--sg-primary);
             box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
-            outline: none;
         }
 
-        /* Segmented Tabs */
-        .sg-tabs-strip {
-            display: inline-flex;
-            background: #f1f5f9;
-            padding: 5px;
-            border-radius: 12px;
-            gap: 4px;
-            margin-bottom: 18px;
-            border: 1px solid #e2e8f0;
+        /* Right Date Tree */
+        .sg-tree-card {
+            background: #f8fafc;
+            border: 1px solid var(--sg-border);
+            border-radius: 14px;
+            padding: 14px;
+            position: sticky;
+            top: 14px;
         }
-        .sg-tab-btn {
+        .sg-tree-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        .sg-tree-pinned-btn {
+            width: 100%;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 8px 11px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .sg-tree-pinned-btn:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+        .sg-tree-pinned-btn.active {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+            color: #0369a1;
+            box-shadow: 0 2px 6px rgba(2, 132, 199, 0.12);
+        }
+        .sg-tree-scroll {
+            max-height: 540px;
+            overflow-y: auto;
+            padding-left: 2px;
+        }
+        .sg-tree-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            border-radius: 8px;
+            padding: 2px 4px;
+            transition: background 0.15s ease;
+        }
+        .sg-tree-row:hover {
+            background: #e2e8f0;
+        }
+        .sg-tree-row.active {
+            background: #0284c7;
+            color: #ffffff;
+        }
+        .sg-tree-row.active .sg-tree-label-btn,
+        .sg-tree-row.active .sg-tree-toggle,
+        .sg-tree-row.active i {
+            color: #ffffff !important;
+        }
+        .sg-tree-row.active .sg-tree-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            border-color: transparent;
+        }
+        .sg-tree-toggle {
             border: none;
             background: transparent;
-            padding: 8px 18px;
-            border-radius: 8px;
-            font-size: 0.86rem;
-            font-weight: 700;
             color: #64748b;
+            width: 22px;
+            height: 24px;
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            transition: all 0.2s ease;
-            text-decoration: none;
-            cursor: pointer;
-        }
-        .sg-tab-btn:hover {
-            color: #0f172a;
-        }
-        .sg-tab-btn.active {
-            background: #ffffff;
-            color: var(--sg-navy);
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-        }
-        .sg-tab-pill-badge {
+            justify-content: center;
             font-size: 0.72rem;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .sg-tree-label-btn {
+            border: none;
+            background: transparent;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 5px 6px;
+            font-size: 0.82rem;
+            color: #1e293b;
+            cursor: pointer;
+            text-align: right;
+        }
+        .sg-tree-children {
+            padding-right: 16px;
+            border-right: 1px dashed #cbd5e1;
+            margin-right: 10px;
+            margin-top: 2px;
+            margin-bottom: 4px;
+        }
+        .sg-tree-count {
+            font-size: 0.7rem;
             font-weight: 800;
-            padding: 2px 8px;
-            border-radius: 20px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
-        }
-        .sg-tab-btn.active .badge-active-color {
-            background: #dcfce7;
-            color: #15803d;
-        }
-        .sg-tab-btn.active .badge-completed-color {
-            background: #eff6ff;
-            color: #2563eb;
-        }
-        .sg-tab-btn.active .badge-discharged-color {
-            background: #f1f5f9;
+            background: #ffffff;
             color: #475569;
-        }
-        .sg-tab-btn.active .badge-cancelled-color {
-            background: #ffe4e6;
-            color: #e11d48;
-        }
-        .sg-tab-btn.active .badge-or-color {
-            background: #fef3c7;
-            color: #b45309;
+            border: 1px solid #cbd5e1;
+            border-radius: 20px;
+            padding: 1px 7px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
         }
 
         /* Tables */
@@ -319,37 +361,28 @@
             padding: 9px 12px;
             vertical-align: middle;
             border-bottom: 1px solid #f1f5f9;
-            font-size: 0.86rem;
+            font-size: 0.85rem;
             color: #1e293b;
             background: #ffffff;
             white-space: nowrap;
-            line-height: 1.2;
+            line-height: 1.25;
             transition: background 0.15s ease;
         }
         .sg-table tbody tr:hover td {
             background: #f8fafc;
         }
-
-        /* Patient clickable button */
         .patient-title-btn {
             font-weight: 800;
             color: #0f172a;
             text-decoration: none;
-            font-size: 0.92rem;
+            font-size: 0.91rem;
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            border: none;
-            background: transparent;
-            padding: 0;
-            cursor: pointer;
-            transition: color 0.15s;
         }
         .patient-title-btn:hover {
             color: #0284c7;
         }
-
-        /* Room badges */
         .room-badge-pill {
             padding: 3px 9px;
             border-radius: 8px;
@@ -360,46 +393,14 @@
             gap: 4px;
             white-space: nowrap;
         }
-        .room-badge-regular {
-            background: #f1f5f9;
-            color: #334155;
-            border: 1px solid #cbd5e1;
-        }
-        .room-badge-vip {
-            background: #fefce8;
-            color: #854d0e;
-            border: 1px solid #fde047;
-        }
-        .room-badge-vvip {
-            background: #0f172a;
-            color: #fef08a;
-            border: 1px solid #334155;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
-        }
+        .room-badge-regular { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+        .room-badge-vip { background: #fefce8; color: #854d0e; border: 1px solid #fde047; }
+        .room-badge-vvip { background: #0f172a; color: #fef08a; border: 1px solid #334155; }
 
-        /* Status badges */
-        .status-badge-pill {
-            padding: 3px 10px;
-            border-radius: 20px;
-            font-size: 0.76rem;
-            font-weight: 800;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            white-space: nowrap;
-        }
-        .status-scheduled { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
-        .status-waiting { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
-        .status-in_progress { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-        .status-completed { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-        .status-cancelled { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
-
-        /* Collapse details box */
-        .sg-collapse-box {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 16px;
+        .sg-table-loading {
+            opacity: 0.55;
+            pointer-events: none;
+            transition: opacity 0.15s ease;
         }
     </style>
 
@@ -415,30 +416,25 @@
                         {{ __('سجل العمليات الجراحية') }}
                         <span class="sg-badge-registry">Surgery Registry</span>
                     </h1>
-                    <p class="sg-subtitle">{{ __('متابعة كافة العمليات الجراحية، الحالات النشطة، الأرشيف السريري وتفاصيل المرضى') }}</p>
+                    <p class="sg-subtitle">{{ __('متابعة كافة العمليات الجراحية عبر شجرة التواريخ والحالات النشطة والنزلاء') }}</p>
                 </div>
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                @can('create surgeries')
-                <a href="{{ route('surgeries.create') }}" class="sg-btn-create">
-                    <i class="fas fa-plus me-1"></i> {{ __('حجز عملية جديدة') }}
+                <a href="{{ route('surgeries.daily-staff-report', ['date' => $selectedDate ?: now()->format('Y-m-d')]) }}"
+                   id="btnDailyStaffReport"
+                   class="sg-btn-link-action">
+                    <i class="fas fa-file-alt text-primary"></i>
+                    <span>{{ __('التقرير اليومي للكادر') }}</span>
                 </a>
-                @endcan
 
-                @canany(['manage surgery waiting list', 'view surgeries'])
-                <a href="{{ route('surgeries.waiting') }}" class="sg-btn-link-action">
-                    <i class="fas fa-clock text-warning"></i>
-                    <span>{{ __('قائمة الانتظار والصالات') }}</span>
-                </a>
-                @endcanany
-
-                @canany(['manage rooms', 'view occupancy'])
-                <a href="{{ route('rooms.index') }}" class="sg-btn-link-action">
-                    <i class="fas fa-bed text-danger"></i>
-                    <span>{{ __('إدارة الغرف') }}</span>
-                </a>
-                @endcanany
+                @if($canViewOrStoreTab && $orCurrentLocation)
+                <button type="button" class="sg-btn-link-action" data-bs-toggle="modal" data-bs-target="#orStoreModal">
+                    <i class="fas fa-warehouse text-warning"></i>
+                    <span>{{ __('مخزن وعُهدة العمليات') }}</span>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">{{ $orStockBatches->count() }}</span>
+                </button>
+                @endif
             </div>
         </div>
 
@@ -459,1069 +455,86 @@
         </div>
         @endif
 
-        {{-- 2. KPI Stat Cards --}}
-        <div class="sg-kpi-grid">
-            <div class="sg-kpi-card kpi-total">
-                <div>
-                    <div class="sg-kpi-title">{{ __('إجمالي العمليات المسجلة') }}</div>
-                    <div class="sg-kpi-num">{{ $stats->total ?? ($activeSurgeries->total() + $completedSurgeries->total() + $dischargedSurgeries->total() + $cancelledSurgeries->total()) }}</div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-layer-group"></i>
-                </div>
-            </div>
-
-            <div class="sg-kpi-card kpi-active">
-                <div>
-                    <div class="sg-kpi-title d-flex align-items-center">
-                        <span>{{ __('العمليات النشطة (داخل المسار)') }}</span>
-                        <span class="sg-pulse-dot" title="{{ __('حالات نشطة جارية') }}"></span>
-                    </div>
-                    <div class="sg-kpi-num text-success">
-                        {{ $stats->active ?? $activeSurgeries->total() }}
-                    </div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-heartbeat"></i>
-                </div>
-            </div>
-
-            <div class="sg-kpi-card kpi-waiting">
-                <div>
-                    <div class="sg-kpi-title">{{ __('بالانتظار والتحضير') }}</div>
-                    <div class="sg-kpi-num text-primary">
-                        {{ $stats->waiting ?? 0 }}
-                    </div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-clock"></i>
-                </div>
-            </div>
-
-            <div class="sg-kpi-card kpi-completed">
-                <div>
-                    <div class="sg-kpi-title">{{ __('المكتملة (خرجت من الصالة)') }}</div>
-                    <div class="sg-kpi-num text-primary">
-                        {{ $stats->completed ?? $completedSurgeries->total() }}
-                    </div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-check-double"></i>
-                </div>
-            </div>
-
-            <div class="sg-kpi-card kpi-discharged">
-                <div>
-                    <div class="sg-kpi-title">{{ __('المرضى المخرّجين') }}</div>
-                    <div class="sg-kpi-num text-secondary">
-                        {{ $stats->discharged ?? $dischargedSurgeries->total() }}
-                    </div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-door-open"></i>
-                </div>
-            </div>
-
-            <div class="sg-kpi-card kpi-cancelled">
-                <div>
-                    <div class="sg-kpi-title">{{ __('العمليات الملغاة') }}</div>
-                    <div class="sg-kpi-num text-danger">
-                        {{ $stats->cancelled ?? $cancelledSurgeries->total() }}
-                    </div>
-                </div>
-                <div class="sg-kpi-icon">
-                    <i class="fas fa-ban"></i>
-                </div>
-            </div>
-        </div>
-
-        {{-- 3. Search & Filter Bar --}}
+        {{-- 2. Search & Filter Bar --}}
         <div class="sg-filter-card">
-            <form method="GET" action="{{ route('surgeries.index') }}" class="row g-2 align-items-end">
-                <div class="col-lg-5 col-md-6">
+            <form id="sgFilterForm" method="GET" action="{{ route('surgeries.index') }}" class="row g-2 align-items-end">
+                <div class="col-lg-4 col-md-6">
                     <label for="search" class="sg-form-label">
                         <i class="fas fa-search me-1 text-primary"></i> {{ __('البحث السريع') }}
                     </label>
-                    <input type="text" class="form-control sg-input" id="search" name="search" 
-                           value="{{ request('search') }}" 
-                           placeholder="{{ __('ابحث بالمريض أو الطبيب أو نوع العملية...') }}">
+                    <input type="text" class="form-control sg-input" id="search" name="search"
+                           value="{{ $search }}"
+                           placeholder="{{ __('ابحث بالمريض، الهاتف، الطبيب، العملية، أو #رقم الحجز...') }}">
                 </div>
 
-                <div class="col-lg-3 col-md-3">
+                <div class="col-lg-2 col-md-3 col-6">
                     <label for="status_filter" class="sg-form-label">
                         <i class="fas fa-filter me-1 text-primary"></i> {{ __('الحالة') }}
                     </label>
                     <select class="form-select sg-input" id="status_filter" name="status">
                         <option value="">{{ __('جميع الحالات') }}</option>
-                        <option value="scheduled" {{ request('status') == 'scheduled' ? 'selected' : '' }}>{{ __('مجدولة') }}</option>
-                        <option value="waiting" {{ request('status') == 'waiting' ? 'selected' : '' }}>{{ __('في الانتظار') }}</option>
-                        <option value="in_progress" {{ request('status') == 'in_progress' ? 'selected' : '' }}>{{ __('جارية') }}</option>
-                        <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>{{ __('مكتملة') }}</option>
-                        <option value="cancelled" {{ request('status') == 'cancelled' ? 'selected' : '' }}>{{ __('ملغاة') }}</option>
+                        <option value="scheduled" {{ $selectedStatus === 'scheduled' ? 'selected' : '' }}>{{ __('مجدولة') }}</option>
+                        <option value="waiting" {{ $selectedStatus === 'waiting' ? 'selected' : '' }}>{{ __('في الانتظار') }}</option>
+                        <option value="in_progress" {{ $selectedStatus === 'in_progress' ? 'selected' : '' }}>{{ __('جارية بالصالة') }}</option>
+                        <option value="completed" {{ $selectedStatus === 'completed' ? 'selected' : '' }}>{{ __('مكتملة (بالردهة)') }}</option>
+                        <option value="discharged" {{ $selectedStatus === 'discharged' ? 'selected' : '' }}>{{ __('مخرّج') }}</option>
+                        <option value="cancelled" {{ $selectedStatus === 'cancelled' ? 'selected' : '' }}>{{ __('ملغاة') }}</option>
                     </select>
                 </div>
 
-                <div class="col-lg-2 col-md-3">
-                    <label for="date_filter" class="sg-form-label">
-                        <i class="fas fa-calendar-day me-1 text-primary"></i> {{ __('التاريخ') }}
+                <div class="col-lg-2 col-md-3 col-6">
+                    <label for="coverage_filter" class="sg-form-label">
+                        <i class="fas fa-shield-alt me-1 text-primary"></i> {{ __('التغطية') }}
                     </label>
-                    <input type="date" class="form-control sg-input" id="date_filter" name="date" value="{{ request('date') }}">
+                    <select class="form-select sg-input" id="coverage_filter" name="coverage">
+                        <option value="">{{ __('الكل') }}</option>
+                        <option value="cash" {{ $selectedCoverage === 'cash' ? 'selected' : '' }}>{{ __('كاش') }}</option>
+                        <option value="hi" {{ $selectedCoverage === 'hi' ? 'selected' : '' }}>{{ __('ضمان صحي') }}</option>
+                        <option value="moi" {{ $selectedCoverage === 'moi' ? 'selected' : '' }}>{{ __('قوى الأمن الداخلي') }}</option>
+                    </select>
                 </div>
 
-                <div class="col-lg-2 col-md-12">
-                    <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-primary w-100 fw-bold" style="border-radius: 10px; padding: 8px 12px;">
-                            <i class="fas fa-search me-1"></i> {{ __('بحث') }}
+                <div class="col-lg-2 col-md-4 col-6">
+                    <label for="room_state_filter" class="sg-form-label">
+                        <i class="fas fa-bed me-1 text-primary"></i> {{ __('الغرفة') }}
+                    </label>
+                    <select class="form-select sg-input" id="room_state_filter" name="room_state">
+                        <option value="">{{ __('الكل') }}</option>
+                        <option value="occupied" {{ $selectedRoomState === 'occupied' ? 'selected' : '' }}>{{ __('بغرفة') }}</option>
+                        <option value="waiting_room" {{ $selectedRoomState === 'waiting_room' ? 'selected' : '' }}>{{ __('انتظار غرفة') }}</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-2 col-md-8 col-6">
+                    <div class="d-flex gap-1 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 fw-bold" onclick="selectQuickDate('{{ now()->format('Y-m-d') }}')">
+                            {{ __('اليوم') }}
                         </button>
-                        @if(request('search') || request('status') || request('date'))
-                        <a href="{{ route('surgeries.index') }}" class="btn btn-outline-secondary" style="border-radius: 10px; padding: 8px 14px;" title="{{ __('إعادة تعيين') }}">
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 fw-bold" onclick="selectQuickDate('{{ now()->addDay()->format('Y-m-d') }}')">
+                            {{ __('غداً') }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2" onclick="resetAllFilters()" title="{{ __('إعادة تعيين') }}">
                             <i class="fas fa-times"></i>
-                        </a>
-                        @endif
+                        </button>
                     </div>
                 </div>
             </form>
         </div>
 
-        {{-- 4. Segmented Tabs --}}
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-            <div class="sg-tabs-strip flex-wrap">
-                <button type="button" class="sg-tab-btn {{ $activeIndexTab === 'active' ? 'active' : '' }}" id="btnTabActive" onclick="switchSurgeryTab('active')">
-                    <i class="fas fa-heartbeat text-success"></i>
-                    <span>{{ __('العمليات النشطة (داخل المسار)') }}</span>
-                    <span class="sg-tab-pill-badge badge-active-color">{{ $activeSurgeries->total() }}</span>
-                </button>
-                <button type="button" class="sg-tab-btn {{ $activeIndexTab === 'completed' ? 'active' : '' }}" id="btnTabCompleted" onclick="switchSurgeryTab('completed')">
-                    <i class="fas fa-check-circle text-primary"></i>
-                    <span>{{ __('المكتملة بالصالة (بالردهة)') }}</span>
-                    <span class="sg-tab-pill-badge badge-completed-color">{{ $completedSurgeries->total() }}</span>
-                </button>
-                <button type="button" class="sg-tab-btn {{ $activeIndexTab === 'discharged' ? 'active' : '' }}" id="btnTabDischarged" onclick="switchSurgeryTab('discharged')">
-                    <i class="fas fa-door-open text-secondary"></i>
-                    <span>{{ __('المرضى المخرّجين') }}</span>
-                    <span class="sg-tab-pill-badge badge-discharged-color">{{ $dischargedSurgeries->total() }}</span>
-                </button>
-                <button type="button" class="sg-tab-btn {{ $activeIndexTab === 'cancelled' ? 'active' : '' }}" id="btnTabCancelled" onclick="switchSurgeryTab('cancelled')">
-                    <i class="fas fa-ban text-danger"></i>
-                    <span>{{ __('العمليات الملغاة') }}</span>
-                    <span class="sg-tab-pill-badge badge-cancelled-color">{{ $cancelledSurgeries->total() }}</span>
-                </button>
-                @if($canViewOrStoreTab)
-                    <button type="button" class="sg-tab-btn {{ $activeIndexTab === 'or_store' ? 'active' : '' }}" id="btnTabOrStore" onclick="switchSurgeryTab('or_store')">
-                        <i class="fas fa-warehouse text-warning"></i>
-                        <span>{{ __('مخزن وعُهدة العمليات') }}</span>
-                        <span class="sg-tab-pill-badge badge-or-color">{{ $orStockBatches->count() }}</span>
-                    </button>
-                @endif
+        {{-- 4. Two-Column Layout: Right Date Tree + Left Unified Table --}}
+        <div class="row g-3 align-items-start">
+            <div class="col-lg-3">
+                @include('surgeries.partials.date-tree')
             </div>
 
-            <div class="text-muted small fw-bold">
-                <i class="fas fa-info-circle me-1 text-primary"></i>
-                <span id="tabCounterLabel">
-                    @if($activeIndexTab === 'completed')
-                        {{ __('عرض العمليات المكتملة في صالة العمليات (نزلاء الردهة قيد المتابعة)') }}
-                    @elseif($activeIndexTab === 'discharged')
-                        {{ __('أرشيف وسجل المرضى الذين تم تخريجهم نهائياً من المستشفى') }}
-                    @elseif($activeIndexTab === 'cancelled')
-                        {{ __('سجل العمليات الملغاة مع إمكانية التراجع والاستعادة') }}
-                    @elseif($activeIndexTab === 'or_store')
-                        {{ __('جرد ومراقبة عهدة مخزن العمليات وحركات الصرف المباشر للعمليات') }}
-                    @else
-                        {{ __('عرض العمليات النشطة حالياً داخل المستشفى') }}
-                    @endif
-                </span>
+            <div class="col-lg-9">
+                <div id="registryTableWrapper">
+                    @include('surgeries.partials.registry-table')
+                </div>
             </div>
         </div>
-
-        {{-- 5. Active Surgeries Table --}}
-        <div id="paneActiveSurgeries" style="{{ $activeIndexTab === 'active' ? '' : 'display: none;' }}">
-            <div class="sg-table-container">
-                <div class="table-responsive">
-                    <table class="sg-table">
-                        <thead>
-                            <tr>
-                                <th class="text-center" style="width: 10%;" title="{{ __('حالة المريض في الصالة') }}">{{ __('الحالة') }}</th>
-                                <th>{{ __('المريض') }}</th>
-                                <th>{{ __('نوع العملية') }}</th>
-                                <th>{{ __('الطبيب الجراح') }}</th>
-                                <th>{{ __('رقم الغرفة') }}</th>
-                                <th class="text-center" style="width: 90px;">{{ __('الإجراءات') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($activeSurgeries as $surgery)
-                            @php
-                                $patientName = optional(optional($surgery->patient)->user)->name ?? 'غير محدد';
-                                $phone = optional(optional($surgery->patient)->user)->phone;
-                                $room = $surgery->room;
-                                $rtype = $room ? $room->room_type : null;
-                                $otStation = $surgery->operationTheaterStation;
-                                $isOtCompleted = ($surgery->status === 'completed') || ($otStation && $otStation->status === 'completed');
-                                $isOtInProgress = ($surgery->status === 'in_progress') || ($otStation && $otStation->status === 'in_progress');
-
-                                if ($isOtCompleted) {
-                                    $rowStyle = 'background-color: rgba(16, 185, 129, 0.05); border-right: 4px solid #10b981;';
-                                    $patientIcon = 'fas fa-check-circle text-success';
-                                    $patientColor = 'text-success';
-                                    $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-size: 0.72rem; letter-spacing: 0.2px;" title="Post-Op (خرج من الصالة)"><i class="fas fa-check-double me-1 text-success" style="font-size: 0.65rem;"></i>Post-Op</span>';
-                                } elseif ($isOtInProgress) {
-                                    $rowStyle = 'background-color: rgba(2, 132, 199, 0.05); border-right: 4px solid #0284c7;';
-                                    $patientIcon = 'fas fa-procedures text-primary';
-                                    $patientColor = 'text-primary';
-                                    $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.72rem; letter-spacing: 0.2px;" title="Intra-Op (داخل الصالة)"><span class="sg-pulse-dot me-1" style="width: 5px; height: 5px;"></span>Intra-Op</span>';
-                                } elseif ($surgery->status === 'cancelled') {
-                                    $rowStyle = 'background-color: rgba(239, 68, 68, 0.04); border-right: 4px solid #ef4444;';
-                                    $patientIcon = 'fas fa-user-times text-danger';
-                                    $patientColor = 'text-danger';
-                                    $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.72rem; letter-spacing: 0.2px;" title="Cancelled (ملغاة)"><i class="fas fa-ban me-1 text-danger" style="font-size: 0.65rem;"></i>Cancelled</span>';
-                                } else {
-                                    $rowStyle = 'background-color: rgba(245, 158, 11, 0.05); border-right: 4px solid #f59e0b;';
-                                    $patientIcon = 'fas fa-user-clock text-warning';
-                                    $patientColor = 'text-dark';
-                                    $badgeHtml = '<span class="badge py-0.5 px-2 rounded-pill fw-bold d-inline-flex align-items-center" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.72rem; letter-spacing: 0.2px;" title="Pre-Op (بالانتظار)"><i class="fas fa-clock me-1 text-warning" style="font-size: 0.65rem;"></i>Pre-Op</span>';
-                                }
-                            @endphp
-                            <tr style="{{ $rowStyle }}">
-                                <td>
-                                    {!! $badgeHtml !!}
-                                </td>
-                                <td>
-                                    <a href="{{ route('surgeries.show', $surgery) }}" class="patient-title-btn" title="عرض وتعديل تفاصيل العملية">
-                                        <i class="{{ $patientIcon }} fs-5"></i>
-                                        <span class="{{ $patientColor }}">{{ $patientName }}</span>
-                                    </a>
-                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                        @if($surgery->patient && $surgery->patient->age)
-                                            <span class="badge bg-white text-muted border px-1.5 py-0.5" style="font-size: 0.72rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                        @endif
-                                        @if($surgery->patient && $surgery->patient->gender)
-                                            <span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.72rem;">
-                                                {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                            </span>
-                                        @endif
-                                        @if($phone)
-                                            <span class="small text-muted ms-1" style="font-size:0.75rem;">
-                                                <i class="fas fa-phone-alt me-1"></i>{{ $phone }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                        <span class="fw-bold text-dark text-truncate" style="max-width: 170px;" title="{{ $surgery->surgery_type }}">
-                                            {{ $surgery->surgery_type }}
-                                        </span>
-                                        @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                            <span class="badge bg-success-subtle text-success border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ $surgery->insurance_type === 'hi' ? __('ضمان صحي') : __('ضمان قوى الأمن') }}">{{ __('ضمان') }}</span>
-                                        @else
-                                            <span class="badge bg-light text-secondary border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ __('نقدي (كاش)') }}">{{ __('كاش') }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <i class="fas fa-user-md text-success"></i>
-                                        <span class="fw-semibold">
-                                            @if($surgery->doctor && $surgery->doctor->user)
-                                                {{ __('د.') }} {{ $surgery->doctor->user->name }}
-                                            @elseif($surgery->surgeon_name)
-                                                {{ $surgery->surgeon_name }} <span class="badge bg-light text-secondary border">{{ __('خارجي') }}</span>
-                                            @else
-                                                <span class="text-muted">{{ __('غير محدد') }}</span>
-                                            @endif
-                                        </span>
-                                    </div>
-                                </td>
-                                <td>
-                                    @if($room)
-                                        <div class="d-flex flex-column gap-1 align-items-start">
-                                            <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}">
-                                                @if($rtype === 'vvip')
-                                                    <i class="fas fa-gem text-warning"></i> VVIP {{ $room->room_number }}
-                                                @elseif($rtype === 'vip')
-                                                    <i class="fas fa-crown text-warning"></i> VIP {{ $room->room_number }}
-                                                @else
-                                                    <i class="fas fa-bed text-primary"></i> {{ $room->room_number }}
-                                                @endif
-                                            </span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0" style="font-size: 0.68rem; font-weight: 600;">
-                                                <i class="fas fa-user-check me-1 text-success"></i>{{ __('إشغال حالي') }}
-                                            </span>
-                                        </div>
-                                    @else
-                                        <div class="d-flex flex-column gap-1 align-items-start">
-                                            <span class="badge bg-warning-subtle text-dark border border-warning"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('وضع انتظار الغرفة') }}</span>
-                                            @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('assign surgery room'))
-                                                <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" style="font-size: 0.68rem;" title="{{ __('تخصيص غرفة من وضع الانتظار') }}">
-                                                    <i class="fas fa-bed"></i> {{ __('تخصيص') }}
-                                                </a>
-                                            @endif
-                                        </div>
-                                    @endif
-                                </td>
-                                <td class="text-center">
-                                    <div class="d-flex flex-column align-items-center gap-1">
-                                        <div class="d-inline-flex gap-1 align-items-center">
-                                            @can('edit surgeries')
-                                                <a href="{{ route('surgeries.edit', $surgery) }}" class="btn btn-sm btn-outline-warning text-dark px-2 py-1 rounded-2 shadow-xs" title="{{ __('تعديل الحجز') }}">
-                                                    <i class="fas fa-edit text-warning"></i>
-                                                </a>
-                                            @endcan
-
-                                            @if($surgery->status !== 'cancelled' && $surgery->status !== 'completed' && !$isOtCompleted)
-                                                @canany(['delete surgeries', 'cancel surgeries'])
-                                                    <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1 rounded-2 shadow-xs" title="{{ __('إلغاء العملية') }}" onclick="confirmCancelSurgery(event, '{{ route('surgeries.cancel', $surgery) }}', '{{ addslashes($patientName) }}')">
-                                                        <i class="fas fa-ban"></i>
-                                                    </button>
-                                                @endcanany
-                                            @endif
-                                        </div>
-
-                                        @if($room && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries')))
-                                            <div class="d-inline-flex gap-1 align-items-center mt-1">
-                                                <button type="button" 
-                                                        class="btn btn-xs btn-outline-info rounded-pill px-2 py-0 fw-semibold" 
-                                                        style="font-size: 0.68rem;" 
-                                                        onclick="openSwapRoomModal({{ $surgery->id }}, '{{ addslashes($patientName) }}', '{{ $room->room_number }}')" 
-                                                        title="{{ __('تبديل أو نقل الغرفة (مع مريض آخر أو لغرفة شاغرة)') }}">
-                                                    <i class="fas fa-exchange-alt"></i> {{ __('تبديل / نقل') }}
-                                                </button>
-                                                <form action="{{ route('surgeries.move-to-waiting-zone', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من إخلاء الغرفة (:room) ونقل المريض (:name) إلى وضع انتظار الغرفة؟', ['room' => $room->room_number, 'name' => $patientName]) }}');">
-                                                    @csrf
-                                                    <button type="submit" 
-                                                            class="btn btn-xs btn-outline-warning rounded-pill px-2 py-0 fw-semibold text-dark" 
-                                                            style="font-size: 0.68rem;" 
-                                                            title="{{ __('إخلاء الغرفة ونقل المريض إلى وضع الانتظار') }}">
-                                                        <i class="fas fa-hourglass-half"></i> {{ __('للانتظار') }}
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6">
-                                    <div class="text-center py-5 text-muted">
-                                        <i class="fas fa-procedures fa-3x mb-3 text-secondary"></i>
-                                        <div class="fw-bold fs-5">{{ __('لا توجد عمليات نشطة حالياً مطابقة للبحث') }}</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                {{-- Pagination --}}
-                @if($activeSurgeries->hasPages())
-                <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="text-muted small">
-                        {{ __('عرض') }} {{ $activeSurgeries->firstItem() }} {{ __('إلى') }} {{ $activeSurgeries->lastItem() }} {{ __('من أصل') }} {{ $activeSurgeries->total() }} {{ __('عملية نشطة') }}
-                    </div>
-                    <div>
-                        {{ $activeSurgeries->links() }}
-                    </div>
-                </div>
-                @endif
-            </div>
-        </div>
-
-        {{-- 6. Completed in OT Surgeries Table (خرجت من الصالة للمتابعة بالردهة) --}}
-        <div id="paneCompletedSurgeries" style="{{ $activeIndexTab === 'completed' ? '' : 'display: none;' }}">
-            <div class="sg-table-container">
-                <div class="table-responsive">
-                    <table class="sg-table">
-                        <thead>
-                            <tr>
-                                <th class="text-center" style="width: 10%;">{{ __('الحالة السريرية') }}</th>
-                                <th>{{ __('المريض') }}</th>
-                                <th>{{ __('نوع العملية') }}</th>
-                                <th>{{ __('الطبيب الجراح') }}</th>
-                                <th>{{ __('رقم الغرفة') }}</th>
-                                <th class="text-center" style="width: 120px;">{{ __('الإجراءات') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($completedSurgeries as $surgery)
-                            @php
-                                $patientName = optional(optional($surgery->patient)->user)->name ?? 'غير محدد';
-                                $phone = optional(optional($surgery->patient)->user)->phone;
-                                $room = $surgery->room;
-                                $rtype = $room ? $room->room_type : null;
-                            @endphp
-                            <tr style="background-color: rgba(16, 185, 129, 0.05); border-right: 4px solid #10b981;">
-                                <td class="text-center">
-                                    @if($surgery->medical_discharged_at)
-                                        <span class="badge py-1 px-2.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.74rem;" title="{{ __('تم منح إذن الخروج الطبي وتفريغ السرير، بانتظار براءة ذمة وتصفية حساب الكاشير') }}">
-                                            <i class="fas fa-stethoscope me-1 text-success"></i>{{ __('إذن طبي (بانتظار الكاشير)') }}
-                                        </span>
-                                    @else
-                                        <span class="badge py-1 px-2.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.78rem;" title="{{ __('خرج من صالة العمليات ويقيم في الردهة للمتابعة') }}">
-                                            <i class="fas fa-procedures me-1 text-primary"></i>Post-Op (بالردهة)
-                                        </span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <a href="{{ route('surgeries.show', $surgery) }}" class="patient-title-btn" title="{{ __('عرض تفاصيل العملية') }}">
-                                        <i class="fas fa-check-circle text-success fs-5"></i>
-                                        <span class="text-success">{{ $patientName }}</span>
-                                    </a>
-                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                        @if($surgery->patient && $surgery->patient->age)
-                                            <span class="badge bg-white text-muted border px-1.5 py-0.5" style="font-size: 0.72rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                        @endif
-                                        @if($surgery->patient && $surgery->patient->gender)
-                                            <span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.72rem;">
-                                                {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                            </span>
-                                        @endif
-                                        @if($phone)
-                                            <span class="small text-muted ms-1" style="font-size:0.75rem;">
-                                                <i class="fas fa-phone-alt me-1"></i>{{ $phone }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                        <span class="fw-bold text-dark text-truncate" style="max-width: 170px;" title="{{ $surgery->surgery_type }}">
-                                            {{ $surgery->surgery_type }}
-                                        </span>
-                                        @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                            <span class="badge bg-success-subtle text-success border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ $surgery->insurance_type === 'hi' ? __('ضمان صحي') : __('ضمان قوى الأمن') }}">{{ __('ضمان') }}</span>
-                                        @else
-                                            <span class="badge bg-light text-secondary border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ __('نقدي (كاش)') }}">{{ __('كاش') }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <i class="fas fa-user-md text-success"></i>
-                                        <span class="fw-semibold">
-                                            @if($surgery->doctor && $surgery->doctor->user)
-                                                {{ __('د.') }} {{ $surgery->doctor->user->name }}
-                                            @elseif($surgery->surgeon_name)
-                                                {{ $surgery->surgeon_name }}
-                                            @else
-                                                <span class="text-muted">-</span>
-                                            @endif
-                                        </span>
-                                    </div>
-                                </td>
-                                <td>
-                                    @if($room)
-                                        <div class="d-flex flex-column gap-1 align-items-start">
-                                            <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}">
-                                                @if($rtype === 'vvip')
-                                                    <i class="fas fa-gem text-warning"></i> VVIP {{ $room->room_number }}
-                                                @elseif($rtype === 'vip')
-                                                    <i class="fas fa-crown text-warning"></i> VIP {{ $room->room_number }}
-                                                @else
-                                                    <i class="fas fa-bed text-primary"></i> {{ $room->room_number }}
-                                                @endif
-                                            </span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0" style="font-size: 0.68rem; font-weight: 600;">
-                                                <i class="fas fa-user-check me-1 text-success"></i>{{ __('إشغال حالي') }}
-                                            </span>
-                                        </div>
-                                    @else
-                                        <div class="d-flex flex-column gap-1 align-items-start">
-                                            <span class="badge bg-warning-subtle text-dark border border-warning"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('وضع انتظار الغرفة') }}</span>
-                                            @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('assign surgery room'))
-                                                <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" style="font-size: 0.68rem;" title="{{ __('تخصيص غرفة من وضع الانتظار') }}">
-                                                    <i class="fas fa-bed"></i> {{ __('تخصيص') }}
-                                                </a>
-                                            @endif
-                                        </div>
-                                    @endif
-                                </td>
-                                <td class="text-center">
-                                    <div class="d-flex flex-column align-items-center gap-1">
-                                        <div class="d-inline-flex gap-1 align-items-center">
-                                            <a href="{{ route('surgeries.show', $surgery) }}" class="btn btn-sm btn-outline-primary px-2 py-1 rounded-2 shadow-xs" title="{{ __('عرض تفاصيل العملية') }}">
-                                                <i class="fas fa-eye"></i>
-                                            </a>
-                                            <a href="{{ route('surgeries.print', $surgery) }}" target="_blank" class="btn btn-sm btn-outline-secondary px-2 py-1 rounded-2 shadow-xs" title="{{ __('طباعة تقرير العملية') }}">
-                                                <i class="fas fa-print"></i>
-                                            </a>
-                                            @can('edit surgeries')
-                                                <a href="{{ route('surgeries.edit', $surgery) }}" class="btn btn-sm btn-outline-warning text-dark px-2 py-1 rounded-2 shadow-xs" title="{{ __('تعديل الحجز') }}">
-                                                    <i class="fas fa-edit text-warning"></i>
-                                                </a>
-                                            @endcan
-                                        </div>
-
-                                        @if($room && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries')))
-                                            <div class="d-inline-flex gap-1 align-items-center mt-1">
-                                                <button type="button" 
-                                                        class="btn btn-xs btn-outline-info rounded-pill px-2 py-0 fw-semibold" 
-                                                        style="font-size: 0.68rem;" 
-                                                        onclick="openSwapRoomModal({{ $surgery->id }}, '{{ addslashes($patientName) }}', '{{ $room->room_number }}')" 
-                                                        title="{{ __('تبديل أو نقل الغرفة (مع مريض آخر أو لغرفة شاغرة)') }}">
-                                                    <i class="fas fa-exchange-alt"></i> {{ __('تبديل / نقل') }}
-                                                </button>
-                                                <form action="{{ route('surgeries.move-to-waiting-zone', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من إخلاء الغرفة (:room) ونقل المريض (:name) إلى وضع انتظار الغرفة؟', ['room' => $room->room_number, 'name' => $patientName]) }}');">
-                                                    @csrf
-                                                    <button type="submit" 
-                                                            class="btn btn-xs btn-outline-warning rounded-pill px-2 py-0 fw-semibold text-dark" 
-                                                            style="font-size: 0.68rem;" 
-                                                            title="{{ __('إخلاء الغرفة ونقل المريض إلى وضع الانتظار') }}">
-                                                        <i class="fas fa-hourglass-half"></i> {{ __('للانتظار') }}
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6">
-                                    <div class="text-center py-5 text-muted">
-                                        <i class="fas fa-procedures fa-3x mb-3 text-secondary"></i>
-                                        <div class="fw-bold fs-5">{{ __('لا توجد عمليات مكتملة بالصالة حالياً مطابقة للبحث') }}</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                {{-- Pagination --}}
-                @if($completedSurgeries->hasPages())
-                <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="text-muted small">
-                        {{ __('عرض') }} {{ $completedSurgeries->firstItem() }} {{ __('إلى') }} {{ $completedSurgeries->lastItem() }} {{ __('من أصل') }} {{ $completedSurgeries->total() }} {{ __('عملية مكتملة بالصالة') }}
-                    </div>
-                    <div>
-                        {{ $completedSurgeries->links() }}
-                    </div>
-                </div>
-                @endif
-            </div>
-        </div>
-
-        {{-- 7. Discharged Patients Table (المرضى المخرّجون نهائياً من المستشفى) --}}
-        <div id="paneDischargedSurgeries" style="{{ $activeIndexTab === 'discharged' ? '' : 'display: none;' }}">
-            <div class="sg-table-container">
-                <div class="table-responsive">
-                    <table class="sg-table">
-                        <thead>
-                            <tr>
-                                <th class="text-center" style="width: 12%;">{{ __('تاريخ وساعة التخريج') }}</th>
-                                <th>{{ __('المريض') }}</th>
-                                <th>{{ __('نوع العملية') }}</th>
-                                <th>{{ __('الطبيب الجراح') }}</th>
-                                <th>{{ __('الغرفة السابقة') }}</th>
-                                <th class="text-center" style="width: 120px;">{{ __('الإجراءات') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($dischargedSurgeries as $surgery)
-                            @php
-                                $patientName = optional(optional($surgery->patient)->user)->name ?? 'غير محدد';
-                                $phone = optional(optional($surgery->patient)->user)->phone;
-                                $room = $surgery->room;
-                                $rtype = $room ? $room->room_type : null;
-                            @endphp
-                            <tr style="background-color: rgba(100, 116, 139, 0.04); border-right: 4px solid #64748b;">
-                                <td class="text-center">
-                                    <span class="badge py-1 px-2.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-size: 0.76rem;" title="{{ __('تاريخ التخريج:') }} {{ $surgery->discharged_at ? $surgery->discharged_at->format('Y-m-d H:i') : '-' }}">
-                                        <i class="fas fa-door-open me-1 text-secondary"></i>
-                                        {{ $surgery->discharged_at ? $surgery->discharged_at->format('Y-m-d H:i') : __('مُخرّج') }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <a href="{{ route('surgeries.show', $surgery) }}" class="patient-title-btn" title="{{ __('عرض تفاصيل وسجل العملية') }}">
-                                        <i class="fas fa-user-check text-secondary fs-5"></i>
-                                        <span class="text-dark">{{ $patientName }}</span>
-                                    </a>
-                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                        @if($surgery->patient && $surgery->patient->age)
-                                            <span class="badge bg-white text-muted border px-1.5 py-0.5" style="font-size: 0.72rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                        @endif
-                                        @if($surgery->patient && $surgery->patient->gender)
-                                            <span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.72rem;">
-                                                {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                            </span>
-                                        @endif
-                                        @if($phone)
-                                            <span class="small text-muted ms-1" style="font-size:0.75rem;">
-                                                <i class="fas fa-phone-alt me-1"></i>{{ $phone }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                        <span class="fw-bold text-dark text-truncate" style="max-width: 170px;" title="{{ $surgery->surgery_type }}">
-                                            {{ $surgery->surgery_type }}
-                                        </span>
-                                        @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                            <span class="badge bg-success-subtle text-success border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ $surgery->insurance_type === 'hi' ? __('ضمان صحي') : __('ضمان قوى الأمن') }}">{{ __('ضمان') }}</span>
-                                        @else
-                                            <span class="badge bg-light text-secondary border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ __('نقدي (كاش)') }}">{{ __('كاش') }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <i class="fas fa-user-md text-secondary"></i>
-                                        <span class="fw-semibold">
-                                            @if($surgery->doctor && $surgery->doctor->user)
-                                                {{ __('د.') }} {{ $surgery->doctor->user->name }}
-                                            @elseif($surgery->surgeon_name)
-                                                {{ $surgery->surgeon_name }}
-                                            @else
-                                                <span class="text-muted">-</span>
-                                            @endif
-                                        </span>
-                                    </div>
-                                </td>
-                                <td>
-                                    @if($room)
-                                        <div class="d-flex flex-column gap-1 align-items-start">
-                                            <span class="room-badge-pill {{ $rtype === 'vvip' ? 'room-badge-vvip' : ($rtype === 'vip' ? 'room-badge-vip' : 'room-badge-regular') }}">
-                                                @if($rtype === 'vvip')
-                                                    <i class="fas fa-gem text-warning"></i> VVIP {{ $room->room_number }}
-                                                @elseif($rtype === 'vip')
-                                                    <i class="fas fa-crown text-warning"></i> VIP {{ $room->room_number }}
-                                                @else
-                                                    <i class="fas fa-bed text-primary"></i> {{ $room->room_number }}
-                                                @endif
-                                            </span>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-1.5 py-0" style="font-size: 0.68rem; font-weight: 600;">
-                                                <i class="fas fa-door-open me-1 text-secondary"></i>{{ __('أُخلي السرير') }}
-                                            </span>
-                                        </div>
-                                    @else
-                                        <span class="text-muted small">-</span>
-                                    @endif
-                                </td>
-                                <td class="text-center">
-                                    <div class="d-inline-flex gap-1 align-items-center">
-                                        @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries'))
-                                            <form action="{{ route('surgeries.undo-discharge', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد التراجع عن تخريج المريض (:name) وإعادته إلى قائمة العمليات النشطة؟', ['name' => $patientName]) }}');">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-success px-2 py-1 rounded-2 shadow-xs fw-semibold" title="{{ __('التراجع عن التخريج واستعادة المريض') }}">
-                                                    <i class="fas fa-undo me-1"></i>{{ __('استعادة') }}
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        <a href="{{ route('surgeries.show', $surgery) }}" class="btn btn-sm btn-outline-primary px-2 py-1 rounded-2 shadow-xs" title="{{ __('عرض ملف العملية') }}">
-                                            <i class="fas fa-eye"></i>
-                                        </a>
-                                        <a href="{{ route('surgeries.print', $surgery) }}" target="_blank" class="btn btn-sm btn-outline-secondary px-2 py-1 rounded-2 shadow-xs" title="{{ __('طباعة تقرير العملية') }}">
-                                            <i class="fas fa-print"></i>
-                                        </a>
-                                        @can('delete surgeries')
-                                            <form action="{{ route('surgeries.destroy', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من حذف سجل هذه العملية نهائياً؟') }}');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1 rounded-2 shadow-xs" title="{{ __('حذف السجل') }}">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </form>
-                                        @endcan
-                                    </div>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6">
-                                    <div class="text-center py-5 text-muted">
-                                        <i class="fas fa-door-open fa-3x mb-3 text-secondary"></i>
-                                        <div class="fw-bold fs-5">{{ __('لا يوجد مرضى مخرّجون مطابقون للبحث') }}</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                {{-- Pagination --}}
-                @if($dischargedSurgeries->hasPages())
-                <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="text-muted small">
-                        {{ __('عرض') }} {{ $dischargedSurgeries->firstItem() }} {{ __('إلى') }} {{ $dischargedSurgeries->lastItem() }} {{ __('من أصل') }} {{ $dischargedSurgeries->total() }} {{ __('مريض مخرّج') }}
-                    </div>
-                    <div>
-                        {{ $dischargedSurgeries->links() }}
-                    </div>
-                </div>
-                @endif
-            </div>
-        </div>
-
-        {{-- 8. Cancelled Surgeries Table (العمليات الملغاة) --}}
-        <div id="paneCancelledSurgeries" style="{{ $activeIndexTab === 'cancelled' ? '' : 'display: none;' }}">
-            <div class="sg-table-container">
-                <div class="table-responsive">
-                    <table class="sg-table">
-                        <thead>
-                            <tr>
-                                <th class="text-center" style="width: 10%;">{{ __('الحالة') }}</th>
-                                <th>{{ __('المريض') }}</th>
-                                <th>{{ __('نوع العملية') }}</th>
-                                <th>{{ __('الطبيب الجراح') }}</th>
-                                <th>{{ __('سبب الإلغاء') }}</th>
-                                <th class="text-center" style="width: 120px;">{{ __('الإجراءات') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($cancelledSurgeries as $surgery)
-                            @php
-                                $patientName = optional(optional($surgery->patient)->user)->name ?? 'غير محدد';
-                                $phone = optional(optional($surgery->patient)->user)->phone;
-                            @endphp
-                            <tr style="background-color: rgba(239, 68, 68, 0.04); border-right: 4px solid #ef4444;">
-                                <td class="text-center">
-                                    <span class="badge py-1 px-2.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center" style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.78rem;" title="{{ __('عملية ملغاة') }}">
-                                        <i class="fas fa-times me-1 text-danger"></i>Cancelled
-                                    </span>
-                                </td>
-                                <td>
-                                    <a href="{{ route('surgeries.show', $surgery) }}" class="patient-title-btn" title="{{ __('عرض تفاصيل العملية') }}">
-                                        <i class="fas fa-user-times text-danger fs-5"></i>
-                                        <span class="text-danger">{{ $patientName }}</span>
-                                    </a>
-                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                        @if($surgery->patient && $surgery->patient->age)
-                                            <span class="badge bg-white text-muted border px-1.5 py-0.5" style="font-size: 0.72rem;">{{ $surgery->patient->age }} {{ __('سنة') }}</span>
-                                        @endif
-                                        @if($surgery->patient && $surgery->patient->gender)
-                                            <span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.72rem;">
-                                                {{ in_array($surgery->patient->gender, ['male', 'ذكر']) ? __('ذكر') : __('أنثى') }}
-                                            </span>
-                                        @endif
-                                        @if($phone)
-                                            <span class="small text-muted ms-1" style="font-size:0.75rem;">
-                                                <i class="fas fa-phone-alt me-1"></i>{{ $phone }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-inline-flex align-items-center gap-1.5 text-nowrap">
-                                        <span class="fw-bold text-dark text-truncate" style="max-width: 170px;" title="{{ $surgery->surgery_type }}">
-                                            {{ $surgery->surgery_type }}
-                                        </span>
-                                        @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                                            <span class="badge bg-success-subtle text-success border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ $surgery->insurance_type === 'hi' ? __('ضمان صحي') : __('ضمان قوى الأمن') }}">{{ __('ضمان') }}</span>
-                                        @else
-                                            <span class="badge bg-light text-secondary border py-0 px-1.5 rounded-pill text-nowrap" style="font-size: 0.65rem;" title="{{ __('نقدي (كاش)') }}">{{ __('كاش') }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <i class="fas fa-user-md text-secondary"></i>
-                                        <span class="fw-semibold">
-                                            @if($surgery->doctor && $surgery->doctor->user)
-                                                {{ __('د.') }} {{ $surgery->doctor->user->name }}
-                                            @elseif($surgery->surgeon_name)
-                                                {{ $surgery->surgeon_name }}
-                                            @else
-                                                <span class="text-muted">-</span>
-                                            @endif
-                                        </span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="text-muted small fw-semibold" title="{{ $surgery->cancellation_reason }}">
-                                        {{ $surgery->cancellation_reason ? \Illuminate\Support\Str::limit($surgery->cancellation_reason, 40) : __('لم يحدد سبب الإلغاء') }}
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    <div class="d-inline-flex gap-1 align-items-center">
-                                        @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('control surgeries'))
-                                            <form action="{{ route('surgeries.reactivate', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد التراجع عن إلغاء هذه العملية وإعادة تفعيلها؟') }}');">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-success px-2 py-1 rounded-2 shadow-xs fw-semibold" title="{{ __('التراجع عن الإلغاء وإعادة التفعيل') }}">
-                                                    <i class="fas fa-undo me-1"></i>{{ __('استعادة') }}
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        <a href="{{ route('surgeries.show', $surgery) }}" class="btn btn-sm btn-outline-primary px-2 py-1 rounded-2 shadow-xs" title="{{ __('عرض التفاصيل') }}">
-                                            <i class="fas fa-eye"></i>
-                                        </a>
-
-                                        @can('delete surgeries')
-                                            <form action="{{ route('surgeries.destroy', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من حذف سجل هذه العملية نهائياً؟') }}');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1 rounded-2 shadow-xs" title="{{ __('حذف السجل') }}">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </form>
-                                        @endcan
-                                    </div>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6">
-                                    <div class="text-center py-5 text-muted">
-                                        <i class="fas fa-ban fa-3x mb-3 text-secondary"></i>
-                                        <div class="fw-bold fs-5">{{ __('لا توجد عمليات ملغاة مطابقة للبحث') }}</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                {{-- Pagination --}}
-                @if($cancelledSurgeries->hasPages())
-                <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="text-muted small">
-                        {{ __('عرض') }} {{ $cancelledSurgeries->firstItem() }} {{ __('إلى') }} {{ $cancelledSurgeries->lastItem() }} {{ __('من أصل') }} {{ $cancelledSurgeries->total() }} {{ __('عملية ملغاة') }}
-                    </div>
-                    <div>
-                        {{ $cancelledSurgeries->links() }}
-                    </div>
-                </div>
-                @endif
-            </div>
-        </div>
-
-        {{-- 7. Operations Sub-Store Custody Tab (مخزن وعُهدة العمليات — للحساب المعين له المخزن فقط) --}}
-        @if($canViewOrStoreTab && $orCurrentLocation)
-        <div id="paneOrStore" style="{{ $activeIndexTab === 'or_store' ? '' : 'display: none;' }}">
-                {{-- OR Store Top Action Header --}}
-                <div class="card border-0 shadow-sm rounded-4 mb-4" style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);">
-                    <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <div class="rounded-circle bg-warning bg-opacity-25 text-warning-emphasis d-flex align-items-center justify-content-center shadow-xs" style="width: 48px; height: 48px;">
-                                <i class="fas fa-boxes fa-lg"></i>
-                            </div>
-                            <div>
-                                <h6 class="mb-1 fw-bold text-dark">دولاب ومخزن: {{ $orCurrentLocation->name }}</h6>
-                                <p class="text-muted small mb-0 d-flex flex-wrap align-items-center gap-2">
-                                    <span>{{ __('المسؤول عن العهدة:') }}</span>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5">
-                                        <i class="fas fa-check-circle me-1"></i> {{ __('حسابك مخول بالطلب والصرف') }}
-                                    </span>
-                                    <span>{{ __('• إجمالي المواد المتوفرة:') }} <strong class="text-primary">{{ $orStockBatches->sum('current_qty') }}</strong> {{ __('وحدة') }}</span>
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <a href="{{ route('stock-transfers.create', ['to_location_id' => $orCurrentLocation->id]) }}" class="btn btn-warning rounded-pill px-3 py-2 fw-bold shadow-sm text-dark">
-                                <i class="fas fa-plus-circle me-1"></i> {{ __('+ طلب تعزيز مواد') }}
-                            </a>
-                            <a href="{{ route('stock-transfers.returns.create', ['from_location_id' => $orCurrentLocation->id, 'from_surgery' => 1]) }}" class="btn btn-outline-danger rounded-pill px-3 py-2 fw-bold shadow-xs">
-                                <i class="fas fa-undo-alt me-1"></i> {{ __('إرجاع عهدة للمخزن الرئيسي') }}
-                            </a>
-                            <a href="{{ route('stock-transfers.requests.index') }}" class="btn btn-outline-secondary rounded-pill px-3 py-2 shadow-xs">
-                                <i class="fas fa-history me-1"></i> {{ __('سجل الطلبيات') }}
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row g-4">
-                    {{-- OR Stock Inventory Table --}}
-                    <div class="col-lg-8">
-                        <div class="card border-0 rounded-4 shadow-sm h-100 bg-white">
-                            <div class="card-header bg-white py-3 px-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="fas fa-boxes text-primary fs-5"></i>
-                                    <h6 class="mb-0 fw-bold text-dark">{{ __('المستلزمات والأدوية المتوفرة في عهدة العمليات') }}</h6>
-                                </div>
-                                <span class="badge bg-primary text-white rounded-pill px-3 py-1" id="orStockItemsCountBadge">{{ $orStockBatches->count() }} مادة</span>
-                            </div>
-
-                            {{-- Live Search & Category Filters --}}
-                            <div class="p-3 bg-light border-bottom">
-                                <div class="row g-2 align-items-center">
-                                    <div class="col-md-5">
-                                        <div class="input-group input-group-sm">
-                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
-                                            <input type="text" id="orStockSearchInput" class="form-control bg-white border-start-0 ps-0" placeholder="{{ __('بحث باسم المادة، الباركود، أو رقم الوجبة...') }}">
-                                            <button class="btn btn-outline-secondary border-start-0 bg-white" type="button" id="clearOrStockSearch" style="display:none;">
-                                                <i class="fas fa-times"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-7 d-flex align-items-center gap-1 flex-wrap justify-content-md-end">
-                                        <span class="text-muted small me-1">{{ __('تصفية:') }}</span>
-                                        <button type="button" class="btn btn-xs btn-dark rounded-pill px-2 py-1 or-stock-filter-btn active" data-filter="all">{{ __('الكل') }}</button>
-                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1 or-stock-filter-btn" data-filter="supplies">{{ __('🩹 مستلزمات') }}</button>
-                                        <button type="button" class="btn btn-xs btn-outline-info rounded-pill px-2 py-1 or-stock-filter-btn" data-filter="medicines">{{ __('💊 أدوية/أخرى') }}</button>
-                                        <button type="button" class="btn btn-xs btn-outline-warning rounded-pill px-2 py-1 or-stock-filter-btn" data-filter="low">{{ __('⚠️ نفاد') }}</button>
-                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-1 or-stock-filter-btn" data-filter="expiring">{{ __('⏳ قريبة الانتهاء') }}</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0" id="orStockTable">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th class="py-2 px-3">{{ __('المادة / المستلزم') }}</th>
-                                                <th class="py-2 text-center">{{ __('الرصيد الحالي') }}</th>
-                                                <th class="py-2 text-center">{{ __('تاريخ الصلاحية') }}</th>
-                                                <th class="py-2 text-center">{{ __('رقم الوجبة') }}</th>
-                                                <th class="py-2 text-center">{{ __('الحالة') }}</th>
-                                                <th class="py-2 text-center" style="width: 100px;">{{ __('إجراء') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="orStockTableBody">
-                                            @forelse($orStockBatches as $batch)
-                                                @php
-                                                    $isExpiringSoon = $batch->expiry_date && $batch->expiry_date->diffInDays(now()) <= 60;
-                                                    $isLowStock = $batch->current_qty <= ($batch->product?->alert_quantity ?? 5);
-                                                    $isSupply = $batch->product?->isSupply() ?? false;
-                                                    $isMedicine = ! $isSupply;
-                                                @endphp
-                                                <tr class="or-stock-row"
-                                                    data-name="{{ mb_strtolower($batch->product?->name ?? '') }}"
-                                                    data-barcode="{{ mb_strtolower($batch->internal_barcode ?: ($batch->manufacturer_lot_number ?: '#'.$batch->id)) }}"
-                                                    data-is-supply="{{ $isSupply ? '1' : '0' }}"
-                                                    data-is-medicine="{{ $isMedicine ? '1' : '0' }}"
-                                                    data-is-low="{{ $isLowStock ? '1' : '0' }}"
-                                                    data-is-expiring="{{ $isExpiringSoon ? '1' : '0' }}">
-                                                    <td class="px-3">
-                                                        <div class="fw-bold text-dark">{{ $batch->product?->name ?? 'مادة غير معروفة' }}</div>
-                                                        <small class="text-muted">{{ $batch->product?->category ?? 'عام' }} • وحدة: {{ $batch->product?->unit ?? 'قطعة' }}</small>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <span class="fw-bolder fs-6 {{ $isLowStock ? 'text-danger' : 'text-success' }}">
-                                                            {{ $batch->current_qty }}
-                                                        </span>
-                                                        <small class="text-muted d-block">{{ $batch->product?->unit ?? 'وحدة' }}</small>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        @if($batch->expiry_date)
-                                                            <span class="badge {{ $isExpiringSoon ? 'bg-danger text-white' : 'bg-light text-dark border' }} rounded-pill px-2 py-1">
-                                                                {{ $batch->expiry_date->format('Y-m-d') }}
-                                                            </span>
-                                                        @else
-                                                            <span class="text-muted">-</span>
-                                                        @endif
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-1 small">
-                                                            {{ $batch->internal_barcode ?: ($batch->manufacturer_lot_number ?: '#'.$batch->id) }}
-                                                        </span>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        @if($isLowStock)
-                                                            <span class="badge bg-warning text-dark rounded-pill px-2 py-1">{{ __('شارف على النفاد') }}</span>
-                                                        @else
-                                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">{{ __('متوفر') }}</span>
-                                                        @endif
-                                                    </td>
-                                                    <td class="text-center">
-                                                        @if($isOperationCustodian)
-                                                            <a href="{{ route('stock-transfers.returns.create', ['from_location_id' => $orCurrentLocation->id, 'batch_id' => $batch->id, 'from_surgery' => 1]) }}"
-                                                               class="btn btn-sm btn-outline-warning rounded-pill px-2 py-1 fw-bold text-nowrap shadow-xs"
-                                                               title="{{ __('إرجاع هذه الوجبة للمخزن الرئيسي') }}">
-                                                                <i class="fas fa-undo-alt me-1"></i> {{ __('إرجاع') }}
-                                                            </a>
-                                                        @else
-                                                            <span class="text-muted small">-</span>
-                                                        @endif
-                                                    </td>
-                                                </tr>
-                                            @empty
-                                                <tr>
-                                                    <td colspan="6" class="text-center py-5 text-muted">
-                                                        <i class="fas fa-box-open fa-3x mb-3 text-secondary opacity-50"></i>
-                                                        <p class="mb-0 fw-semibold">لا يوجد رصيد مواد مسجل في {{ $orCurrentLocation->name }} حالياً</p>
-                                                        @if($isOperationCustodian)
-                                                            <a href="{{ route('stock-transfers.create', ['to_location_id' => $orCurrentLocation->id]) }}" class="btn btn-sm btn-warning rounded-pill mt-3 fw-bold text-dark">
-                                                                <i class="fas fa-plus-circle me-1"></i> {{ __('اطلب أول شحنة تعزيز من المخزن الرئيسي') }}
-                                                            </a>
-                                                        @endif
-                                                    </td>
-                                                </tr>
-                                            @endforelse
-                                            <tr id="noMatchingOrStockRow" style="display: none;">
-                                                <td colspan="6" class="text-center py-4 text-muted">
-                                                    <i class="fas fa-search fa-2x mb-2 text-secondary opacity-50"></i>
-                                                    <p class="mb-0 fw-semibold">{{ __('لا توجد مواد تطابق معايير البحث والتصفية المحددة.') }}</p>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Recent OR Stock Movements Feed --}}
-                    <div class="col-lg-4">
-                        <div class="card border-0 rounded-4 shadow-sm h-100 bg-white">
-                            <div class="card-header bg-white py-3 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                <h6 class="mb-0 fw-bold text-dark">
-                                    <i class="fas fa-history text-info me-2"></i> {{ __('سجل حركات مخزن العمليات') }}
-                                </h6>
-                                <span class="badge bg-info text-white rounded-pill px-2 py-1 small">{{ __('مباشر') }}</span>
-                            </div>
-                            <div class="card-body p-3">
-                                @if($orRecentMovements->count())
-                                    <div class="list-group list-group-flush">
-                                        @foreach($orRecentMovements as $mv)
-                                            <div class="list-group-item px-0 py-2 border-bottom">
-                                                <div class="d-flex justify-content-between align-items-start gap-2">
-                                                    <div>
-                                                        <div class="fw-bold text-dark small">{{ $mv->batch?->product?->name ?? __('مادة مخزنية') }}</div>
-                                                        <small class="text-muted d-block">
-                                                            <i class="fas fa-user text-primary me-1"></i>
-                                                            {{ __('بواسطة:') }} <strong>{{ $mv->user?->full_name ?? $mv->user?->name ?? __('كادر العمليات') }}</strong>
-                                                        </small>
-                                                        @if($mv->surgery)
-                                                            <small class="text-primary d-block">
-                                                                <i class="fas fa-procedures me-1"></i>
-                                                                <a href="{{ route('surgeries.show', ['surgery' => $mv->surgery_id, 'tab' => 'detail_supplies']) }}" class="text-decoration-none">
-                                                                    عملية #{{ $mv->surgery_id }} — {{ $mv->surgery->patient?->user?->name ?? 'مريض' }}
-                                                                </a>
-                                                            </small>
-                                                        @endif
-                                                    </div>
-                                                    @if($mv->type === 'return')
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
-                                                            +{{ $mv->quantity }}
-                                                        </span>
-                                                    @else
-                                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle rounded-pill px-2 py-1">
-                                                            -{{ $mv->quantity }}
-                                                        </span>
-                                                    @endif
-                                                </div>
-                                                <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
-                                                    <i class="far fa-clock me-1"></i> {{ $mv->created_at ? $mv->created_at->diffForHumans() : '-' }}
-                                                </small>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                @else
-                                    <div class="text-center py-5 text-muted small">
-                                        <i class="fas fa-clipboard-check fa-2x mb-2 text-secondary opacity-50"></i>
-                                        <p class="mb-0">لا توجد حركات مسجلة حديثاً في {{ $orCurrentLocation->name }}.</p>
-                                    </div>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                </div>
-        </div>
-        @endif
     </div>
 </div>
-
-
 
 {{-- Hidden Form for Cancellation --}}
 <form id="cancelSurgeryConfirmForm" method="POST" style="display: none;">
@@ -1529,7 +542,7 @@
     <input type="hidden" name="cancellation_reason" id="cancel_reason_input" value="">
 </form>
 
-{{-- نافذة تبديل أو نقل الغرفة الذكي للمريض --}}
+{{-- Swap / Transfer Room Modal --}}
 <div class="modal fade" id="swapRoomModal" tabindex="-1" aria-labelledby="swapRoomModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
@@ -1543,7 +556,6 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
-                    {{-- بطاقة المريض الحالية --}}
                     <div class="p-3 bg-light rounded-3 mb-3 border">
                         <div class="small text-muted mb-1">{{ __('المريض الحالي:') }}</div>
                         <div class="fw-bold text-dark fs-6" id="swapCurrentPatientName">-</div>
@@ -1553,7 +565,6 @@
                         </div>
                     </div>
 
-                    {{-- أزرار اختيار نوع الإجراء --}}
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark small mb-2 d-block">
                             <i class="fas fa-sliders-h text-primary me-1"></i>{{ __('نوع إجراء الغرفة:') }}
@@ -1571,7 +582,6 @@
                         </div>
                     </div>
 
-                    {{-- قسم 1: تبديل مع مريض آخر --}}
                     <div id="swapPatientSection" class="mb-3">
                         <label for="swapTargetSurgerySelect" class="form-label fw-bold text-dark small">
                             <i class="fas fa-bed text-primary me-1"></i>{{ __('اختر المريض / الغرفة المراد التبديل معها:') }}
@@ -1579,13 +589,8 @@
                         <select name="target_surgery_id" id="swapTargetSurgerySelect" class="form-select form-select-sm" required>
                             <option value="">{{ __('-- اختر المريض أو الغرفة --') }}</option>
                         </select>
-                        <div class="form-text text-muted small mt-1">
-                            <i class="fas fa-info-circle me-1 text-info"></i>
-                            {{ __('سيتم نقل المريض الحالي إلى الغرفة المختارة، ونقل المريض الآخر إلى هذه الغرفة آلياً وبشكل فوري.') }}
-                        </div>
                     </div>
 
-                    {{-- قسم 2: نقل لغرفة شاغرة --}}
                     <div id="transferVacantSection" class="mb-3 d-none">
                         <label for="transferTargetRoomSelect" class="form-label fw-bold text-dark small">
                             <i class="fas fa-door-open text-success me-1"></i>{{ __('اختر الغرفة الشاغرة المتاحة:') }}
@@ -1593,16 +598,10 @@
                         <select name="room_id" id="transferTargetRoomSelect" class="form-select form-select-sm" disabled>
                             <option value="">{{ __('-- اختر الغرفة الشاغرة --') }}</option>
                         </select>
-                        <div class="form-text text-muted small mt-1">
-                            <i class="fas fa-check-circle me-1 text-success"></i>
-                            {{ __('سيتم تحرير الغرفة الحالية فورياً وتصبح متاحة، ونقل المريض إلى الغرفة الشاغرة المختارة.') }}
-                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light border-0 py-2.5">
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">
-                        {{ __('إلغاء') }}
-                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">{{ __('إلغاء') }}</button>
                     <button type="submit" id="swapRoomSubmitBtn" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold">
                         <i class="fas fa-exchange-alt me-1"></i> <span>{{ __('تأكيد التبديل المباشر') }}</span>
                     </button>
@@ -1612,98 +611,236 @@
     </div>
 </div>
 
+{{-- OR Store Modal --}}
+@include('surgeries.partials.or-store-modal')
+
 <script>
+    const registryState = {
+        scope: @json($selectionMode === 'all' ? 'all' : ($selectionMode === 'active_now' ? 'active_now' : '')),
+        date: @json($selectedDate ?? ''),
+        month: @json($selectedMonth ?? ''),
+        year: @json($selectedYear ?? ''),
+        page: 1
+    };
+
+    function buildRegistryQueryParams(includeAjax = true) {
+        const params = new URLSearchParams();
+        const searchVal = document.getElementById('search')?.value.trim() || '';
+        const statusVal = document.getElementById('status_filter')?.value || '';
+        const coverageVal = document.getElementById('coverage_filter')?.value || '';
+        const roomStateVal = document.getElementById('room_state_filter')?.value || '';
+
+        if (registryState.date) params.set('date', registryState.date);
+        else if (registryState.month) params.set('month', registryState.month);
+        else if (registryState.year) params.set('year', registryState.year);
+        else if (registryState.scope) params.set('scope', registryState.scope);
+
+        if (searchVal) params.set('search', searchVal);
+        if (statusVal) params.set('status', statusVal);
+        if (coverageVal) params.set('coverage', coverageVal);
+        if (roomStateVal) params.set('room_state', roomStateVal);
+        if (registryState.page > 1) params.set('page', String(registryState.page));
+        if (includeAjax) params.set('ajax', '1');
+
+        return params;
+    }
+
+    async function fetchRegistryData(pushHistory = true) {
+        const wrapper = document.getElementById('registryTableWrapper');
+        if (!wrapper) return;
+
+        wrapper.classList.add('sg-table-loading');
+        try {
+            const ajaxParams = buildRegistryQueryParams(true);
+            const url = @json(route('surgeries.index')) + '?' + ajaxParams.toString();
+            const response = await fetch(url, {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                wrapper.innerHTML = data.html;
+                const activeBadge = document.getElementById('treeActiveNowBadge');
+                if (activeBadge && typeof data.activeNowCount !== 'undefined') {
+                    activeBadge.textContent = data.activeNowCount;
+                }
+                const reportBtn = document.getElementById('btnDailyStaffReport');
+                if (reportBtn) {
+                    const targetReportDate = registryState.date || @json(now()->format('Y-m-d'));
+                    reportBtn.href = @json(route('surgeries.daily-staff-report')) + '?date=' + encodeURIComponent(targetReportDate);
+                }
+                bindAjaxPagination();
+
+                if (pushHistory && window.history && window.history.replaceState) {
+                    const cleanParams = buildRegistryQueryParams(false);
+                    const cleanUrl = @json(route('surgeries.index')) + (cleanParams.toString() ? '?' + cleanParams.toString() : '');
+                    window.history.replaceState({}, '', cleanUrl);
+                }
+            }
+        } catch (err) {
+            console.warn('Surgeries AJAX fetch failed:', err);
+        } finally {
+            wrapper.classList.remove('sg-table-loading');
+        }
+    }
+
+    function clearActiveTreeHighlights() {
+        document.querySelectorAll('.sg-tree-pinned-btn.active, .sg-tree-row.active').forEach(el => el.classList.remove('active'));
+    }
+
+    window.toggleTreeBranch = function(branchId, btn) {
+        const el = document.getElementById(branchId);
+        if (!el) return;
+        const isHidden = el.classList.toggle('d-none');
+        if (btn) {
+            btn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+            const icon = btn.querySelector('i');
+            if (icon) {
+                icon.className = isHidden ? 'fas fa-chevron-left' : 'fas fa-chevron-down';
+            }
+        }
+    };
+
+    window.selectTreeNode = function(target, btnEl) {
+        registryState.date = target.date || '';
+        registryState.month = target.month || '';
+        registryState.year = target.year || '';
+        registryState.scope = target.scope || '';
+        registryState.page = 1;
+
+        clearActiveTreeHighlights();
+        if (btnEl) {
+            const row = btnEl.closest('.sg-tree-row');
+            if (row) row.classList.add('active');
+            else btnEl.classList.add('active');
+        }
+
+        fetchRegistryData(true);
+    };
+
+    window.selectQuickDate = function(dateStr) {
+        registryState.date = dateStr;
+        registryState.month = '';
+        registryState.year = '';
+        registryState.scope = '';
+        registryState.page = 1;
+        clearActiveTreeHighlights();
+        const matchingBtn = document.querySelector('[data-tree-date="' + dateStr + '"]');
+        if (matchingBtn) {
+            matchingBtn.closest('.sg-tree-row')?.classList.add('active');
+        }
+        fetchRegistryData(true);
+    };
+
+    window.applyKpiFilter = function(scope, status) {
+        registryState.date = '';
+        registryState.month = '';
+        registryState.year = '';
+        registryState.scope = scope;
+        registryState.page = 1;
+
+        const statusSelect = document.getElementById('status_filter');
+        if (statusSelect) statusSelect.value = status || '';
+
+        clearActiveTreeHighlights();
+        const pinnedBtn = document.querySelector('[data-tree-action="' + scope + '"]');
+        if (pinnedBtn) pinnedBtn.classList.add('active');
+
+        fetchRegistryData(true);
+    };
+
+    window.resetAllFilters = function() {
+        const form = document.getElementById('sgFilterForm');
+        if (form) form.reset();
+        const searchInput = document.getElementById('search');
+        if (searchInput) searchInput.value = '';
+        applyKpiFilter('active_now', '');
+    };
+
+    function bindAjaxPagination() {
+        document.querySelectorAll('.sg-ajax-pagination a.page-link').forEach(link => {
+            link.addEventListener('click', function(e) {
+                e.preventDefault();
+                const url = new URL(this.href);
+                registryState.page = Number(url.searchParams.get('page') || 1);
+                fetchRegistryData(true);
+            });
+        });
+    }
+
     window.confirmCancelSurgery = function(event, route, title) {
         if (event) event.preventDefault();
         const message = @js(__('هل أنت متأكد من إلغاء العملية الجراحية للمريض:')) + ' ' + title + '؟';
-        if (!window.confirm(message)) {
-            return false;
-        }
+        if (!window.confirm(message)) return false;
 
         const reason = window.prompt(@js(__('يرجى إدخال سبب إلغاء العملية (اختياري):')), '');
-        if (reason === null) {
-            return false;
-        }
+        if (reason === null) return false;
 
         const form = document.getElementById('cancelSurgeryConfirmForm');
         const reasonInput = document.getElementById('cancel_reason_input');
         if (form && route) {
             form.action = route;
-            if (reasonInput) {
-                reasonInput.value = reason.trim();
-            }
+            if (reasonInput) reasonInput.value = reason.trim();
             form.submit();
         }
         return true;
     };
 
-    function switchSurgeryTab(tabName) {
-        const btnActive = document.getElementById('btnTabActive');
-        const btnCompleted = document.getElementById('btnTabCompleted');
-        const btnDischarged = document.getElementById('btnTabDischarged');
-        const btnCancelled = document.getElementById('btnTabCancelled');
-        const btnOrStore = document.getElementById('btnTabOrStore');
+    document.addEventListener('DOMContentLoaded', function () {
+        bindAjaxPagination();
 
-        const paneActive = document.getElementById('paneActiveSurgeries');
-        const paneCompleted = document.getElementById('paneCompletedSurgeries');
-        const paneDischarged = document.getElementById('paneDischargedSurgeries');
-        const paneCancelled = document.getElementById('paneCancelledSurgeries');
-        const paneOrStore = document.getElementById('paneOrStore');
-        const counterLabel = document.getElementById('tabCounterLabel');
+        let searchTimer = null;
+        const searchInput = document.getElementById('search');
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    registryState.page = 1;
+                    fetchRegistryData(true);
+                }, 320);
+            });
+        }
 
-        [btnActive, btnCompleted, btnDischarged, btnCancelled, btnOrStore].forEach(btn => btn && btn.classList.remove('active'));
-        [paneActive, paneCompleted, paneDischarged, paneCancelled, paneOrStore].forEach(pane => {
-            if (pane) pane.style.display = 'none';
+        ['status_filter', 'coverage_filter', 'room_state_filter'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('change', function() {
+                    registryState.page = 1;
+                    fetchRegistryData(true);
+                });
+            }
         });
 
-        if (tabName === 'completed') {
-            btnCompleted && btnCompleted.classList.add('active');
-            if (paneCompleted) paneCompleted.style.display = 'block';
-            if (counterLabel) counterLabel.textContent = 'عرض العمليات المكتملة في صالة العمليات (نزلاء الردهة قيد المتابعة)';
-        } else if (tabName === 'discharged') {
-            btnDischarged && btnDischarged.classList.add('active');
-            if (paneDischarged) paneDischarged.style.display = 'block';
-            if (counterLabel) counterLabel.textContent = 'أرشيف وسجل المرضى الذين تم تخريجهم نهائياً من المستشفى';
-        } else if (tabName === 'cancelled') {
-            btnCancelled && btnCancelled.classList.add('active');
-            if (paneCancelled) paneCancelled.style.display = 'block';
-            if (counterLabel) counterLabel.textContent = 'سجل العمليات الملغاة مع إمكانية التراجع والاستعادة';
-        } else if (tabName === 'or_store' && paneOrStore) {
-            btnOrStore && btnOrStore.classList.add('active');
-            paneOrStore.style.display = 'block';
-            if (counterLabel) counterLabel.textContent = 'جرد ومراقبة عهدة مخزن العمليات وحركات الصرف المباشر للعمليات';
-        } else {
-            btnActive && btnActive.classList.add('active');
-            if (paneActive) paneActive.style.display = 'block';
-            if (counterLabel) counterLabel.textContent = 'عرض العمليات النشطة حالياً داخل المستشفى';
+        const filterForm = document.getElementById('sgFilterForm');
+        if (filterForm) {
+            filterForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                registryState.page = 1;
+                fetchRegistryData(true);
+            });
         }
 
-        if (window.history && window.history.replaceState) {
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', tabName);
-            window.history.replaceState({}, '', url.toString());
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
-        const searchInput = document.getElementById('orStockSearchInput');
-        const clearBtn = document.getElementById('clearOrStockSearch');
-        const filterBtns = document.querySelectorAll('.or-stock-filter-btn');
-        const rows = document.querySelectorAll('#orStockTableBody .or-stock-row');
-        const noMatchRow = document.getElementById('noMatchingOrStockRow');
-        const countBadge = document.getElementById('orStockItemsCountBadge');
-
+        // OR Store Modal Live Search & Filters
+        const orSearchInput = document.getElementById('orStockSearchInput');
+        const orClearBtn = document.getElementById('clearOrStockSearch');
+        const orFilterBtns = document.querySelectorAll('.or-stock-filter-btn');
+        const orRows = document.querySelectorAll('#orStockTableBody .or-stock-row');
+        const orNoMatchRow = document.getElementById('noMatchingOrStockRow');
+        const orCountBadge = document.getElementById('orStockItemsCountBadge');
         let currentOrFilter = 'all';
 
         function filterOrStockTable() {
-            const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+            const query = (orSearchInput ? orSearchInput.value : '').trim().toLowerCase();
             let visibleCount = 0;
 
-            if (clearBtn) {
-                clearBtn.style.display = query.length > 0 ? 'inline-block' : 'none';
+            if (orClearBtn) {
+                orClearBtn.style.display = query.length > 0 ? 'inline-block' : 'none';
             }
 
-            rows.forEach(row => {
+            orRows.forEach(row => {
                 const name = row.getAttribute('data-name') || '';
                 const barcode = row.getAttribute('data-barcode') || '';
                 const isSupply = row.getAttribute('data-is-supply') === '1';
@@ -1712,17 +849,11 @@
                 const isExpiring = row.getAttribute('data-is-expiring') === '1';
 
                 const matchesText = !query || name.includes(query) || barcode.includes(query);
-
                 let matchesFilter = true;
-                if (currentOrFilter === 'supplies') {
-                    matchesFilter = isSupply;
-                } else if (currentOrFilter === 'medicines') {
-                    matchesFilter = isMedicine;
-                } else if (currentOrFilter === 'low') {
-                    matchesFilter = isLow;
-                } else if (currentOrFilter === 'expiring') {
-                    matchesFilter = isExpiring;
-                }
+                if (currentOrFilter === 'supplies') matchesFilter = isSupply;
+                else if (currentOrFilter === 'medicines') matchesFilter = isMedicine;
+                else if (currentOrFilter === 'low') matchesFilter = isLow;
+                else if (currentOrFilter === 'expiring') matchesFilter = isExpiring;
 
                 if (matchesText && matchesFilter) {
                     row.style.display = '';
@@ -1732,143 +863,38 @@
                 }
             });
 
-            if (noMatchRow) {
-                noMatchRow.style.display = (visibleCount === 0 && rows.length > 0) ? '' : 'none';
+            if (orNoMatchRow) {
+                orNoMatchRow.style.display = (visibleCount === 0 && orRows.length > 0) ? '' : 'none';
             }
-
-            if (countBadge) {
-                countBadge.textContent = visibleCount + ' ' + @json(__('مادة'));
+            if (orCountBadge) {
+                orCountBadge.textContent = visibleCount + ' ' + @json(__('مادة'));
             }
         }
 
-        if (searchInput) {
-            searchInput.addEventListener('input', filterOrStockTable);
-        }
-
-        if (clearBtn) {
-            clearBtn.addEventListener('click', function () {
-                searchInput.value = '';
+        if (orSearchInput) orSearchInput.addEventListener('input', filterOrStockTable);
+        if (orClearBtn) {
+            orClearBtn.addEventListener('click', function () {
+                orSearchInput.value = '';
                 filterOrStockTable();
-                searchInput.focus();
+                orSearchInput.focus();
             });
         }
-
-        filterBtns.forEach(btn => {
+        orFilterBtns.forEach(btn => {
             btn.addEventListener('click', function () {
-                filterBtns.forEach(b => {
-                    b.classList.remove('active', 'btn-dark', 'btn-info', 'btn-warning', 'btn-danger');
-                    const f = b.getAttribute('data-filter');
-                    if (f === 'medicines') {
-                        b.classList.add('btn-outline-info');
-                    } else if (f === 'low') {
-                        b.classList.add('btn-outline-warning');
-                    } else if (f === 'expiring') {
-                        b.classList.add('btn-outline-danger');
-                    } else {
-                        b.classList.add('btn-outline-secondary');
-                    }
-                });
-
-                this.classList.add('active');
-                this.classList.remove('btn-outline-secondary', 'btn-outline-info', 'btn-outline-warning', 'btn-outline-danger');
-                const filter = this.getAttribute('data-filter');
-                if (filter === 'medicines') {
-                    this.classList.add('btn-info');
-                } else if (filter === 'low') {
-                    this.classList.add('btn-warning');
-                } else if (filter === 'expiring') {
-                    this.classList.add('btn-danger');
-                } else {
-                    this.classList.add('btn-dark');
-                }
-
-                currentOrFilter = filter;
+                orFilterBtns.forEach(b => b.classList.remove('active', 'btn-dark'));
+                this.classList.add('active', 'btn-dark');
+                currentOrFilter = this.getAttribute('data-filter');
                 filterOrStockTable();
             });
         });
 
-        // ==========================================
-        // Realtime Live Sync for Surgeries Index
-        // ==========================================
-        let isRefreshingSurgeriesIndex = false;
-        async function refreshSurgeriesIndexLive() {
-            if (isRefreshingSurgeriesIndex) return;
-            isRefreshingSurgeriesIndex = true;
-            try {
-                const response = await fetch(window.location.href, {
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'text/html'
-                    }
-                });
-                if (response.ok) {
-                    const htmlText = await response.text();
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(htmlText, 'text/html');
-
-                    const newPane = doc.getElementById('paneActiveSurgeries');
-                    const currPane = document.getElementById('paneActiveSurgeries');
-                    if (newPane && currPane && newPane.innerHTML.trim() !== currPane.innerHTML.trim()) {
-                        currPane.innerHTML = newPane.innerHTML;
-                    }
-
-                    const newCompleted = doc.getElementById('paneCompletedSurgeries');
-                    const currCompleted = document.getElementById('paneCompletedSurgeries');
-                    if (newCompleted && currCompleted && newCompleted.innerHTML.trim() !== currCompleted.innerHTML.trim()) {
-                        currCompleted.innerHTML = newCompleted.innerHTML;
-                    }
-
-                    const newDischarged = doc.getElementById('paneDischargedSurgeries');
-                    const currDischarged = document.getElementById('paneDischargedSurgeries');
-                    if (newDischarged && currDischarged && newDischarged.innerHTML.trim() !== currDischarged.innerHTML.trim()) {
-                        currDischarged.innerHTML = newDischarged.innerHTML;
-                    }
-
-                    const newCancelled = doc.getElementById('paneCancelledSurgeries');
-                    const currCancelled = document.getElementById('paneCancelledSurgeries');
-                    if (newCancelled && currCancelled && newCancelled.innerHTML.trim() !== currCancelled.innerHTML.trim()) {
-                        currCancelled.innerHTML = newCancelled.innerHTML;
-                    }
-
-                    const newTabBtnActive = doc.getElementById('btnTabActive');
-                    const currTabBtnActive = document.getElementById('btnTabActive');
-                    if (newTabBtnActive && currTabBtnActive) {
-                        currTabBtnActive.innerHTML = newTabBtnActive.innerHTML;
-                    }
-
-                    const newTabBtnComp = doc.getElementById('btnTabCompleted');
-                    const currTabBtnComp = document.getElementById('btnTabCompleted');
-                    if (newTabBtnComp && currTabBtnComp) {
-                        currTabBtnComp.innerHTML = newTabBtnComp.innerHTML;
-                    }
-
-                    const newTabBtnDisch = doc.getElementById('btnTabDischarged');
-                    const currTabBtnDisch = document.getElementById('btnTabDischarged');
-                    if (newTabBtnDisch && currTabBtnDisch) {
-                        currTabBtnDisch.innerHTML = newTabBtnDisch.innerHTML;
-                    }
-
-                    const newTabBtnCanc = doc.getElementById('btnTabCancelled');
-                    const currTabBtnCanc = document.getElementById('btnTabCancelled');
-                    if (newTabBtnCanc && currTabBtnCanc) {
-                        currTabBtnCanc.innerHTML = newTabBtnCanc.innerHTML;
-                    }
-                }
-            } catch (e) {
-                console.warn('Index live sync error:', e);
-            } finally {
-                isRefreshingSurgeriesIndex = false;
-            }
-        }
-
-        window.refreshSurgeriesIndexLive = refreshSurgeriesIndexLive;
-
+        // Realtime Sync
         if (typeof BroadcastChannel !== 'undefined') {
             try {
                 const liveChannel = new BroadcastChannel('hospital_surgery_live_channel');
                 liveChannel.onmessage = function (event) {
                     if (event.data && event.data.action === 'surgery_updated') {
-                        refreshSurgeriesIndexLive();
+                        fetchRegistryData(false);
                     }
                 };
             } catch (err) {}
@@ -1876,14 +902,14 @@
 
         window.addEventListener('storage', function(e) {
             if (e.key === 'hospital_surgery_live_trigger') {
-                refreshSurgeriesIndexLive();
+                fetchRegistryData(false);
             }
         });
 
         if (window.Echo) {
             try {
                 window.Echo.channel('surgeries').listen('.surgery.updated', function() {
-                    refreshSurgeriesIndexLive();
+                    fetchRegistryData(false);
                 });
             } catch (e) {}
         }
@@ -1934,7 +960,7 @@
             }
             if (submitBtn) {
                 submitBtn.className = 'btn btn-sm btn-success rounded-pill px-4 fw-bold';
-                submitBtn.innerHTML = '<i class="fas fa-door-open me-1"></i> <span>' + '{{ __("تأكيد النقل للغرفة الشاغرة") }}' + '</span>';
+                submitBtn.innerHTML = '<i class="fas fa-door-open me-1"></i> <span>' + @json(__('تأكيد النقل للغرفة الشاغرة')) + '</span>';
             }
         } else {
             form.action = '{{ url("/surgeries") }}/' + activeSwapSurgeryId + '/swap-room';
@@ -1950,7 +976,7 @@
             }
             if (submitBtn) {
                 submitBtn.className = 'btn btn-sm btn-primary rounded-pill px-4 fw-bold';
-                submitBtn.innerHTML = '<i class="fas fa-exchange-alt me-1"></i> <span>' + '{{ __("تأكيد التبديل المباشر") }}' + '</span>';
+                submitBtn.innerHTML = '<i class="fas fa-exchange-alt me-1"></i> <span>' + @json(__('تأكيد التبديل المباشر')) + '</span>';
             }
         }
     }
@@ -1970,12 +996,10 @@
         if (pNameEl) pNameEl.textContent = currentPatientName;
         if (rNumEl) rNumEl.textContent = currentRoomNumber;
 
-        // Reset mode to swap by default
         if (modeSwapRadio) modeSwapRadio.checked = true;
         toggleRoomActionMode('swap');
 
-        // 1. Populate occupied surgeries for swap
-        swapSelect.innerHTML = '<option value="">-- ' + '{{ __("اختر المريض أو الغرفة للتبديل") }}' + ' --</option>';
+        swapSelect.innerHTML = '<option value="">-- ' + @json(__('اختر المريض أو الغرفة للتبديل')) + ' --</option>';
         const list = window.occupiedSurgeriesForSwap || [];
         let countOccupied = 0;
         list.forEach(item => {
@@ -1988,11 +1012,10 @@
             }
         });
         if (countOccupied === 0) {
-            swapSelect.innerHTML = '<option value="">' + '{{ __("لا يوجد مرضى آخرون في غرف حالياً للتبديل معهم") }}' + '</option>';
+            swapSelect.innerHTML = '<option value="">' + @json(__('لا يوجد مرضى آخرون في غرف حالياً للتبديل معهم')) + '</option>';
         }
 
-        // 2. Populate vacant available rooms for transfer (excluding current room)
-        transferSelect.innerHTML = '<option value="">-- ' + '{{ __("اختر الغرفة الشاغرة للنقل إليها") }}' + ' --</option>';
+        transferSelect.innerHTML = '<option value="">-- ' + @json(__('اختر الغرفة الشاغرة للنقل إليها')) + ' --</option>';
         const vacantList = window.availableRoomsForTransfer || [];
         let countVacant = 0;
         vacantList.forEach(room => {
@@ -2005,7 +1028,7 @@
             }
         });
         if (countVacant === 0) {
-            transferSelect.innerHTML = '<option value="">' + '{{ __("لا توجد غرف شاغرة ومتاحة حالياً") }}' + '</option>';
+            transferSelect.innerHTML = '<option value="">' + @json(__('لا توجد غرف شاغرة ومتاحة حالياً')) + '</option>';
         }
 
         const modal = new bootstrap.Modal(document.getElementById('swapRoomModal'));
