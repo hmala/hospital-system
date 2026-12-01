@@ -3637,14 +3637,8 @@ class CashierController extends Controller
         }
         $surgery->save();
 
-        // تحرير الغرفة والسرير إذا كانت لا تزال مشغولة
-        if ($surgery->room_id) {
-            $room = $surgery->room;
-            if ($room && $room->status === 'occupied') {
-                $room->status = 'available';
-                $room->save();
-            }
-        }
+        // تحرير الغرفة والسرير وإغلاق حجز الرقود المرتبط إن وجد
+        $surgery->releaseRoomAndBedReservations();
 
         \App\Services\UserActivityLogger::log(
             action: 'surgery_final_cashier_discharge',

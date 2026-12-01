@@ -1539,14 +1539,8 @@ class SurgeryController extends Controller
         $surgery->medical_discharge_notes = $request->input('medical_discharge_notes', $request->input('discharge_notes'));
         $surgery->save();
 
-        // تحرير الغرفة والسرير فوراً لتصبح شاغرة ومتاحة لحجز عمليات جديدة
-        if ($surgery->room_id) {
-            $room = $surgery->room;
-            if ($room && $room->status === 'occupied') {
-                $room->status = 'available';
-                $room->save();
-            }
-        }
+        // تحرير الغرفة والسرير وإغلاق حجز الرقود المرتبط فوراً لتصبح شاغرة ومتاحة لحجز عمليات جديدة
+        $surgery->releaseRoomAndBedReservations();
 
         \App\Services\UserActivityLogger::log(
             action: 'surgery_medical_discharge',
@@ -1657,14 +1651,8 @@ class SurgeryController extends Controller
         $surgery->discharge_notes = request('discharge_notes');
         $surgery->save();
 
-        // تحرير الغرفة إذا كانت محجوزة
-        if ($surgery->room_id) {
-            $room = $surgery->room;
-            if ($room && $room->status === 'occupied') {
-                $room->status = 'available';
-                $room->save();
-            }
-        }
+        // تحرير الغرفة وإغلاق حجز الرقود المرتبط إذا كانت محجوزة
+        $surgery->releaseRoomAndBedReservations();
 
         broadcast(new SurgeryUpdated($surgery));
 

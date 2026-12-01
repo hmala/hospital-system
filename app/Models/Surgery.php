@@ -167,6 +167,33 @@ class Surgery extends Model
         return $this->belongsTo(Room::class);
     }
 
+    /**
+     * تحرير الغرفة وإغلاق أي حجز رقود نشط مرتبط بالعملية أو المريض على نفس الغرفة.
+     */
+    public function releaseRoomAndBedReservations(): void
+    {
+        BedReservation::whereIn('status', ['pending', 'confirmed'])
+            ->where(function ($query) {
+                $query->where('surgery_id', $this->id);
+
+                if ($this->patient_id && $this->room_id) {
+                    $query->orWhere(function ($subQuery) {
+                        $subQuery->where('patient_id', $this->patient_id)
+                            ->where('room_id', $this->room_id);
+                    });
+                }
+            })
+            ->update(['status' => 'completed']);
+
+        if ($this->room_id) {
+            $room = $this->room;
+            if ($room && $room->status === 'occupied') {
+                $room->status = 'available';
+                $room->save();
+            }
+        }
+    }
+
     public function roomCheckinBy()
     {
         return $this->belongsTo(User::class, 'room_checkin_by');

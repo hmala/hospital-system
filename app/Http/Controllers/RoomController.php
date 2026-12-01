@@ -15,8 +15,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || (!$user->can('manage rooms') && !$user->can('view occupancy') && !$user->can('view surgeries')))) {
+
+        if (! $isAdmin && (! $user || (! $user->can('manage rooms') && ! $user->can('view occupancy') && ! $user->can('view surgeries')))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -40,9 +40,9 @@ class RoomController extends Controller
         // البحث
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('room_number', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%");
             });
         }
 
@@ -72,8 +72,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || !$user->can('manage rooms'))) {
+
+        if (! $isAdmin && (! $user || ! $user->can('manage rooms'))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -87,8 +87,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || !$user->can('manage rooms'))) {
+
+        if (! $isAdmin && (! $user || ! $user->can('manage rooms'))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -124,8 +124,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || (!$user->can('manage rooms') && !$user->can('view occupancy') && !$user->can('view surgeries')))) {
+
+        if (! $isAdmin && (! $user || (! $user->can('manage rooms') && ! $user->can('view occupancy') && ! $user->can('view surgeries')))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -146,8 +146,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || !$user->can('manage rooms'))) {
+
+        if (! $isAdmin && (! $user || ! $user->can('manage rooms'))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -161,13 +161,13 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || !$user->can('manage rooms'))) {
+
+        if (! $isAdmin && (! $user || ! $user->can('manage rooms'))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
         $validated = $request->validate([
-            'room_number' => 'required|string|max:50|unique:rooms,room_number,' . $room->id,
+            'room_number' => 'required|string|max:50|unique:rooms,room_number,'.$room->id,
             'room_type' => 'required|in:regular,vip,vvip',
             'floor' => 'nullable|string|max:50',
             'daily_fee' => 'required|numeric|min:0',
@@ -198,8 +198,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || !$user->can('manage rooms'))) {
+
+        if (! $isAdmin && (! $user || ! $user->can('manage rooms'))) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الصفحة');
         }
 
@@ -222,8 +222,8 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || (!$user->can('manage rooms') && !$user->can('view occupancy')))) {
+
+        if (! $isAdmin && (! $user || (! $user->can('manage rooms') && ! $user->can('view occupancy')))) {
             return response()->json(['success' => false, 'message' => 'غير مصرح لك بتغيير حالة الغرفة'], 403);
         }
 
@@ -233,6 +233,7 @@ class RoomController extends Controller
 
         // منع جعل الغرفة متاحة إذا كان هناك مريض مقيم فعلياً
         if ($validated['status'] === 'available') {
+            $this->cleanupStaleBedReservations($room->id);
             $occupant = $room->current_occupant;
             if ($occupant) {
                 return response()->json([
@@ -259,8 +260,8 @@ class RoomController extends Controller
     public function getAvailable(Request $request)
     {
         $user = Auth::user();
-        
-        if (!$user->hasRole(['admin', 'receptionist', 'staff', 'surgery_staff', 'doctor'])) {
+
+        if (! $user->hasRole(['admin', 'receptionist', 'staff', 'surgery_staff', 'doctor'])) {
             return response()->json(['error' => 'غير مصرح لك بالوصول'], 403);
         }
 
@@ -268,7 +269,7 @@ class RoomController extends Controller
             ->orderBy('room_type')
             ->orderBy('room_number')
             ->get()
-            ->map(function($room) {
+            ->map(function ($room) {
                 return [
                     'id' => $room->id,
                     'room_number' => $room->room_number,
@@ -291,17 +292,19 @@ class RoomController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-        
-        if (!$isAdmin && (!$user || (!$user->can('manage rooms') && !$user->can('view occupancy')))) {
+
+        if (! $isAdmin && (! $user || (! $user->can('manage rooms') && ! $user->can('view occupancy')))) {
             return response()->json(['error' => 'غير مصرح لك بالوصول'], 403);
         }
+
+        $this->cleanupStaleBedReservations();
 
         $occupiedRooms = Room::where('status', 'occupied')->get();
         $releasedCount = 0;
 
         foreach ($occupiedRooms as $room) {
             // فحص هل يوجد مريض مقيم فعلي
-            if (!$room->current_occupant) {
+            if (! $room->current_occupant) {
                 $room->status = 'available';
                 $room->save();
                 $releasedCount++;
@@ -310,5 +313,19 @@ class RoomController extends Controller
 
         return redirect()->route('rooms.index')
             ->with('success', "تم فحص الغرف بنجاح وتحرير {$releasedCount} غرفة شاغرة كانت بدون مريض فعلي!");
+    }
+
+    /**
+     * إغلاق حجوزات الرقود المعلقة المرتبطة بعمليات مخرّجة أو ملغاة.
+     */
+    private function cleanupStaleBedReservations(?int $roomId = null): void
+    {
+        \App\Models\BedReservation::whereIn('status', ['pending', 'confirmed'])
+            ->when($roomId, fn ($q) => $q->where('room_id', $roomId))
+            ->whereHas('surgery', function ($q) {
+                $q->whereNotNull('discharged_at')
+                    ->orWhere('status', 'cancelled');
+            })
+            ->update(['status' => 'completed']);
     }
 }
