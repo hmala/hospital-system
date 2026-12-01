@@ -121,7 +121,7 @@
             </thead>
             <tbody>
                 <tr>
-                    <td class="text-start fw-bold">23214 - دائنون قطاع خاص (أتعاب الأطباء)</td>
+                    <td class="text-start fw-bold">232141 - دائنو الأطباء والكوادر الطبية</td>
                     <td class="fw-bold text-primary">{{ number_format($settlement->total_amount, 0) }}</td>
                     <td>0.00</td>
                     <td class="text-start">إقفال مستحقات ({{ $settlement->staff_name }})</td>

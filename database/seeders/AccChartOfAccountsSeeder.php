@@ -100,6 +100,8 @@ class AccChartOfAccountsSeeder extends Seeder
             }
 
             DB::commit();
+
+            app(\App\Services\Accounting\FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
         } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;

@@ -291,6 +291,12 @@ class AccountingVoucherAndChartTest extends TestCase
         // Test Print View
         $printResponse = $this->actingAs($this->user)->get(route('accounting.vouchers.print', $entry->id));
         $printResponse->assertStatus(200);
+        $printResponse->assertSee('مستشفى الكفائات الأهلي');
+        $printResponse->assertDontSee('بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ');
+        $printResponse->assertDontSee('مستشفى الشفاء التخصصي');
+        $printResponse->assertDontSee('المنظومة المالية والرقابية المتكاملة (MedFinance IFRS) - الدليل المحاسبي الموحد العراقي');
+        $printResponse->assertSee('نُظم بواسطة: '.$this->user->name);
+        $printResponse->assertSee('طُبع بواسطة: '.$this->user->name);
         $printResponse->assertSee('75,000');
         $printResponse->assertSee('خمسة وسبعون ألف دينار عراقي'); // Tafqeet check!
     }

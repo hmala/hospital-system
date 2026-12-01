@@ -1,0 +1,48 @@
+# Graphify output & caches
+graphify-out/
+.ua/
+.phpunit.cache/
+.phpunit.result.cache
+storage/
+bootstrap/cache/
+
+# AI agent configs, skills, and local tool metadata
+.agents/
+.claude/
+.junie/
+.antigravity-local/
+.mcp.json
+boost.json
+opencode.json
+CLAUDE.md
+GEMINI.md
+
+# Scratch scripts, chat logs, and archived prompts
+scratch/
+CHAT_HISTORY.md
+SESSION_PROMPTS.md
+Moneer.md
+docs/SESSION_ARCHIVE.md
+docs/legacy/
+check_emergency_315.php
+public/test_*.php
+public/test_*.html
+
+# Static binaries, images, and lock/minified assets
+public/images/
+public/build/
+public/js/*.min.js
+public/css/*.min.css
+images/
+package-lock.json
+composer.lock
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.ico
+*.pdf
+*.sql
+*.csv
+*.bat

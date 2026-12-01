@@ -306,7 +306,7 @@ class HospitalFinancialArchitectureTest extends TestCase
         $this->assertNotNull($entry);
         $this->assertTrue($entry->isBalanced());
 
-        $supLine = $entry->lines->where('account_id', Account::where('code', '23214')->value('id'))->first();
+        $supLine = $entry->lines->where('account_id', Account::where('code', '232142')->value('id'))->first();
         $this->assertNotNull($supLine);
         $this->assertEquals(2500000.00, (float) $supLine->credit);
     }

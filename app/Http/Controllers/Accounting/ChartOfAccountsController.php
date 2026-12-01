@@ -4,15 +4,21 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\Account;
+use App\Models\Accounting\AuditLog;
 use App\Models\Accounting\Currency;
+use App\Models\Accounting\JournalEntryLine;
+use App\Services\Accounting\FinancialRoutingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ChartOfAccountsController extends Controller
 {
     public function index(Request $request)
     {
+        app(FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
+
         $search = $request->query('search');
 
         $accounts = Account::where('company_id', 1)
@@ -70,15 +76,23 @@ class ChartOfAccountsController extends Controller
         $canPost = $account->is_postable && ! $hasChildren;
         $canAddBranch = ! $hasTransactions;
 
-        // Recent 10 transactions if postable
-        $recentLines = $account->lines()
-            ->with(['entry', 'costCenter'])
+        // Recent 30 transactions (if header/origin, aggregate descendant branches)
+        $linesQuery = $hasChildren
+            ? JournalEntryLine::with(['entry', 'costCenter', 'account'])
+                ->whereHas('account', function ($q) use ($account) {
+                    $q->where('company_id', $account->company_id ?? 1)
+                        ->where('code', 'LIKE', $account->code.'%');
+                })
+            : $account->lines()->with(['entry', 'costCenter', 'account']);
+
+        $recentLines = $linesQuery
             ->latest('id')
-            ->take(10)
+            ->take(30)
             ->get()
             ->map(function ($line) {
                 return [
                     'id' => $line->id,
+                    'account_code' => $line->account?->code,
                     'entry_number' => $line->entry ? $line->entry->entry_number : '-',
                     'date' => $line->entry ? $line->entry->date->format('Y-m-d') : '-',
                     'description' => $line->description ?: ($line->entry ? $line->entry->description : ''),
@@ -88,6 +102,22 @@ class ChartOfAccountsController extends Controller
                     'status' => $line->entry ? $line->entry->status : 'posted',
                 ];
             });
+
+        $siblingBranches = [];
+        if ($account->parent_id && $canPost) {
+            $siblingBranches = Account::where('parent_id', $account->parent_id)
+                ->where('id', '!=', $account->id)
+                ->postable()
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (Account $sib) => [
+                    'id' => $sib->id,
+                    'code' => $sib->code,
+                    'name' => $sib->name,
+                ])
+                ->values()
+                ->all();
+        }
 
         return response()->json([
             'success' => true,
@@ -114,6 +144,7 @@ class ChartOfAccountsController extends Controller
                 'lines_count' => $account->lines_count,
                 'balance' => $balance,
                 'recent_transactions' => $recentLines,
+                'sibling_branches' => $siblingBranches,
             ],
         ]);
     }
@@ -210,5 +241,142 @@ class ChartOfAccountsController extends Controller
 
         return redirect()->route('accounting.chart.index')
             ->with('success', "تمت إضافة الفرع ({$validated['name']} - {$validated['code']}) تحت الأصل ({$parent->name}) بنجاح.");
+    }
+
+    /**
+     * نقل وإعادة توجيه سطر قيد من فرع إلى فرع شقيق مطابق في النوع والطبيعة
+     */
+    public function reclassifyLine(Request $request, JournalEntryLine $line): JsonResponse
+    {
+        $validated = $request->validate([
+            'target_account_id' => 'required|exists:acc_accounts,id',
+        ], [
+            'target_account_id.required' => 'يرجى اختيار الحساب الهدف لنقل السطر.',
+        ]);
+
+        $line->load('account');
+        $source = $line->account;
+        $target = Account::findOrFail($validated['target_account_id']);
+
+        if (! $target->canReceiveEntries()) {
+            return response()->json([
+                'success' => false,
+                'message' => "الحساب الهدف ({$target->code} - {$target->name}) لا يقبل القيود المباشرة.",
+            ], 422);
+        }
+
+        if ($source && ($source->account_type !== $target->account_type || $source->nature !== $target->nature)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'لا يمكن نقل السطر إلى حساب يختلف في النوع أو الطبيعة المحاسبية.',
+            ], 422);
+        }
+
+        if ($source && (int) $source->id === (int) $target->id) {
+            return response()->json([
+                'success' => true,
+                'message' => 'السطر مقيد بالفعل على هذا الحساب.',
+            ]);
+        }
+
+        DB::transaction(function () use ($line, $source, $target) {
+            $line->update(['account_id' => $target->id]);
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'reclassify_line',
+                'auditable_type' => JournalEntryLine::class,
+                'auditable_id' => $line->id,
+                'old_values' => ['account_id' => $source?->id, 'account_code' => $source?->code],
+                'new_values' => ['account_id' => $target->id, 'account_code' => $target->code],
+                'reason' => "نقل سطر القيد من ({$source?->code} - {$source?->name}) إلى ({$target->code} - {$target->name})",
+                'ip_address' => request()?->ip(),
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "تم نقل السطر بنجاح إلى ({$target->code} - {$target->name}).",
+        ]);
+    }
+
+    /**
+     * معالج تفريع حساب نهائي يحتوي على قيود مسبقة إلى فرعين وترحيل قيوده السابقة إليهما
+     */
+    public function splitWithEntries(Request $request, Account $account)
+    {
+        $validated = $request->validate([
+            'branch1_code' => 'required|string|max:30|unique:acc_accounts,code',
+            'branch1_name' => 'required|string|max:255',
+            'branch2_code' => 'required|string|max:30|different:branch1_code|unique:acc_accounts,code',
+            'branch2_name' => 'required|string|max:255',
+            'target_branch' => 'required|in:1,2',
+        ], [
+            'branch1_code.required' => 'كود الفرع الأول مطلوب.',
+            'branch1_code.unique' => 'كود الفرع الأول مستخدم مسبقاً.',
+            'branch1_name.required' => 'اسم الفرع الأول مطلوب.',
+            'branch2_code.required' => 'كود الفرع الثاني مطلوب.',
+            'branch2_code.different' => 'يجب أن يختلف كود الفرع الثاني عن الأول.',
+            'branch2_code.unique' => 'كود الفرع الثاني مستخدم مسبقاً.',
+            'branch2_name.required' => 'اسم الفرع الثاني مطلوب.',
+        ]);
+
+        if ($account->children()->exists()) {
+            return back()->with('error', 'هذا الحساب متفرّع مسبقاً ولا يحتاج لمعالج التفريع.');
+        }
+
+        $movedCount = 0;
+
+        DB::transaction(function () use ($account, $validated, &$movedCount) {
+            $companyId = $account->company_id ?? 1;
+
+            $account->update(['is_postable' => false]);
+
+            $branch1 = Account::create([
+                'code' => $validated['branch1_code'],
+                'name' => $validated['branch1_name'],
+                'parent_id' => $account->id,
+                'level' => min(strlen($validated['branch1_code']), 6),
+                'account_type' => $account->account_type,
+                'nature' => $account->nature,
+                'is_postable' => true,
+                'is_active' => true,
+                'company_id' => $companyId,
+            ]);
+
+            $branch2 = Account::create([
+                'code' => $validated['branch2_code'],
+                'name' => $validated['branch2_name'],
+                'parent_id' => $account->id,
+                'level' => min(strlen($validated['branch2_code']), 6),
+                'account_type' => $account->account_type,
+                'nature' => $account->nature,
+                'is_postable' => true,
+                'is_active' => true,
+                'company_id' => $companyId,
+            ]);
+
+            $chosenBranch = $validated['target_branch'] === '2' ? $branch2 : $branch1;
+
+            $movedCount = $account->lines()->update(['account_id' => $chosenBranch->id]);
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'split_with_entries',
+                'auditable_type' => Account::class,
+                'auditable_id' => $account->id,
+                'old_values' => ['code' => $account->code, 'lines_count' => $movedCount],
+                'new_values' => [
+                    'branch1' => "{$branch1->code} - {$branch1->name}",
+                    'branch2' => "{$branch2->code} - {$branch2->name}",
+                    'moved_to' => $chosenBranch->code,
+                ],
+                'reason' => "تفريع الحساب ({$account->code}) وترحيل ({$movedCount}) سطر قيد إلى ({$chosenBranch->code})",
+                'ip_address' => request()?->ip(),
+            ]);
+        });
+
+        return redirect()->route('accounting.chart.index')
+            ->with('success', "تم تفريع الحساب ({$account->code} - {$account->name}) إلى فرعين وترحيل ({$movedCount}) سطر قيد بنجاح.");
     }
 }

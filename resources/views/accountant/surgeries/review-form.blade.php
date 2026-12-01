@@ -169,7 +169,7 @@
                             </div>
                             <div class="small text-muted">
                                 @if($copayPercentage >= 15)
-                                    <span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> المستشفى تستلم 15% (خصم 2% وصافي إيراد 13%)</span>
+                                    <span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> تحمل المريض {{ $copayPercentage }}% (رسوم ضمان الداخلية 2%)</span>
                                 @else
                                     <span class="text-primary fw-bold"><i class="fas fa-check-circle me-1"></i> مشمولة بالكامل (تحمل المريض 0 د.ع)</span>
                                 @endif
@@ -267,7 +267,7 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ route('accountant.surgeries.settle', $surgery->id) }}" id="settlementForm">
+    <form method="POST" action="{{ route('accountant.surgeries.settle', $surgery->id) }}" id="settlementForm" onsubmit="return confirmSettlementBalance();">
         @csrf
         <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
         <input type="hidden" name="total_duration_minutes" value="{{ $durationMinutes }}">
@@ -558,33 +558,64 @@
             // أجور العملية المسجلة هي المستهدفة بالتوزيع في الشيت المالي
             $defaultTotalPaid = $registeredSurgeryFee > 0 ? $registeredSurgeryFee : ($totalPaidInCashier > 0 ? $totalPaidInCashier : $totalSurgeryFee);
 
-            // القيم الافتراضية للحصص
-            $initSurgeonShare = $settlement ? $settlement->surgeon_share : ($defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.45) : 0);
-            $initAnesthesiaShare = $settlement ? $settlement->anesthesiologist_share : ($defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.15) : 0);
-            $initAssistantShare = $settlement ? $settlement->surgical_assistant_share : ($defaultTotalPaid > 0 ? 30000 : 0);
-            $initAnesAssistantShare = $settlement ? $settlement->anesthesia_assistant_share : ($defaultTotalPaid > 0 ? 20000 : 0);
-            $initAttendantShare = $settlement ? ($settlement->theater_attendant_share ?? 0) : ($defaultTotalPaid > 0 ? 10000 : 0);
-            $initDevicesCost = $settlement ? $settlement->devices_cost : $devicesTotal;
-            $initOrFee = $settlement ? $settlement->or_fee : ($defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.20) : 0);
-            $initRoomFee = $settlement ? $settlement->room_fee : $roomFee;
-            $initOrConsumables = $settlement ? $settlement->or_consumables_cost : ($totalOrConsumablesCost + $totalWardConsumablesCost);
-            $initHospitalShare = $settlement ? $settlement->hospital_share : 0;
-            $initOtherFees = $settlement ? $settlement->other_fees : 0;
+            // الفحوصات والخدمات المشمولة بالباقة فقط تُقتطع افتراضياً من أتعاب العملية الجديدة؛ المنفصلة تُسدد خارج الشيت
+            $packageLabTotal = $activeAdditionalOp
+                ? 0.0
+                : (float) $surgery->labTests->where('is_package_included', true)->sum(
+                    fn ($lt) => (float) (($lt->included_deductible_price ?? 0) > 0 ? $lt->included_deductible_price : ($lt->labTest?->price ?? 0))
+                );
+            $packageRadTotal = $activeAdditionalOp
+                ? 0.0
+                : (float) $surgery->radiologyTests->where('is_package_included', true)->sum(
+                    fn ($rt) => (float) (($rt->included_deductible_price ?? 0) > 0 ? $rt->included_deductible_price : ($rt->radiologyType?->base_price ?? 0))
+                );
+            $packageExtraServicesTotal = $activeAdditionalOp
+                ? 0.0
+                : (float) $surgery->extraServices->where('is_package_included', true)->sum(
+                    fn ($es) => (float) (($es->included_deductible_price ?? 0) > 0 ? $es->included_deductible_price : (($es->total_amount ?? 0) > 0 ? $es->total_amount : ($es->price ?? 0)))
+                );
 
-            // حساب مبالغ التحاليل والأشعة والخدمات الإضافية المسددة بالكاشير
-            $paidLabTotal = (float) $surgery->labTests->where('payment_status', 'paid')->sum('paid_amount')
-                ?: (float) $surgery->labTests->sum('price');
-            $paidRadTotal = (float) $surgery->radiologyTests->where('payment_status', 'paid')->sum('paid_amount')
-                ?: (float) $surgery->radiologyTests->sum('price');
-            $paidExtraServicesTotal = (float) $surgery->extraServices->where('payment_status', 'paid')->sum('paid_amount')
-                ?: (float) $surgery->extraServices->sum('price');
-
-            $savedBreakdown = $settlement?->distribution_breakdown ?? [];
-            $valHiBank = isset($savedBreakdown['hi_bank_loan_interest']) ? (float)$savedBreakdown['hi_bank_loan_interest'] : $hiBankLoanInterest;
-            $valHiProfit = isset($savedBreakdown['hi_insurance_profit']) ? (float)$savedBreakdown['hi_insurance_profit'] : $hiInsuranceProfit;
-            $valHiMisc = isset($savedBreakdown['hi_misc_revenue']) ? (float)$savedBreakdown['hi_misc_revenue'] : $hiMiscRevenue;
-            $valMoiFee = isset($savedBreakdown['moi_fee_amount']) ? (float)$savedBreakdown['moi_fee_amount'] : $moiFeeAmount;
-            $valMoiNet = isset($savedBreakdown['moi_hospital_net_revenue']) ? (float)$savedBreakdown['moi_hospital_net_revenue'] : $moiHospitalNetRevenue;
+            if ($settlement) {
+                $dist = $settlement->getNormalizedDistribution();
+                $defaultTotalPaid = (float) $dist['total_amount'];
+                $initSurgeonShare = (float) $dist['surgeon_share'];
+                $initAnesthesiaShare = (float) $dist['anesthesiologist_share'];
+                $initAssistantShare = (float) $dist['surgical_assistant_share'];
+                $initAnesAssistantShare = (float) $dist['anesthesia_assistant_share'];
+                $initAttendantShare = (float) $dist['theater_attendant_share'];
+                $initDevicesCost = (float) $dist['devices_cost'];
+                $initLabCost = (float) $dist['lab_cost_share'];
+                $initRadCost = (float) $dist['radiology_cost_share'];
+                $initOrConsumables = (float) $dist['consumables_cost'];
+                $initOtherFees = (float) $dist['other_fees'];
+                $initRoomFee = (float) $dist['room_fee'];
+                $valHiBank = (float) $dist['hi_bank_loan_interest'];
+                $valHiProfit = (float) $dist['hi_insurance_profit'];
+                $valHiMisc = (float) $dist['hi_misc_revenue'];
+                $valMoiFee = (float) $dist['moi_fee_amount'];
+                $savedCompanyCreditors = $dist['company_creditors'] ?? [];
+                $initOrFee = (float) $dist['or_fee'];
+                $initHospitalShare = (float) $dist['hospital_share'];
+            } else {
+                $initSurgeonShare = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.45) : 0;
+                $initAnesthesiaShare = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.15) : 0;
+                $initAssistantShare = $defaultTotalPaid > 0 ? 30000 : 0;
+                $initAnesAssistantShare = $defaultTotalPaid > 0 ? 20000 : 0;
+                $initAttendantShare = $defaultTotalPaid > 0 ? 10000 : 0;
+                $initDevicesCost = $devicesTotal;
+                $initLabCost = $packageLabTotal;
+                $initRadCost = $packageRadTotal;
+                $initOrConsumables = $totalOrConsumablesCost + $totalWardConsumablesCost;
+                $initOtherFees = $packageExtraServicesTotal;
+                $initRoomFee = $roomFee;
+                $valHiBank = $hiBankLoanInterest;
+                $valHiProfit = $hiInsuranceProfit;
+                $valHiMisc = $hiMiscRevenue;
+                $valMoiFee = $moiFeeAmount;
+                $savedCompanyCreditors = [];
+                $initOrFee = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.20) : 0;
+                $initHospitalShare = 0;
+            }
         @endphp
 
         <div class="card border-0 shadow-sm rounded-3 mb-4 border-top border-primary border-3">
@@ -637,7 +668,7 @@
                                 <td class="text-start ps-2" id="surgeon_account_display">
                                     {{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? 'الجراح' }}
                                 </td>
-                                <td><span class="badge bg-secondary font-monospace">23214</span></td>
+                                <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>641 (صالة العمليات)</td>
                                 <td class="text-muted fs-7">صافي أتعاب الجراح</td>
                                 <td>
@@ -656,7 +687,7 @@
                                 <td class="text-start ps-2" id="anesthesia_account_display">
                                     {{ $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name ?? 'طبيب التخدير' }}
                                 </td>
-                                <td><span class="badge bg-secondary font-monospace">23214</span></td>
+                                <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>641 (صالة العمليات)</td>
                                 <td class="text-muted fs-7">صافي أتعاب التخدير</td>
                                 <td>
@@ -673,7 +704,7 @@
                                 <td class="text-start ps-2" id="surg_asst_display">
                                     {{ $surgery->surgical_assistant_name ?: 'سلة مساعد الجراح' }}
                                 </td>
-                                <td><span class="badge bg-secondary font-monospace">23214</span></td>
+                                <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>641 (صالة العمليات)</td>
                                 <td class="text-muted fs-7">مساعد الصالة</td>
                                 <td>
@@ -690,7 +721,7 @@
                                 <td class="text-start ps-2" id="anes_asst_display">
                                     {{ $surgery->anesthesia_assistant_name ?: 'سلة مساعد التخدير' }}
                                 </td>
-                                <td><span class="badge bg-secondary font-monospace">23214</span></td>
+                                <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>641 (صالة العمليات)</td>
                                 <td class="text-muted fs-7">مساعد تخدير</td>
                                 <td>
@@ -707,7 +738,7 @@
                                 <td class="text-start ps-2" id="attendant_display">
                                     {{ $surgery->theater_attendant_name ?: 'سلة معين الصالة / القابلات' }}
                                 </td>
-                                <td><span class="badge bg-secondary font-monospace">23214</span></td>
+                                <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>641 (صالة العمليات)</td>
                                 <td class="text-muted fs-7">تمريض الصالة</td>
                                 <td>
@@ -795,7 +826,7 @@
                                     <!-- سعر المختبر مدمج وقابل للتعديل حسب الاتفاق -->
                                     <input type="number" step="any" min="0" name="other_fees_lab" id="lab_cost_input"
                                            class="form-control form-control-sm text-center sheet-input"
-                                           value="{{ $paidLabTotal }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
+                                           value="{{ $initLabCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
                             @if($surgery->labTests->isNotEmpty())
@@ -842,7 +873,7 @@
                             @endif
 
                             <!-- 8. الفحوصات الإشعاعية والسونار (مجموع مدمج مع Collapse) -->
-                            @if($surgery->radiologyTests->isNotEmpty() || $paidRadTotal > 0)
+                            @if($surgery->radiologyTests->isNotEmpty() || $initRadCost > 0)
                                 <tr>
                                     <td class="fw-bold">8</td>
                                     <td class="text-start ps-3 fw-bold text-primary">
@@ -859,7 +890,7 @@
                                     <td>
                                         <input type="number" step="any" min="0" name="radiology_cost_share" id="radiology_cost_input"
                                                class="form-control form-control-sm text-center sheet-input"
-                                               value="{{ $paidRadTotal }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
+                                               value="{{ $initRadCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                     </td>
                                 </tr>
                                 <tr class="collapse" id="radCollapse">
@@ -984,7 +1015,7 @@
                                     <!-- حقل إجمالي المتفرقات قابل للتعديل بالكامل -->
                                     <input type="number" step="any" min="0" name="other_fees" id="other_fees"
                                            class="form-control form-control-sm text-center fw-bold sheet-input"
-                                           value="{{ $initOtherFees > 0 ? $initOtherFees : $paidExtraServicesTotal }}"
+                                           value="{{ $initOtherFees }}"
                                            oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
@@ -1051,7 +1082,7 @@
                             </tr>
 
                             <!-- استقطاعات الضمان الصحي المؤسسية (15% ثابتة غير قابلة للتعديل) -->
-                            @if($isHealthInsurance)
+                            @if($isHealthInsurance || $valHiBank > 0 || $valHiProfit > 0 || $valHiMisc > 0)
                                 <tr class="table-danger bg-opacity-10 border-top border-danger">
                                     <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
                                     <td class="text-start ps-3 fw-bold text-danger">
@@ -1115,7 +1146,7 @@
                             @endif
 
                             <!-- استقطاعات قوى الأمن الداخلي (الداخلية - MOI) -->
-                            @if($isMoi)
+                            @if($isMoi || $valMoiFee > 0)
                                 <tr class="table-danger bg-opacity-10 border-top border-danger">
                                     <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
                                     <td class="text-start ps-3 fw-bold text-danger">
@@ -1136,29 +1167,68 @@
                                         <input type="hidden" name="moi_fee_amount" value="{{ $valMoiFee }}">
                                     </td>
                                 </tr>
-                                @if($copayPercentage >= 15.0)
-                                    <tr class="table-success bg-opacity-10">
-                                        <td class="fw-bold text-success"><i class="fas fa-check-circle"></i></td>
-                                        <td class="text-start ps-3 fw-bold text-success">
-                                            <i class="fas fa-hospital me-1"></i> صافي إيراد المستشفى من نسبة الداخلية (13%)
-                                        </td>
-                                        <td class="text-start ps-2">إيراد صالة العمليات</td>
-                                        <td><span class="badge bg-success font-monospace">4312111</span></td>
-                                        <td>641 (صالة العمليات)</td>
-                                        <td>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                                <i class="fas fa-check-circle me-1"></i> 13% صافي إيراد
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <input type="number" step="any" min="0" name="distribution_breakdown[moi_hospital_net_revenue]" id="moi_hospital_net_revenue"
-                                                   class="form-control form-control-sm text-center fw-bold text-success sheet-input"
-                                                   value="{{ $valMoiNet }}" readonly oninput="recalcSheet()">
-                                            <input type="hidden" name="moi_hospital_net_revenue" value="{{ $valMoiNet }}">
-                                        </td>
-                                    </tr>
-                                @endif
                             @endif
+
+                            <!-- 11.5 دائنون — الشركات والمجهزين (232142) -->
+                            <tr class="table-primary bg-opacity-10 border-top border-primary">
+                                <td class="fw-bold text-primary"><i class="fas fa-building"></i></td>
+                                <td class="text-start ps-3 fw-bold text-primary">
+                                    دائنون — الشركات المتعاملة
+                                    <div class="text-muted fw-normal fs-7">فرع شجرة (232142)</div>
+                                </td>
+                                <td colspan="4" class="text-start">
+                                    @if(!$isLocked)
+                                        <div class="position-relative">
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text bg-white"><i class="fas fa-search text-primary"></i></span>
+                                                <input type="text" id="companyCreditorSearchInput" class="form-control"
+                                                       placeholder="ابحث باسم الشركة أو رقم الحساب (232142...) لإضافتها للشيت..." autocomplete="off">
+                                                <a href="{{ route('accounting.companies.index') }}" target="_blank" class="btn btn-outline-primary" title="فتح واجهة الشركات لإضافة شركة جديدة">
+                                                    <i class="fas fa-plus"></i> واجهة الشركات
+                                                </a>
+                                            </div>
+                                            <div id="companyCreditorDropdown" class="list-group position-absolute w-100 shadow border mt-1 d-none" style="z-index: 1060; max-height: 220px; overflow-y: auto;"></div>
+                                        </div>
+                                    @else
+                                        <span class="text-muted small">الشركات المضافة في هذا الشيت ({{ count($savedCompanyCreditors) }})</span>
+                                    @endif
+                                </td>
+                                <td class="text-center fw-bold text-primary font-monospace" id="display_company_creditors_total">
+                                    {{ number_format(collect($savedCompanyCreditors)->sum('amount')) }} د.ع
+                                </td>
+                            </tr>
+                            @foreach($savedCompanyCreditors as $cIdx => $cRow)
+                                <tr class="company-creditor-row bg-primary bg-opacity-10">
+                                    <td class="fw-bold text-primary"><i class="fas fa-building"></i></td>
+                                    <td class="text-start ps-3 fw-bold text-dark">
+                                        دائنون — {{ $cRow['company_name'] }}
+                                        <input type="hidden" name="company_creditors[{{ $cIdx }}][company_id]" value="{{ $cRow['company_id'] }}">
+                                    </td>
+                                    <td class="text-start ps-2">
+                                        <input type="text" name="company_creditors[{{ $cIdx }}][note]"
+                                               class="form-control form-control-sm"
+                                               value="{{ $cRow['note'] ?? '' }}"
+                                               placeholder="بيان / جهاز / مستلزمات..." {{ $isLocked ? 'readonly' : '' }}>
+                                    </td>
+                                    <td><span class="badge bg-dark font-monospace">{{ $cRow['account_code'] ?: '232142' }}</span></td>
+                                    <td>641 (صالة العمليات)</td>
+                                    <td>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="removeCompanyCreditorRow(this)">
+                                                <i class="fas fa-trash-alt me-1"></i> حذف
+                                            </button>
+                                        @else
+                                            <span class="badge bg-secondary">مقفل</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="company_creditors[{{ $cIdx }}][amount]"
+                                               class="form-control form-control-sm text-center fw-bold text-primary sheet-input company-creditor-amount"
+                                               value="{{ $cRow['amount'] }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            <tr id="companyCreditorsAnchorRow" class="d-none"></tr>
 
                             <!-- 12. صالة العمليات (حصة المستشفى الأساسية) -->
                             <tr class="table-success bg-opacity-10">
@@ -1228,7 +1298,7 @@
                                     <i class="fas fa-save me-1"></i> حفظ واعتماد شيت التصفية والتقسيم
                                 </button>
                             @else
-                                <a href="{{ route('accountant.surgeries.posting', $surgery->id) }}" class="btn btn-primary px-4 shadow-sm fw-bold">
+                                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" class="btn btn-primary px-4 shadow-sm fw-bold">
                                     <i class="fas fa-arrow-left me-1"></i> الانتقال لواجهة الترحيل الحسابي
                                 </a>
                             @endif
@@ -1364,9 +1434,13 @@
         const hiProfit = parseFloat(document.getElementById('hi_insurance_profit')?.value) || 0;
         const hiMisc = parseFloat(document.getElementById('hi_misc_revenue')?.value) || 0;
         const moiFee = parseFloat(document.getElementById('moi_fee_amount')?.value) || 0;
-        const moiNet = parseFloat(document.getElementById('moi_hospital_net_revenue')?.value) || 0;
 
-        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant + hiBank + hiProfit + hiMisc + moiFee + moiNet;
+        let companyCreditorsTotal = 0;
+        document.querySelectorAll('.company-creditor-amount').forEach(input => {
+            companyCreditorsTotal += parseFloat(input.value) || 0;
+        });
+
+        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant + hiBank + hiProfit + hiMisc + moiFee + companyCreditorsTotal;
         const remainingForOr = Math.max(0, totalPaid - subtotalOther);
 
         document.getElementById('surgeon_share').value = surgeon;
@@ -1379,5 +1453,133 @@
 
         recalcSheet();
     }
+
+    function confirmSettlementBalance() {
+        const totalPaid = parseFloat(document.getElementById('total_paid_amount')?.value) || 0;
+        let sumAllocated = 0;
+        document.querySelectorAll('.sheet-input').forEach(input => {
+            sumAllocated += parseFloat(input.value) || 0;
+        });
+
+        let companiesTotal = 0;
+        document.querySelectorAll('.company-creditor-amount').forEach(input => {
+            companiesTotal += parseFloat(input.value) || 0;
+        });
+        const compTotalEl = document.getElementById('display_company_creditors_total');
+        if (compTotalEl) {
+            compTotalEl.innerText = new Intl.NumberFormat().format(companiesTotal) + ' د.ع';
+        }
+        const remaining = totalPaid - sumAllocated;
+        if (Math.abs(remaining) >= 0.01) {
+            return confirm('تنبيه: الشيت غير متوازن حالياً بفارق (' + new Intl.NumberFormat().format(Math.abs(remaining)) + ' د.ع)، ولن يتمكن النظام من ترحيله لشجرة الحسابات حتى تتم موازنته. هل تريد الحفظ رغم ذلك؟');
+        }
+        return true;
+    }
+
+    const creditorCompaniesDataset = @json($creditorCompaniesData, JSON_UNESCAPED_UNICODE);
+    let nextCompanyRowIdx = {{ count($savedCompanyCreditors) }};
+
+    function escapeHtmlCompany(str) {
+        return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function addCompanyCreditorRow(company) {
+        const anchor = document.getElementById('companyCreditorsAnchorRow');
+        if (!anchor) return;
+
+        const idx = nextCompanyRowIdx++;
+        const tr = document.createElement('tr');
+        tr.className = 'company-creditor-row bg-primary bg-opacity-10';
+        tr.innerHTML = `
+            <td class="fw-bold text-primary"><i class="fas fa-building"></i></td>
+            <td class="text-start ps-3 fw-bold text-dark">
+                دائنون — ${escapeHtmlCompany(company.name)}
+                <input type="hidden" name="company_creditors[${idx}][company_id]" value="${company.id}">
+            </td>
+            <td class="text-start ps-2">
+                <input type="text" name="company_creditors[${idx}][note]" class="form-control form-control-sm" placeholder="بيان / جهاز / مستلزمات...">
+            </td>
+            <td><span class="badge bg-dark font-monospace">${escapeHtmlCompany(company.account_code)}</span></td>
+            <td>641 (صالة العمليات)</td>
+            <td>
+                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="removeCompanyCreditorRow(this)">
+                    <i class="fas fa-trash-alt me-1"></i> حذف
+                </button>
+            </td>
+            <td>
+                <input type="number" step="any" min="0" name="company_creditors[${idx}][amount]"
+                       class="form-control form-control-sm text-center fw-bold text-primary sheet-input company-creditor-amount"
+                       value="0" oninput="recalcSheet()">
+            </td>
+        `;
+        anchor.parentNode.insertBefore(tr, anchor);
+        const amountInput = tr.querySelector('.company-creditor-amount');
+        if (amountInput) {
+            amountInput.focus();
+            amountInput.select();
+        }
+        recalcSheet();
+    }
+
+    function removeCompanyCreditorRow(btn) {
+        const row = btn.closest('tr.company-creditor-row');
+        if (row) {
+            row.remove();
+            recalcSheet();
+        }
+    }
+
+    (function initCompanyCreditorSearch() {
+        const input = document.getElementById('companyCreditorSearchInput');
+        const dropdown = document.getElementById('companyCreditorDropdown');
+        if (!input || !dropdown) return;
+
+        function renderMatches(query) {
+            const q = (query || '').trim().toLowerCase();
+            const matches = creditorCompaniesDataset.filter(c => {
+                if (!q) return true;
+                return (c.name || '').toLowerCase().includes(q)
+                    || (c.account_code || '').toLowerCase().includes(q)
+                    || (c.category || '').toLowerCase().includes(q);
+            }).slice(0, 15);
+
+            if (matches.length === 0) {
+                dropdown.innerHTML = '<div class="list-group-item text-muted small">لا توجد شركة مطابقة — أضفها أولاً من واجهة الشركات</div>';
+                dropdown.classList.remove('d-none');
+                return;
+            }
+
+            dropdown.innerHTML = matches.map(c => `
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 company-search-pick" data-company-id="${c.id}">
+                    <div class="text-start">
+                        <div class="fw-bold text-dark">${escapeHtmlCompany(c.name)}</div>
+                        <small class="text-muted">${escapeHtmlCompany(c.category || 'شركة دائنة')}</small>
+                    </div>
+                    <span class="badge bg-dark font-monospace">${escapeHtmlCompany(c.account_code)}</span>
+                </button>
+            `).join('');
+
+            dropdown.classList.remove('d-none');
+            dropdown.querySelectorAll('.company-search-pick').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const compId = parseInt(this.dataset.companyId, 10);
+                    const picked = creditorCompaniesDataset.find(item => item.id === compId);
+                    if (picked) {
+                        addCompanyCreditorRow(picked);
+                    }
+                    input.value = '';
+                    dropdown.classList.add('d-none');
+                });
+            });
+        }
+
+        input.addEventListener('focus', () => renderMatches(input.value));
+        input.addEventListener('input', () => renderMatches(input.value));
+        document.addEventListener('click', (e) => {
+            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                dropdown.classList.add('d-none');
+            }
+        });
+    })();
 </script>
 @endsection

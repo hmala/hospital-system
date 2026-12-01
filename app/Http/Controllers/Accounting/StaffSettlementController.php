@@ -23,6 +23,8 @@ class StaffSettlementController extends Controller
      */
     public function index(Request $request)
     {
+        app(FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
+
         $user = auth()->user();
         if ($user && ! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant']) && ! $user->can('view staff settlements')) {
             abort(403, 'غير مصرح لك بالوصول لشاشة تسوية وكشوفات الكوادر الطبية.');

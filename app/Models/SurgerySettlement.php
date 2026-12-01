@@ -63,4 +63,163 @@ class SurgerySettlement extends Model
     {
         return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
     }
+
+    /**
+     * توحيد وقراءة بنود التوزيع المالي الـ 18 من مصدر واحد موثوق لشاشات التقسيم والترحيل والطباعة والقيد المحاسبي.
+     *
+     * @return array<string, float|bool>
+     */
+    public function getNormalizedDistribution(): array
+    {
+        $totalAmount = (float) ($this->total_paid_amount > 0 ? $this->total_paid_amount : $this->total_patient_fee);
+        $breakdown = is_array($this->distribution_breakdown) ? $this->distribution_breakdown : [];
+
+        $surgeonShare = (float) $this->surgeon_share;
+        $anesthesiologistShare = (float) $this->anesthesiologist_share;
+        $surgicalAssistantShare = (float) $this->surgical_assistant_share;
+        $anesthesiaAssistantShare = (float) $this->anesthesia_assistant_share;
+        $theaterAttendantShare = (float) ($this->theater_attendant_share ?? 0);
+        $devicesCost = (float) $this->devices_cost;
+        $consumablesCost = (float) $this->or_consumables_cost + (float) $this->ward_consumables_cost;
+        $otherFees = (float) $this->other_fees;
+        $roomFee = (float) $this->room_fee;
+        $hiBankLoanInterest = (float) ($breakdown['hi_bank_loan_interest'] ?? 0);
+        $hiInsuranceProfit = (float) ($breakdown['hi_insurance_profit'] ?? 0);
+        $hiMiscRevenue = (float) ($breakdown['hi_misc_revenue'] ?? 0);
+        $moiFeeAmount = (float) ($breakdown['moi_fee_amount'] ?? 0);
+        // أي قيمة قديمة مخزنة لـ moi_hospital_net_revenue تُضم تلقائياً لإيراد الصالة (4312111) للحفاظ على توازن الشيتات السابقة
+        $legacyMoiHospitalNetRevenue = (float) ($breakdown['moi_hospital_net_revenue'] ?? 0);
+        $orFee = (float) $this->or_fee + $legacyMoiHospitalNetRevenue;
+        $hospitalShare = (float) $this->hospital_share;
+
+        $companyCreditors = collect(is_array($breakdown['company_creditors'] ?? null) ? $breakdown['company_creditors'] : [])
+            ->map(function ($item): array {
+                return [
+                    'company_id' => (int) ($item['company_id'] ?? 0),
+                    'company_name' => (string) ($item['company_name'] ?? ''),
+                    'account_id' => isset($item['account_id']) ? (int) $item['account_id'] : null,
+                    'account_code' => (string) ($item['account_code'] ?? ''),
+                    'amount' => round((float) ($item['amount'] ?? 0), 2),
+                    'note' => (string) ($item['note'] ?? ''),
+                ];
+            })
+            ->filter(fn (array $item): bool => $item['amount'] > 0)
+            ->values()
+            ->all();
+        $companyCreditorsTotal = round((float) collect($companyCreditors)->sum('amount'), 2);
+
+        if (array_key_exists('lab_cost_share', $breakdown) || array_key_exists('radiology_cost_share', $breakdown)) {
+            $labShare = (float) ($breakdown['lab_cost_share'] ?? 0);
+            $radShare = (float) ($breakdown['radiology_cost_share'] ?? 0);
+        } else {
+            $knownSum = $surgeonShare
+                + $anesthesiologistShare
+                + $surgicalAssistantShare
+                + $anesthesiaAssistantShare
+                + $theaterAttendantShare
+                + $devicesCost
+                + $consumablesCost
+                + $otherFees
+                + $roomFee
+                + $hiBankLoanInterest
+                + $hiInsuranceProfit
+                + $hiMiscRevenue
+                + $moiFeeAmount
+                + $companyCreditorsTotal
+                + $orFee
+                + $hospitalShare;
+
+            $unexplainedGap = round($totalAmount - $knownSum, 2);
+            $labShare = 0.0;
+            $radShare = 0.0;
+
+            if ($unexplainedGap > 0.01 && ! $this->additional_operation_id && $this->surgery) {
+                $this->surgery->loadMissing(['labTests.labTest', 'radiologyTests.radiologyType']);
+
+                $sumLab = fn ($items): float => (float) $items->sum(
+                    fn ($lt) => (float) (($lt->included_deductible_price ?? 0) > 0 ? $lt->included_deductible_price : ($lt->labTest?->price ?? 0))
+                );
+                $sumRad = fn ($items): float => (float) $items->sum(
+                    fn ($rt) => (float) (($rt->included_deductible_price ?? 0) > 0 ? $rt->included_deductible_price : ($rt->radiologyType?->base_price ?? 0))
+                );
+
+                $legacyAllLab = $sumLab($this->surgery->labTests);
+                $legacyAllRad = $sumRad($this->surgery->radiologyTests);
+                $legacyPkgLab = $sumLab($this->surgery->labTests->where('is_package_included', true));
+                $legacyPkgRad = $sumRad($this->surgery->radiologyTests->where('is_package_included', true));
+
+                foreach ([[$legacyAllLab, $legacyAllRad], [$legacyPkgLab, $legacyPkgRad]] as [$candLab, $candRad]) {
+                    if ($candLab + $candRad <= 0) {
+                        continue;
+                    }
+                    if (abs($unexplainedGap - ($candLab + $candRad)) < 0.01) {
+                        $labShare = $candLab;
+                        $radShare = $candRad;
+                        break;
+                    }
+                    if ($candLab > 0 && abs($unexplainedGap - $candLab) < 0.01) {
+                        $labShare = $candLab;
+                        break;
+                    }
+                    if ($candRad > 0 && abs($unexplainedGap - $candRad) < 0.01) {
+                        $radShare = $candRad;
+                        break;
+                    }
+                }
+            }
+        }
+
+        $totalAllocated = round(
+            $surgeonShare
+            + $anesthesiologistShare
+            + $surgicalAssistantShare
+            + $anesthesiaAssistantShare
+            + $theaterAttendantShare
+            + $devicesCost
+            + $labShare
+            + $radShare
+            + $consumablesCost
+            + $otherFees
+            + $roomFee
+            + $hiBankLoanInterest
+            + $hiInsuranceProfit
+            + $hiMiscRevenue
+            + $moiFeeAmount
+            + $companyCreditorsTotal
+            + $orFee
+            + $hospitalShare,
+            2
+        );
+
+        $difference = round($totalAmount - $totalAllocated, 2);
+        $isBalanced = abs($difference) < 0.01;
+        $hospitalTotalShare = round($orFee + $hospitalShare + $hiMiscRevenue, 2);
+
+        return [
+            'total_amount' => $totalAmount,
+            'surgeon_share' => $surgeonShare,
+            'anesthesiologist_share' => $anesthesiologistShare,
+            'surgical_assistant_share' => $surgicalAssistantShare,
+            'anesthesia_assistant_share' => $anesthesiaAssistantShare,
+            'theater_attendant_share' => $theaterAttendantShare,
+            'devices_cost' => $devicesCost,
+            'lab_cost_share' => $labShare,
+            'radiology_cost_share' => $radShare,
+            'consumables_cost' => $consumablesCost,
+            'other_fees' => $otherFees,
+            'room_fee' => $roomFee,
+            'hi_bank_loan_interest' => $hiBankLoanInterest,
+            'hi_insurance_profit' => $hiInsuranceProfit,
+            'hi_misc_revenue' => $hiMiscRevenue,
+            'moi_fee_amount' => $moiFeeAmount,
+            'company_creditors' => $companyCreditors,
+            'company_creditors_total' => $companyCreditorsTotal,
+            'or_fee' => $orFee,
+            'hospital_share' => $hospitalShare,
+            'total_allocated' => $totalAllocated,
+            'difference' => $difference,
+            'is_balanced' => $isBalanced,
+            'hospital_total_share' => $hospitalTotalShare,
+        ];
+    }
 }

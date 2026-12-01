@@ -118,7 +118,7 @@
                     <ul class="nav nav-pills flex-nowrap overflow-auto pb-1" style="white-space: nowrap;">
                         <li class="nav-item me-2">
                             <a class="nav-link px-3 py-2 fw-semibold {{ $activeTab === 'ready' ? 'active bg-success' : 'text-dark bg-light' }}"
-                               href="{{ route('accountant.surgeries.index', array_merge(request()->query(), ['tab' => 'ready'])) }}">
+                               href="{{ route('accountant.surgeries.index', array_merge(request()->except('page'), ['tab' => 'ready'])) }}">
                                 <i class="fas fa-check-circle me-1"></i>
                                 جاهزة للتسوية
                                 <span class="badge bg-white text-dark ms-1">{{ $counts['ready'] }}</span>
@@ -126,7 +126,7 @@
                         </li>
                         <li class="nav-item me-2">
                             <a class="nav-link px-3 py-2 fw-semibold {{ $activeTab === 'inpatient' ? 'active bg-info text-white' : 'text-dark bg-light' }}"
-                               href="{{ route('accountant.surgeries.index', array_merge(request()->query(), ['tab' => 'inpatient'])) }}">
+                               href="{{ route('accountant.surgeries.index', array_merge(request()->except('page'), ['tab' => 'inpatient'])) }}">
                                 <i class="fas fa-bed me-1"></i>
                                 قيد الرقود والمتابعة
                                 <span class="badge bg-white text-dark ms-1">{{ $counts['inpatient'] }}</span>
@@ -134,7 +134,7 @@
                         </li>
                         <li class="nav-item me-2">
                             <a class="nav-link px-3 py-2 fw-semibold {{ $activeTab === 'settled' ? 'active bg-primary' : 'text-dark bg-light' }}"
-                               href="{{ route('accountant.surgeries.index', array_merge(request()->query(), ['tab' => 'settled'])) }}">
+                               href="{{ route('accountant.surgeries.index', array_merge(request()->except('page'), ['tab' => 'settled'])) }}">
                                 <i class="fas fa-lock me-1"></i>
                                 شيتات مسواة
                                 <span class="badge bg-white text-dark ms-1">{{ $counts['settled'] }}</span>
@@ -142,7 +142,7 @@
                         </li>
                         <li class="nav-item">
                             <a class="nav-link px-3 py-2 fw-semibold {{ $activeTab === 'pending_price' ? 'active bg-warning text-dark' : 'text-dark bg-light' }}"
-                               href="{{ route('accountant.surgeries.index', array_merge(request()->query(), ['tab' => 'pending_price'])) }}">
+                               href="{{ route('accountant.surgeries.index', array_merge(request()->except('page'), ['tab' => 'pending_price'])) }}">
                                 <i class="fas fa-tag me-1"></i>
                                 معلقة للتسعير
                                 <span class="badge bg-white text-dark ms-1">{{ $counts['pending_price'] }}</span>
@@ -214,7 +214,7 @@
                                     <td>
                                         <div class="fw-bold text-dark">{{ $patientUser?->name ?? 'غير محدد' }}</div>
                                         <div class="text-muted small">
-                                            <span><i class="fas fa-id-card-alt me-1"></i>{{ $surgery->patient?->national_id ?? $surgery->patient?->medical_number ?? 'لا يوجد' }}</span>
+                                            <span><i class="fas fa-id-card-alt me-1"></i>{{ $surgery->patient?->national_id ?? $surgery->patient?->medical_record_number ?? 'لا يوجد' }}</span>
                                             @if($patientUser?->phone)
                                                 <span class="ms-2"><i class="fas fa-phone-alt me-1"></i>{{ $patientUser->phone }}</span>
                                             @endif

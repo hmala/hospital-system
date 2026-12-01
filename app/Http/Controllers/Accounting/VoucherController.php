@@ -10,6 +10,7 @@ use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
 use App\Models\Accounting\JournalEntryLine;
+use App\Services\Accounting\FinancialRoutingService;
 use App\Services\Accounting\TafqeetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,8 @@ class VoucherController extends Controller
 {
     public function index(Request $request)
     {
+        app(FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
+
         $query = JournalEntry::with(['lines.account', 'lines.costCenter', 'postedBy'])
             ->where('company_id', 1);
 
@@ -60,6 +63,9 @@ class VoucherController extends Controller
 
     public function create(string $type = 'journal')
     {
+        $routingService = app(FinancialRoutingService::class);
+        $routingService->ensurePrivateCreditorsSplit();
+
         $validTypes = ['journal', 'receipt', 'payment'];
         if (! in_array($type, $validTypes)) {
             $type = 'journal';
@@ -92,10 +98,16 @@ class VoucherController extends Controller
             ->get();
 
         $assistants = \App\Models\SurgicalAssistant::where('is_active', true)->get();
+        $creditorCompanies = \App\Models\Accounting\CreditorCompany::with('account')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+        $suppliers = \App\Models\Supplier::orderBy('name')->get();
 
-        $doctorPayableAcc = Account::where('code', '23214')->first();
+        $doctorPayableAcc = $routingService->resolveDoctorPayableAccount();
+        $supplierPayableAcc = $routingService->resolveSupplierPayableAccount();
 
-        // تجهيز بيانات البحث الشامل Omni-Search (حسابات + أطباء + مساعدين)
+        // تجهيز بيانات البحث الشامل Omni-Search (حسابات + أطباء + مساعدين + شركات دائنة ومجهزين)
         $omniSearchData = [];
 
         foreach ($accounts as $acc) {
@@ -117,12 +129,12 @@ class VoucherController extends Controller
                 $omniSearchData[] = [
                     'account_id' => $doctorPayableAcc->id,
                     'doctor_id' => $doc->id,
-                    'code' => '23214',
+                    'code' => $doctorPayableAcc->code,
                     'name' => 'د. '.$docName,
                     'subtitle' => 'طبيب: '.($doc->specialization ?? ($doc->department?->name ?? 'استشاري/جراح')),
                     'balance' => (float) ($doc->financialAccount?->balance ?? 0),
                     'type' => 'doctor',
-                    'search_text' => '23214 '.$docName.' '.$doc->specialization.' طبيب دكتور',
+                    'search_text' => $doctorPayableAcc->code.' 23214 '.$docName.' '.$doc->specialization.' طبيب دكتور',
                 ];
             }
 
@@ -130,12 +142,43 @@ class VoucherController extends Controller
                 $omniSearchData[] = [
                     'account_id' => $doctorPayableAcc->id,
                     'doctor_id' => null,
-                    'code' => '23214',
+                    'code' => $doctorPayableAcc->code,
                     'name' => $ast->name,
                     'subtitle' => 'مساعد صالة: '.($ast->type === 'anesthesia' ? 'تخدير' : ($ast->type === 'theater_attendant' ? 'معين صالة' : 'مساعد جراح')),
                     'balance' => 0.0,
                     'type' => 'assistant',
-                    'search_text' => '23214 '.$ast->name.' مساعد كادر صالة',
+                    'search_text' => $doctorPayableAcc->code.' 23214 '.$ast->name.' مساعد كادر صالة',
+                ];
+            }
+        }
+
+        foreach ($creditorCompanies as $comp) {
+            if (! $comp->account) {
+                continue;
+            }
+            $omniSearchData[] = [
+                'account_id' => $comp->account->id,
+                'doctor_id' => null,
+                'code' => $comp->account->code,
+                'name' => $comp->name,
+                'subtitle' => 'شركة دائنة (232142): '.($comp->category ?: ($comp->phone ?: 'حساب شركة معتمد')),
+                'balance' => $comp->account->getBalance(),
+                'type' => 'company',
+                'search_text' => $comp->account->code.' 232142 23214 '.$comp->name.' '.($comp->category ?? '').' شركة دائنون',
+            ];
+        }
+
+        if ($supplierPayableAcc) {
+            foreach ($suppliers as $sup) {
+                $omniSearchData[] = [
+                    'account_id' => $supplierPayableAcc->id,
+                    'doctor_id' => null,
+                    'code' => $supplierPayableAcc->code,
+                    'name' => $sup->name,
+                    'subtitle' => 'مورد مخزني: '.($sup->contact_person ?: ($sup->phone ?: 'توريد ومشتريات')),
+                    'balance' => 0.0,
+                    'type' => 'supplier',
+                    'search_text' => $supplierPayableAcc->code.' 23214 '.$sup->name.' شركة مذخر مجهز مورد',
                 ];
             }
         }
