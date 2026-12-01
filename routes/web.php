@@ -407,6 +407,7 @@ Route::middleware(['auth'])->group(function () {
         Route::middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|edit purchases'])->group(function () {
             Route::get('/{purchase}/edit', [\App\Http\Controllers\PurchaseController::class, 'edit'])->name('edit');
             Route::put('/{purchase}', [\App\Http\Controllers\PurchaseController::class, 'update'])->name('update');
+            Route::post('/{purchase}/receive', [\App\Http\Controllers\PurchaseController::class, 'receive'])->name('receive');
         });
         Route::delete('/{purchase}', [\App\Http\Controllers\PurchaseController::class, 'destroy'])
             ->middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|delete purchases'])
@@ -430,6 +431,16 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/inventory/expiring', [\App\Http\Controllers\InventoryController::class, 'expiring'])
             ->name('inventory.expiring');
+
+        Route::prefix('inventory/opening-balance')->name('inventory.opening-balance.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'index'])->name('index');
+            Route::get('/create', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'create'])->name('create');
+            Route::post('/', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'store'])->name('store');
+            Route::get('/{batch}/edit', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'edit'])->name('edit');
+            Route::put('/{batch}', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'update'])->name('update');
+            Route::delete('/{batch}', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'destroy'])->name('destroy');
+            Route::post('/migrate/{purchase}', [\App\Http\Controllers\InventoryOpeningBalanceController::class, 'migrateLegacyPurchase'])->name('migrate');
+        });
     });
 
     Route::prefix('stock-transfers')->name('stock-transfers.')->middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|manage nicu store|view stock transfers|view stock transfer requests|create stock transfer requests|nurse|head_nurse|nicu_nurse|nicu_doctor|nicu_staff|icu_nurse|surgery_staff|surgery_nurse|anesthesia|surgeon'])->group(function () {

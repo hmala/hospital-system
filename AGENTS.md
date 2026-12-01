@@ -56,6 +56,45 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-01 — المرحلة 355: بناء نظام الاستلام المخزني المرحلي لفواتير الشراء، الفصل بين التوثيق المالي والتوريد الفعلي، وأزرار الإيداع المباشر بالمستودع Two-Stage Staged Purchase Receiving Workflow, Goods Receipt Note GRN, Pending Invoices & Main Warehouse Deposit Buttons)
+
+### Done
+- **قاعدة البيانات ونموذج المشتريات ([Purchase.php](file:///c:/wamp64/www/hospital-system/app/Models/Purchase.php), [migration](file:///c:/wamp64/www/hospital-system/database/migrations/2026_12_01_000003_make_received_at_nullable_in_purchases_table.php))**:
+  * جعل عمود `received_at` يقبل `NULL` لتمييز الفواتير المعلقة مالياً عن الفواتير المستلمة والموردة فعلياً للمخزن.
+- **متحكم المشتريات والمنطق البرمجي ([PurchaseController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/PurchaseController.php))**:
+  * دعم خيارين عند إنشاء الفاتورة: "استلام وتوريد فوري" أو "حفظ كمسودة بانتظار الاستلام الفعلي".
+  * بناء دالة الاستلام `receive(Purchase $purchase)`: التحقق من عدم الاستلام المسبق، إيداع المواد في المخزن الرئيسي، توليد الباركودات وحركات الشراء، وتحديث `received_at = now()`.
+  * مرونة التعديل والحذف للفواتير المعلقة دون قيود الوجبات.
+- **الواجهات والتنقل ([purchases/create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/purchases/create.blade.php), [purchases/show.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/purchases/show.blade.php), [purchases/index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/purchases/index.blade.php))**:
+  * زري حفظ في استمارة الشراء (فوري أو معلق).
+  * شريط تنبيه وزر أخضر بارز `[ 📥 إيداع المواد في المخزن الرئيسي الآن ]` في صفحة تفاصيل الفاتورة وقائمتها العامة.
+- **مسارات النظام والاختبارات الآلية ([PurchaseStagedReceiptTest.php](file:///c:/wamp64/www/hospital-system/tests/Feature/PurchaseStagedReceiptTest.php))**:
+  * تسجيل مسار `purchases.receive` في `routes/web.php`.
+  * اجتياز اختبار الميزة الشامل (3 passed, 24 assertions) وفحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
+## Session log (2026-12-01 — المرحلة 354: بناء نظام الرصيد الافتتاحي للمخزون والمستودع الطبي، الفصل التام عن فواتير المشتريات التجارية، حماية كميات الأقسام وترحيل الفواتير التأسيسية Dedicated Inventory Opening Balance System, Decoupled Commercial Purchasing, Department Committed Stock Safety & Legacy Purchase Migration)
+
+### Done
+- **قاعدة البيانات ونموذج الوجبات المخزنية ([StockBatch.php](file:///c:/wamp64/www/hospital-system/app/Models/StockBatch.php), [migration](file:///c:/wamp64/www/hospital-system/database/migrations/2026_12_01_000001_add_is_opening_balance_to_stock_batches_table.php))**:
+  * إضافة عمود `is_opening_balance` (boolean, default false, indexed) لجدول `stock_batches`.
+  * تحديث `$fillable` و `$casts` وإضافة نطاق الاستعلام `scopeOpeningBalance`.
+  * حركات المخزون تُسجل بنوع مخصص `type = 'opening_balance'`.
+- **متحكم الرصيد الافتتاحي والمنطق البرمجي ([InventoryOpeningBalanceController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InventoryOpeningBalanceController.php))**:
+  * **عرض وإدارة الأرصدة (`index`)**: تصفية حسب الموقع (المخزن الرئيسي أو الأقسام الفرعية)، بحث سريع، وحساب لحظي لـ: عدد المواد المسجلة، إجمالي الكميات التأسيسية، المتبقي الفعلي بالمخزن، وإجمالي رأس المال التأسيسي.
+  * **إضافة رصيد افتتاحي (`create` & `store`)**: دعم إدخال مواد متعددة دفعة واحدة، توليد باركود افتتاحي `PRD-{id}-OB{loc}-L{idx}`، وتسجيل حركة افتتاحية تأسيسية.
+  * **التعديل الآمن وحماية حركات الأقسام (`edit` & `update`)**: حساب الكميات المحولة أو المصروفة للأقسام، وفرض حد أدنى للكمية الجديدة يمنع تقليل الرصيد الافتتاحي عن الكميات المحولة سلفاً لحماية تكامل المخزون مع دعم تعديل "المتبقي على الرف بالمخزن" مباشرة والمزامنة الثنائية.
+  * **الحذف الآمن (`destroy`)**: السماح بحذف الرصيد فقط في حال عدم خروج أو صرف أي مادة منه.
+  * **أداة ترحيل الفاتورة التأسيسية السابقة (`migrateLegacyPurchase`)**: تحويل وجبات الفاتورة رقم 0 (Purchase #7) تلقائياً إلى رصيد افتتاحي رسمي وفك ارتباطها بسجلات الديون التجارية.
+- **الواجهات الأمامية والتنقل ([index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inventory/opening-balance/index.blade.php), [create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inventory/opening-balance/create.blade.php), [edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inventory/opening-balance/edit.blade.php), [inventory/index.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inventory/index.blade.php))**:
+  * تصميم واجهات عصرية ومتجاوبة بالكامل لـ `index` و `create` و `edit`.
+  * إضافة بطاقة تنبيه ذكية لترحيل الفاتورة 7 بضغطة زر واحدة.
+  * إضافة زر `[ ⚖️ الرصيد الافتتاحي ]` في ترويسة إدارة المخزون الرئيسية (`/inventory`).
+- **مسارات النظام والصلاحيات ([routes/web.php](file:///c:/wamp64/www/hospital-system/routes/web.php))**:
+  * تسجيل مجموعة مسارات `inventory.opening-balance.*` (7 مسارات) تحت صلاحية `manage inventory` و `view inventory`.
+- **ضمان الجودة والاختبارات الآلية ([InventoryOpeningBalanceTest.php](file:///c:/wamp64/www/hospital-system/tests/Feature/InventoryOpeningBalanceTest.php))**:
+  * كتابة واجتياز اختبار ميزة شامل يغطي: العرض، التخزين، التعديل المباشر، حماية الكميات المحولة، الحذف الآمن، وترحيل الفاتورة التأسيسية (6 passed, 37 assertions).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-12-01 — المرحلة 353: فصل عرض وتسديد وتقسيم العمليات الإضافية كصفوف وعمليات مستقلة داخل نفس الحجز والكاشير والحسابات، وإصلاح احتساب الضمان والكاش في شاشة الدفع Independent Additional Operations Rows in Surgery Cashier, Dual Accountant Settlement Sheets & Staff Payout Separation)
 
 ### Done

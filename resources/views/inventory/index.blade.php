@@ -89,6 +89,9 @@
                             </div>
                         </div>
                         <div class="d-flex gap-2">
+                            <a href="{{ route('inventory.opening-balance.index') }}" class="btn btn-outline-primary px-4 py-2 rounded-pill fw-bold">
+                                <i class="fas fa-balance-scale me-2"></i>الرصيد الافتتاحي
+                            </a>
                             <a href="{{ route('inventory.expiring') }}" class="btn btn-outline-danger px-4 py-2 rounded-pill fw-bold">
                                 <i class="fas fa-calendar-times me-2"></i>تنبيهات الصلاحية
                             </a>

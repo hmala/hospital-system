@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Builder;
 
 class StockBatch extends Model
 {
@@ -25,12 +25,14 @@ class StockBatch extends Model
         'received_at',
         'original_received_at',
         'parent_batch_id',
+        'is_opening_balance',
     ];
 
     protected $casts = [
         'expiry_date' => 'date',
         'received_at' => 'datetime',
         'original_received_at' => 'datetime',
+        'is_opening_balance' => 'boolean',
     ];
 
     public function product()
@@ -71,6 +73,11 @@ class StockBatch extends Model
     public function scopeFefo(Builder $query)
     {
         return $query->orderByRaw('expiry_date IS NULL, expiry_date ASC, COALESCE(original_received_at, received_at) ASC');
+    }
+
+    public function scopeOpeningBalance(Builder $query)
+    {
+        return $query->where('is_opening_balance', true);
     }
 
     public function movements()

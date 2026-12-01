@@ -9,19 +9,59 @@
                 <p class="text-muted mb-0">عرض بيانات الفاتورة والمحتويات المرتبطة بها.</p>
             </div>
             <div class="d-flex flex-column flex-sm-row gap-2 text-md-end">
+                @if(!$purchase->received_at)
+                <form action="{{ route('purchases.receive', $purchase) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من استلام وتوريد كافة المواد إلى المخزن الرئيسي الآن؟');" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-success fw-bold shadow-sm rounded-pill px-3">
+                        <i class="fas fa-boxes me-1"></i>استلام وتوريد للمخزن
+                    </button>
+                </form>
+                @endif
                 <a href="{{ route('purchases.edit', $purchase) }}" class="btn btn-warning text-dark fw-semibold">
                     <i class="fas fa-edit me-1"></i>تعديل الفاتورة
                 </a>
+                @if($purchase->received_at)
                 <a href="{{ route('barcodes.purchase', $purchase) }}" class="btn btn-outline-info">
                     <i class="fas fa-barcode me-1"></i>طباعة الباركودات
                 </a>
                 <a href="{{ route('stock-transfers.returns.create', ['purchase_id' => $purchase->id]) }}" class="btn btn-outline-primary">
                     <i class="fas fa-undo-alt me-1"></i>إرجاع للمخزن الرئيسي
                 </a>
+                @endif
                 <a href="{{ route('purchases.index') }}" class="btn btn-outline-secondary">رجوع إلى القائمة</a>
             </div>
         </div>
         <div class="card-body p-4">
+            @if(session('success'))
+            <div class="alert alert-success border-0 shadow-sm rounded-3 mb-4">
+                <i class="fas fa-check-circle me-2"></i>{{ session('success') }}
+            </div>
+            @endif
+
+            @if(session('error'))
+            <div class="alert alert-danger border-0 shadow-sm rounded-3 mb-4">
+                <i class="fas fa-exclamation-circle me-2"></i>{{ session('error') }}
+            </div>
+            @endif
+
+            @if(!$purchase->received_at)
+            <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 p-4 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3" style="background: #fffbeb;">
+                <div>
+                    <h5 class="fw-bold mb-1 text-warning-emphasis">
+                        <i class="fas fa-boxes me-2"></i>فاتورة مشتريات معلقة (لم يتم إيداع المواد بالمخزن بعد)
+                    </h5>
+                    <p class="mb-0 text-muted">
+                        تم تسجيل بيانات الفاتورة بنجاح. بعد وصول الشحنة إلى المستودع ومطابقة البضاعة، اضغط الزر الأخضر لإيداع المواد في المخزن الرئيسي وتوليد باركوداتها.
+                    </p>
+                </div>
+                <form action="{{ route('purchases.receive', $purchase) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من استلام الشحنة وتوريد كافة المواد إلى المخزن الرئيسي الآن؟');">
+                    @csrf
+                    <button type="submit" class="btn btn-success btn-lg px-4 py-2 rounded-pill fw-bold shadow text-nowrap">
+                        <i class="fas fa-dolly-flatbed me-2"></i>إيداع المواد في المخزن الرئيسي الآن
+                    </button>
+                </form>
+            </div>
+            @endif
             <div class="row g-3 mb-4">
                 <div class="col-md-4">
                     <div class="border rounded-4 p-3">

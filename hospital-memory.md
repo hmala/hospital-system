@@ -79,6 +79,38 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+## 4. الحالة الحالية للمشروع (Current Project State)
+
+- **المرحلة 355 (2026-12-01 — `main`) — بناء نظام الاستلام المخزني المرحلي لفواتير الشراء، الفصل بين التوثيق المالي والتوريد الفعلي، وأزرار الإيداع المباشر بالمستودع (Two-Stage Staged Purchase Receiving Workflow, Goods Receipt Note GRN, Pending Invoices & Main Warehouse Deposit Buttons)**:
+  * **قاعدة البيانات ونموذج المشتريات (`purchases.received_at` nullable)**:
+    - إنشاء ميجريشن لجعل حقل `received_at` يقبل `NULL` لتمييز الفواتير المسجلة محاسبياً والتي لم تُستلم أو تودع في المستودع بعد.
+  * **التحكم والمنطق البرمجي (`PurchaseController.php`)**:
+    - ترقية دالة `store`: دعم خياري الحفظ "استلام فوري وتوريد للمخزن" (`receive_now = 1`)، أو "حفظ كمسودة بانتظار وصول الشحنة" (`receive_now = 0`).
+    - بناء دالة `receive`: استقبال الشحنة، توليد وجبات المخزن الرئيسي وباركوداتها، تسجيل حركات الشراء وتحديث `received_at = now()`.
+    - معالجة التعديل والحذف المرن للفواتير المعلقة دون أي قيود لحركات المخزون.
+  * **الواجهات والتنقل (`purchases/create.blade.php`, `purchases/show.blade.php`, `purchases/index.blade.php`)**:
+    - إضافة زري الحفظ في استمارة الشراء.
+    - إضافة بانر وزر أخضر بارز `[ 📥 إيداع المواد في المخزن الرئيسي الآن ]` في صفحة تفاصيل الفاتورة وقائمتها العامة.
+  * **الاختبارات الآلية وضمان الجودة (`tests/Feature/PurchaseStagedReceiptTest.php`)**:
+    - كتابة واجتياز اختبار ميزة شامل (3 passed, 24 assertions) وفحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
+- **المرحلة 354 (2026-12-01 — `main`) — بناء نظام الرصيد الافتتاحي للمخزون والمستودع الطبي، الفصل التام عن فواتير المشتريات التجارية، حماية كميات الأقسام وترحيل الفواتير التأسيسية (Dedicated Inventory Opening Balance System, Decoupled Commercial Purchasing, Department Committed Stock Safety & Legacy Purchase Migration)**:
+  * **قاعدة البيانات وموديل الوجبات (`StockBatch.php` & migration)**:
+    - إضافة عمود `is_opening_balance` (boolean, default false, indexed) في `stock_batches`.
+    - تحديث الموديل ونطاق `scopeOpeningBalance` وحركات المخزون بنوع `type = 'opening_balance'`.
+  * **متحكم الرصيد الافتتاحي والمنطق البرمجي (`InventoryOpeningBalanceController.php`)**:
+    - بناء واجهة عرض وإدارة الأرصدة التأسيسية مع إحصائيات رأس المال التأسيسي وفلتر المخازن والبحث.
+    - إضافة أرصدة افتتاحية جديدة متعددة الأسطر مع توليد باركودات تأسيسية `PRD-{id}-OB{loc}-L{idx}`.
+    - تعديل الرصيد الافتتاحي مع دعم إدخال "الرصيد الفعلي المتوفر بالمخزن حالياً (على الرف)" مباشرة والمزامنة الثنائية وحماية كميات الأقسام.
+    - الحذف الآمن في حال عدم استهلاك أي كمية من الوجبة.
+    - أداة برمجية ذكية لترحيل الفاتورة التأسيسية السابقة رقم 0 (Purchase #7) وتحويل وجباتها تلقائياً إلى رصيد افتتاحي رسمي.
+  * **الواجهات والتنقل (`opening-balance/index.blade.php`, `create.blade.php`, `edit.blade.php`, `inventory/index.blade.php`)**:
+    - تصميم واجهات عصرية ومتجاوبة للرصيد الافتتاحي وإبراز زر الوصول في ترويسة إدارة المخزون الرئيسية.
+  * **المسارات والاختبارات الآلية (`tests/Feature/InventoryOpeningBalanceTest.php`)**:
+    - تسجيل 7 مسارات جديدة في `routes/web.php` تحت صلاحيات `manage inventory`.
+    - كتابة واجتياز اختبار ميزة شامل من 6 سيناريوهات (6 passed, 37 assertions).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 - **المرحلة 353 (2026-12-01 — `main`) — فصل عرض وتسديد وتقسيم العمليات الإضافية كصفوف وعمليات مستقلة داخل نفس الحجز والكاشير والحسابات، وإصلاح احتساب الضمان والكاش في شاشة الدفع (Independent Additional Operations Rows in Surgery Cashier, Dual Accountant Settlement Sheets & Staff Payout Separation)**:
   * **قاعدة البيانات والموديلات (`SurgeryAdditionalOperation`, `SurgerySettlement`, `Surgery`)**:
     - إضافة أعمدة تتبع الدفع (`payment_status`, `paid_amount`, `payment_id`) في `surgery_additional_operations`، وحقل `additional_operation_id` في `surgery_settlements` لتمكين وجود شيت تصفية وقيد ترحيل محاسبي مستقل لكل عملية داخل نفس الحجز.
@@ -109,6 +141,9 @@
     - حماية مستحقات الأطباء المصروفة مسبقاً (`status = paid`) من الحذف العشوائي عند فتح الوصل، واستبعاد الوصولات الملغاة والمسترجعة من كشوفات وإكسل مطالبات التأمين.
   * **ضمان الجودة والاختبارات الآلية**:
     - كتابة واجتياز حزمة الاختبارات الشاملة `tests/Feature/CashierAccountingUnifiedPipelineAndMoiFixesTest.php` واجتياز 29 اختبار ميزة مترابطاً (196 assertions) بنجاح تام، وتنسيق الكود بـ `Laravel Pint` (PASS).
+    - كتابة واجتياز اختبار ميزة شامل من 6 سيناريوهات (6 passed, 33 assertions).
+    - فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+>>>>>>> Stashed changes
 
 - **المرحلة 351 (2026-11-30 — `main`) — إتمام واجهة استرجاع وتسوية العمليات الجراحية الملغاة وتفعيل تفاعل أزرار (مشمول/منفصل) وحساب الاستقطاع المالي بدقة (Cancelled Surgery Settlement & Partial Refund Interactivity, Package Inclusion Controls & Negative Voucher Issuance)**:
   * **تفعيل التفاعل الحي للأزرار وأدوات التحكم (`payment-form.blade.php`)**:

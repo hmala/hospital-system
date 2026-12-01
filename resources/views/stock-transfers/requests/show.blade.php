@@ -55,10 +55,13 @@
                             $stockTransferRequest->requested_by == $user?->id ||
                             ($user?->location_id && $stockTransferRequest->to_location_id == $user->location_id)
                         );
+                        $isReturnToMain = $stockTransferRequest->toLocation?->type === 'main';
                         $canConfirmReceipt = $stockTransferRequest->status === 'approved' && (
                             $isWarehouseAdmin ||
-                            $stockTransferRequest->requested_by == $user?->id ||
-                            ($isDestinationStaff && $isWardOrORStaff)
+                            (! $isReturnToMain && (
+                                $stockTransferRequest->requested_by == $user?->id ||
+                                ($isDestinationStaff && $isWardOrORStaff)
+                            ))
                         );
                         $isNursingUser = $user && $user->hasRole(['nurse', 'head_nurse', 'nicu_nurse', 'icu_nurse']);
                         $isSurgeryUser = $user && $user->hasRole(['surgery_staff', 'surgery_nurse']);

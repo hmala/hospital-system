@@ -38,6 +38,14 @@ class StockTransferController extends Controller
         return null;
     }
 
+    private function resolveMainLocation(): ?Location
+    {
+        return Location::where('type', 'main')
+            ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [Location::CODE_MAIN_WAREHOUSE])
+            ->orderBy('id')
+            ->first();
+    }
+
     public function indexRequests(Request $request)
     {
         $user = Auth::user();
@@ -51,7 +59,7 @@ class StockTransferController extends Controller
         $userLocation = null;
         if (! $isAdmin) {
             $effectiveSubLocation = $this->resolveEffectiveSubLocation($user);
-            $userLocationId = $effectiveSubLocation?->id ?: ($user?->location_id ?: $request->query('location_id'));
+            $userLocationId = $effectiveSubLocation?->id ?: $user?->location_id;
             if ($userLocationId) {
                 $userLocation = $effectiveSubLocation ?: Location::find($userLocationId);
             }
@@ -59,9 +67,11 @@ class StockTransferController extends Controller
             $query->where(function ($q) use ($user, $userLocationId) {
                 if ($userLocationId) {
                     $q->where('to_location_id', $userLocationId)
-                        ->orWhere('from_location_id', $userLocationId);
+                        ->orWhere('from_location_id', $userLocationId)
+                        ->orWhere('requested_by', $user?->id);
+                } else {
+                    $q->where('requested_by', $user?->id);
                 }
-                $q->orWhere('requested_by', $user?->id);
             });
         }
 
@@ -114,8 +124,13 @@ class StockTransferController extends Controller
         $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user?->location_id;
 
         // إذا كان المستخدم كادر تمريضي أو مسؤول عهدة قسم، نلزم الطلب بمخزنه لمنع التلاعب
-        if (! $isAdmin && $effectiveLocationId && $request->to_location_id != $effectiveLocationId) {
-            return back()->withInput()->withErrors(['to_location_id' => 'غير مصرح لك بطلب مواد لغير مخزن عهدتك المعتمد.']);
+        if (! $isAdmin) {
+            if (! $effectiveLocationId) {
+                abort(403, 'غير مصرح لك بإنشاء طلب مخزني بدون ارتباط حسابك بمخزن قسم.');
+            }
+            if ($request->to_location_id != $effectiveLocationId) {
+                return back()->withInput()->withErrors(['to_location_id' => 'غير مصرح لك بطلب مواد لغير مخزن عهدتك المعتمد.']);
+            }
         }
 
         $request->validate([
@@ -123,9 +138,10 @@ class StockTransferController extends Controller
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.qty' => 'required|integer|min:1',
+            'items.*.notes' => 'nullable|string|max:500',
         ]);
 
-        $mainLocation = Location::where('type', 'main')->first();
+        $mainLocation = $this->resolveMainLocation();
         if (! $mainLocation) {
             return back()->withInput()->withErrors(['to_location_id' => 'لا يوجد مخزن رئيسي متاح لإنشاء الطلب.']);
         }
@@ -138,10 +154,15 @@ class StockTransferController extends Controller
         $itemsPayload = [];
         foreach ($request->items as $item) {
             $qty = (int) $item['qty'];
-            $itemsPayload[] = array_merge($item, [
+            $entry = [
+                'product_id' => (int) $item['product_id'],
                 'qty' => $qty,
                 'original_qty' => $qty,
-            ]);
+            ];
+            if (! empty($item['notes'])) {
+                $entry['notes'] = trim((string) $item['notes']);
+            }
+            $itemsPayload[] = $entry;
         }
 
         StockTransferRequest::create([
@@ -235,9 +256,10 @@ class StockTransferController extends Controller
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.qty' => 'required|integer|min:1',
+            'items.*.notes' => 'nullable|string|max:500',
         ]);
 
-        $mainLocation = $stockTransferRequest->fromLocation ?: Location::where('type', 'main')->first();
+        $mainLocation = $stockTransferRequest->fromLocation ?: $this->resolveMainLocation();
         if (! $mainLocation) {
             return back()->withInput()->withErrors(['items' => 'لا يوجد مخزن رئيسي متاح للطلب.']);
         }
@@ -260,10 +282,15 @@ class StockTransferController extends Controller
                 }
             }
 
-            $itemsPayload[] = array_merge($preservedFields, $item, [
+            $entry = array_merge($preservedFields, [
+                'product_id' => (int) $item['product_id'],
                 'qty' => $qty,
                 'original_qty' => $qty,
             ]);
+            if (array_key_exists('notes', $item) && $item['notes'] !== null && $item['notes'] !== '') {
+                $entry['notes'] = trim((string) $item['notes']);
+            }
+            $itemsPayload[] = $entry;
         }
 
         $stockTransferRequest->update([
@@ -286,11 +313,23 @@ class StockTransferController extends Controller
             abort(403, 'غير مصرح لك بإلغاء هذا الطلب. الإلغاء متاح فقط لمقدم الطلب أو مسؤول عهدة الطابق المستلم.');
         }
 
-        if ($stockTransferRequest->status !== 'pending') {
+        $deleted = DB::transaction(function () use ($stockTransferRequest) {
+            $lockedRequest = StockTransferRequest::where('id', $stockTransferRequest->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedRequest || $lockedRequest->status !== 'pending') {
+                return false;
+            }
+
+            $lockedRequest->delete();
+
+            return true;
+        });
+
+        if (! $deleted) {
             return back()->withErrors(['status' => 'لا يمكن إلغاء الطلب بعد اعتماده أو رفضه.']);
         }
-
-        $stockTransferRequest->delete();
 
         return redirect()->route('stock-transfers.requests.index')
             ->with('success', 'تم إلغاء وحذف طلبية تعزيز المخزون بنجاح.');
@@ -307,7 +346,20 @@ class StockTransferController extends Controller
         $isAdminRole = $user && ($user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin'])
             || $user->can('manage inventory'));
 
-        // 1. تحديد المخزن الفرعي (مخزن الطابق المصدر) — لا نقفل أمين المخزن الرئيسي على موقعه
+        if (! $isAdminRole && ! $isSubLocationUser) {
+            abort(403, 'غير مصرح لك بإنشاء طلب إرجاع بدون ارتباط حسابك بمخزن قسم فرعي.');
+        }
+
+        $purchase = null;
+        $purchaseProductIds = collect();
+        if ($request->filled('purchase_id')) {
+            $purchase = Purchase::with('items.product')->find($request->purchase_id);
+            if ($purchase) {
+                $purchaseProductIds = $purchase->items->pluck('product_id')->filter()->unique()->values();
+            }
+        }
+
+        // 1. تحديد المخزن الفرعي (مخزن الطابق المصدر) — اختيار أول مخزن يمتلك رصيداً فعلياً للإدارة
         $selectedFromLocationId = $request->query('from_location_id');
         if (! $selectedFromLocationId && $isSubLocationUser) {
             $selectedFromLocationId = $userLocation->id;
@@ -320,23 +372,54 @@ class StockTransferController extends Controller
             $isLockedToLocation = true;
         }
 
-        $selectedFromLocation = $selectedFromLocationId ? Location::find($selectedFromLocationId) : $subLocations->first();
+        if (! $selectedFromLocationId && $isAdminRole) {
+            $subIds = $subLocations->pluck('id');
+            if ($purchaseProductIds->isNotEmpty()) {
+                $purchaseSubLocIds = StockBatch::where('current_qty', '>', 0)
+                    ->whereIn('location_id', $subIds)
+                    ->whereIn('product_id', $purchaseProductIds)
+                    ->pluck('location_id')
+                    ->unique();
+                if ($purchaseSubLocIds->isNotEmpty()) {
+                    $selectedFromLocationId = $purchaseSubLocIds->first();
+                }
+            }
+
+            if (! $selectedFromLocationId) {
+                $nonEmptySubIds = StockBatch::where('current_qty', '>', 0)
+                    ->whereIn('location_id', $subIds)
+                    ->pluck('location_id')
+                    ->unique();
+                $firstNonEmpty = $subLocations->first(fn ($loc) => $nonEmptySubIds->contains($loc->id));
+                $selectedFromLocationId = $firstNonEmpty?->id;
+            }
+        }
+
+        $selectedFromLocation = $selectedFromLocationId
+            ? Location::where('type', 'sub')->find($selectedFromLocationId)
+            : null;
+        if (! $selectedFromLocation) {
+            $selectedFromLocation = $subLocations->first();
+        }
 
         // 2. جلب وجبات المخزن الفرعي المتوفرة فعلياً فقط (current_qty > 0)
         $floorBatches = collect();
         if ($selectedFromLocation) {
-            $floorBatches = StockBatch::with('product')
+            $batchQuery = StockBatch::with('product')
                 ->where('location_id', $selectedFromLocation->id)
-                ->where('current_qty', '>', 0)
-                ->orderBy('expiry_date')
-                ->get();
+                ->where('current_qty', '>', 0);
+
+            if ($purchaseProductIds->isNotEmpty()) {
+                $batchQuery->whereIn('product_id', $purchaseProductIds);
+            }
+
+            $floorBatches = $batchQuery->orderBy('expiry_date')->get();
         }
 
-        // 3. التحقق من وجود وجبة محددة مسبقاً (عبر النقر المباشر من جدول عهدة الطابق)
+        // 3. التحقق من وجود وجبة محددة مسبقاً ضمن نطاق المخزن المصرّح به فقط
         $preselectedBatch = null;
         if ($request->filled('batch_id')) {
-            $preselectedBatch = $floorBatches->firstWhere('id', $request->query('batch_id'))
-                ?? StockBatch::with('product')->find($request->query('batch_id'));
+            $preselectedBatch = $floorBatches->firstWhere('id', (int) $request->query('batch_id'));
         }
 
         // 4. أسباب الإرجاع القياسية
@@ -360,11 +443,6 @@ class StockTransferController extends Controller
                 'unit' => $b->product?->unit ?? 'وحدة',
             ];
         })->values();
-
-        $purchase = null;
-        if ($request->filled('purchase_id')) {
-            $purchase = Purchase::with('items.product')->find($request->purchase_id);
-        }
 
         return view('stock-transfers.return', compact(
             'mainLocations',
@@ -397,6 +475,10 @@ class StockTransferController extends Controller
         $isSubLocationUser = $userLocation && $userLocation->type === 'sub';
         $isAdminRole = $user && ($user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin'])
             || $user->can('manage inventory'));
+
+        if (! $isAdminRole && ! $isSubLocationUser) {
+            abort(403, 'غير مصرح لك بتقديم طلب إرجاع مخزني.');
+        }
 
         if ($isSubLocationUser && ! $isAdminRole) {
             if ($fromLocationId != $userLocation->id) {
@@ -432,56 +514,92 @@ class StockTransferController extends Controller
         }
 
         $itemsPayload = [];
+        $requestedQtyByBatch = [];
+        $requestedQtyByProduct = [];
 
-        foreach ($rawItems as $index => $item) {
-            $productId = $item['product_id'] ?? null;
-            $batchId = $item['batch_id'] ?? null;
+        foreach ($rawItems as $item) {
+            $productId = (int) ($item['product_id'] ?? 0);
+            $batchId = ! empty($item['batch_id']) ? (int) $item['batch_id'] : null;
             $qtyNeeded = (int) ($item['qty'] ?? 0);
             $reason = $item['reason'] ?? ($request->input('reason') ?? 'فائض عن حاجة الطابق');
             $notes = $item['notes'] ?? ($request->input('notes') ?? null);
+            $reason = is_scalar($reason) ? mb_substr(trim((string) $reason), 0, 255) : 'فائض عن حاجة الطابق';
+            $notes = is_scalar($notes) && trim((string) $notes) !== '' ? mb_substr(trim((string) $notes), 0, 500) : null;
 
-            if (! $productId || $qtyNeeded < 1) {
+            if ($productId <= 0 || $qtyNeeded < 1) {
                 return back()->withInput()->withErrors(['qty' => 'يرجى تحديد المادة والكمية المطلوبة بدقة (الكمية يجب أن تكون 1 على الأقل).']);
             }
 
-            // فحص الرصيد المتاح للوجبة أو للمادة في المخزن الفرعي
             if ($batchId) {
-                $batch = StockBatch::where('id', $batchId)
-                    ->where('location_id', $fromLocationId)
-                    ->first();
-
-                if (! $batch || $batch->current_qty < $qtyNeeded) {
-                    $available = $batch ? $batch->current_qty : 0;
-
-                    return back()->withInput()->withErrors(['qty' => "الكمية المطلوبة ({$qtyNeeded}) تتجاوز الرصيد المتاح في الوجبة المحددة ({$available})."]);
-                }
-            } else {
-                $availableQty = StockBatch::where('product_id', $productId)
-                    ->where('location_id', $fromLocationId)
-                    ->where('current_qty', '>', 0)
-                    ->sum('current_qty');
-
-                if ($availableQty < $qtyNeeded) {
-                    return back()->withInput()->withErrors(['qty' => "الكمية المطلوبة ({$qtyNeeded}) تتجاوز المخزون المتاح في مخزن هذا الطابق ({$availableQty})."]);
-                }
+                $requestedQtyByBatch[$batchId] = ($requestedQtyByBatch[$batchId] ?? 0) + $qtyNeeded;
             }
+            $requestedQtyByProduct[$productId] = ($requestedQtyByProduct[$productId] ?? 0) + $qtyNeeded;
 
             $itemsPayload[] = [
-                'product_id' => (int) $productId,
-                'batch_id' => $batchId ? (int) $batchId : null,
+                'product_id' => $productId,
+                'batch_id' => $batchId,
                 'qty' => $qtyNeeded,
                 'reason' => $reason,
                 'notes' => $notes,
             ];
         }
 
-        $stockTransferRequest = StockTransferRequest::create([
-            'from_location_id' => $fromLocationId,
-            'to_location_id' => $toLocationId,
-            'requested_by' => Auth::id(),
-            'items' => $itemsPayload,
-            'status' => 'pending',
-        ]);
+        DB::beginTransaction();
+
+        try {
+            // التحقق من تطابق الوجبات والكميات التراكمية مع قفل صفوف الوجبات لمنع التكرار أو التجاوز
+            foreach ($itemsPayload as $entry) {
+                if ($entry['batch_id']) {
+                    $batch = StockBatch::where('id', $entry['batch_id'])
+                        ->where('location_id', $fromLocationId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $batch || (int) $batch->product_id !== (int) $entry['product_id']) {
+                        DB::rollBack();
+
+                        return back()->withInput()->withErrors(['qty' => 'الوجبة المحددة غير صالحة أو لا تطابق المادة المختارة في هذا المخزن.']);
+                    }
+
+                    $totalForBatch = $requestedQtyByBatch[$entry['batch_id']];
+                    if ((int) $batch->current_qty < $totalForBatch) {
+                        DB::rollBack();
+
+                        return back()->withInput()->withErrors(['qty' => "الكمية المطلوبة ({$totalForBatch}) تتجاوز الرصيد المتاح في الوجبة المحددة ({$batch->current_qty})."]);
+                    }
+                }
+            }
+
+            foreach ($requestedQtyByProduct as $pid => $totalForProduct) {
+                $availableQty = (int) StockBatch::where('product_id', $pid)
+                    ->where('location_id', $fromLocationId)
+                    ->where('current_qty', '>', 0)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->sum('current_qty');
+
+                if ($availableQty < $totalForProduct) {
+                    DB::rollBack();
+
+                    return back()->withInput()->withErrors(['qty' => "الكمية المطلوبة ({$totalForProduct}) تتجاوز المخزون المتاح في مخزن هذا الطابق ({$availableQty})."]);
+                }
+            }
+
+            $stockTransferRequest = StockTransferRequest::create([
+                'from_location_id' => $fromLocationId,
+                'to_location_id' => $toLocationId,
+                'requested_by' => Auth::id(),
+                'items' => $itemsPayload,
+                'status' => 'pending',
+            ]);
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return back()->withInput()->withErrors(['return' => 'حدث خطأ أثناء إنشاء طلب الإرجاع: '.$e->getMessage()]);
+        }
 
         if ($request->filled('from_nursing')) {
             return redirect()->route('nursing-station.index', ['location_id' => $fromLocationId])
@@ -515,6 +633,8 @@ class StockTransferController extends Controller
         DB::beginTransaction();
 
         try {
+            $mainLocation = $this->resolveMainLocation();
+
             foreach ($items as $item) {
                 $productId = $item['product_id'];
                 $qtyNeeded = $item['qty'];
@@ -522,6 +642,8 @@ class StockTransferController extends Controller
                 $batches = StockBatch::where('product_id', $productId)
                     ->where('location_id', $fromLocationId)
                     ->where('current_qty', '>', 0)
+                    ->orderBy('id')
+                    ->lockForUpdate()
                     ->fefo()
                     ->get();
 
@@ -540,25 +662,22 @@ class StockTransferController extends Controller
                     $transferQty = min($batch->current_qty, $qtyNeeded);
                     $transferTime = now();
 
-                    $keepParentInMain = Location::where('id', $fromLocationId)->where('type', 'main')->exists();
+                    $batch->current_qty -= $transferQty;
+                    $batch->save();
 
-                    if ($transferQty === $batch->current_qty && ! $keepParentInMain) {
-                        // Move entire batch to new location and record transfer time
-                        if (! $batch->original_received_at) {
-                            $batch->original_received_at = $batch->received_at;
-                        }
-                        if (! $batch->original_barcode) {
-                            $batch->original_barcode = $batch->internal_barcode;
-                        }
-                        $batch->location_id = $toLocationId;
-                        $batch->received_at = $transferTime;
-                        $batch->save();
-                        $newBatch = $batch;
+                    $restoredParent = null;
+                    if ($mainLocation && (int) $toLocationId === (int) $mainLocation->id && $batch->parent_batch_id) {
+                        $restoredParent = StockBatch::where('id', $batch->parent_batch_id)
+                            ->where('location_id', $mainLocation->id)
+                            ->lockForUpdate()
+                            ->first();
+                    }
+
+                    if ($restoredParent) {
+                        $restoredParent->current_qty += $transferQty;
+                        $restoredParent->save();
+                        $newBatch = $restoredParent;
                     } else {
-                        // Split the batch (or keep parent anchored in main warehouse at 0 qty) and create a child batch
-                        $batch->current_qty -= $transferQty;
-                        $batch->save();
-
                         $newBatch = StockBatch::create([
                             'product_id' => $batch->product_id,
                             'location_id' => $toLocationId,
@@ -605,16 +724,20 @@ class StockTransferController extends Controller
             || $user->can('manage inventory'));
         $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user?->location_id;
 
-        if (! $isAdmin && $effectiveLocationId) {
-            if ($stockTransferRequest->to_location_id != $effectiveLocationId
-                && $stockTransferRequest->from_location_id != $effectiveLocationId
-                && $stockTransferRequest->requested_by != $user->id) {
+        if (! $isAdmin) {
+            $matchesLocation = $effectiveLocationId && (
+                $stockTransferRequest->to_location_id == $effectiveLocationId
+                || $stockTransferRequest->from_location_id == $effectiveLocationId
+            );
+            $isRequester = $stockTransferRequest->requested_by == $user?->id;
+
+            if (! $matchesLocation && ! $isRequester) {
                 abort(403, 'غير مصرح لك بالاطلاع على طلبات مخازن الطوابق الأخرى.');
             }
         }
 
         $stockTransferRequest->loadMissing(['fromLocation', 'toLocation', 'requestedBy', 'approvedBy', 'receivedBy']);
-        $mainLocation = Location::where('type', 'main')->first();
+        $mainLocation = $this->resolveMainLocation();
         if (! $stockTransferRequest->from_location_id && $mainLocation) {
             $stockTransferRequest->update(['from_location_id' => $mainLocation->id]);
             $stockTransferRequest->setRelation('fromLocation', $mainLocation);
@@ -626,7 +749,8 @@ class StockTransferController extends Controller
 
         $productIds = collect($request->items)->pluck('product_id')->map(fn ($id) => (int) $id)->filter()->unique()->values();
 
-        $subLocationBatches = StockBatch::where('location_id', $request->to_location_id)
+        $subLocationBatches = StockBatch::with('product')
+            ->where('location_id', $request->to_location_id)
             ->whereIn('product_id', $productIds)
             ->where('current_qty', '>', 0)
             ->fefo()
@@ -663,16 +787,20 @@ class StockTransferController extends Controller
             || $user->can('manage inventory'));
         $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user?->location_id;
 
-        if (! $isAdmin && $effectiveLocationId) {
-            if ($stockTransferRequest->to_location_id != $effectiveLocationId
-                && $stockTransferRequest->from_location_id != $effectiveLocationId
-                && $stockTransferRequest->requested_by != $user->id) {
+        if (! $isAdmin) {
+            $matchesLocation = $effectiveLocationId && (
+                $stockTransferRequest->to_location_id == $effectiveLocationId
+                || $stockTransferRequest->from_location_id == $effectiveLocationId
+            );
+            $isRequester = $stockTransferRequest->requested_by == $user?->id;
+
+            if (! $matchesLocation && ! $isRequester) {
                 abort(403, 'غير مصرح لك بطباعة مستندات طلبات مخازن الطوابق الأخرى.');
             }
         }
 
         $stockTransferRequest->loadMissing(['fromLocation', 'toLocation', 'requestedBy', 'approvedBy', 'receivedBy']);
-        $mainLocation = Location::where('type', 'main')->first();
+        $mainLocation = $this->resolveMainLocation();
         if (! $stockTransferRequest->from_location_id && $mainLocation) {
             $stockTransferRequest->update(['from_location_id' => $mainLocation->id]);
             $stockTransferRequest->setRelation('fromLocation', $mainLocation);
@@ -692,16 +820,28 @@ class StockTransferController extends Controller
             abort(403, 'غير مصرح لك بالموافقة على طلبات التحويل، الصلاحية مخصصة لأمين المخزن الرئيسي.');
         }
 
-        if ($stockTransferRequest->status !== 'pending') {
-            return back()->withErrors(['status' => 'هذا الطلب ليس قيد الانتظار.']);
-        }
+        $request->validate([
+            'approved_items' => 'nullable|array',
+            'approved_items.*.qty' => 'nullable|integer|min:0',
+            'approved_items.*.admin_notes' => 'nullable|string|max:500',
+        ]);
 
         $approvedInputItems = $request->input('approved_items', []);
 
         DB::beginTransaction();
 
         try {
-            $mainLocation = Location::where('type', 'main')->first();
+            $stockTransferRequest = StockTransferRequest::where('id', $stockTransferRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($stockTransferRequest->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->withErrors(['status' => 'هذا الطلب ليس قيد الانتظار.']);
+            }
+
+            $mainLocation = $this->resolveMainLocation();
             $fromLocationId = $stockTransferRequest->from_location_id ?: $mainLocation?->id;
             $isMain = $mainLocation && ($fromLocationId == $mainLocation->id || $stockTransferRequest->fromLocation?->type === 'main');
             $toLocationId = $stockTransferRequest->to_location_id;
@@ -729,10 +869,14 @@ class StockTransferController extends Controller
                     ->where('current_qty', '>', 0);
 
                 if ($specifiedBatchId) {
-                    $batchQuery->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $specifiedBatchId]);
+                    if (! $isMain) {
+                        $batchQuery->where('id', (int) $specifiedBatchId);
+                    } else {
+                        $batchQuery->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $specifiedBatchId]);
+                    }
                 }
 
-                $batches = $batchQuery->fefo()->get();
+                $batches = $batchQuery->orderBy('id')->lockForUpdate()->fefo()->get();
 
                 $availableQty = (int) $batches->sum('current_qty');
                 if ($availableQty < $qtyNeeded) {
@@ -753,21 +897,22 @@ class StockTransferController extends Controller
                         $transferQty = min($batch->current_qty, $remainingToDeduct);
                         $transferTime = now();
 
-                        if ($transferQty === $batch->current_qty && ! $isMain) {
-                            if (! $batch->original_received_at) {
-                                $batch->original_received_at = $batch->received_at;
-                            }
-                            if (! $batch->original_barcode) {
-                                $batch->original_barcode = $batch->internal_barcode;
-                            }
-                            $batch->location_id = $toLocationId;
-                            $batch->received_at = $transferTime;
-                            $batch->save();
-                            $newBatch = $batch;
-                        } else {
-                            $batch->current_qty -= $transferQty;
-                            $batch->save();
+                        $batch->current_qty -= $transferQty;
+                        $batch->save();
 
+                        $restoredParent = null;
+                        if (! $isMain && $mainLocation && (int) $toLocationId === (int) $mainLocation->id && $batch->parent_batch_id) {
+                            $restoredParent = StockBatch::where('id', $batch->parent_batch_id)
+                                ->where('location_id', $mainLocation->id)
+                                ->lockForUpdate()
+                                ->first();
+                        }
+
+                        if ($restoredParent) {
+                            $restoredParent->current_qty += $transferQty;
+                            $restoredParent->save();
+                            $newBatch = $restoredParent;
+                        } else {
                             $newBatch = StockBatch::create([
                                 'product_id' => $batch->product_id,
                                 'location_id' => $toLocationId,
@@ -835,15 +980,27 @@ class StockTransferController extends Controller
             abort(403, 'غير مصرح لك برفض طلبات التحويل، الصلاحية مخصصة لأمين المخزن الرئيسي.');
         }
 
-        if ($stockTransferRequest->status !== 'pending') {
+        $rejected = DB::transaction(function () use ($stockTransferRequest) {
+            $lockedRequest = StockTransferRequest::where('id', $stockTransferRequest->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedRequest || $lockedRequest->status !== 'pending') {
+                return false;
+            }
+
+            $lockedRequest->update([
+                'status' => 'rejected',
+                'approved_by' => Auth::id(),
+                'approved_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if (! $rejected) {
             return back()->withErrors(['status' => 'هذا الطلب ليس قيد الانتظار.']);
         }
-
-        $stockTransferRequest->update([
-            'status' => 'rejected',
-            'approved_by' => Auth::id(),
-            'approved_at' => now(),
-        ]);
 
         return redirect()->route('stock-transfers.requests.show', $stockTransferRequest)
             ->with('success', 'تم رفض طلب المخزون.');
@@ -859,35 +1016,56 @@ class StockTransferController extends Controller
         $isAdmin = $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin'])
             || $user->can('manage inventory');
 
-        $isRequester = $stockTransferRequest->requested_by == $user->id;
-        $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user->location_id;
-        $isDestinationStaff = $effectiveLocationId && $stockTransferRequest->to_location_id == $effectiveLocationId;
-        $isWardOrORStaff = $user->hasRole(['head_nurse', 'nurse', 'nicu_nurse', 'icu_nurse', 'surgery_staff', 'surgery_nurse', 'anesthesia', 'surgeon'])
-            || $user->can('manage nicu store')
-            || in_array($user->role, ['nurse', 'head_nurse', 'doctor', 'surgery_staff']);
+        $stockTransferRequest->loadMissing('toLocation');
+        $isReturnToMain = $stockTransferRequest->toLocation?->type === 'main';
 
-        if (! $isAdmin && ! $isRequester && ! ($isDestinationStaff && $isWardOrORStaff)) {
-            abort(403, 'غير مصرح لك بتأكيد استلام هذا الطلب. الصلاحية مخصصة لكادر التمريض والعمليات بالقسم المستلم أو مقدم الطلب.');
-        }
-
-        if ($stockTransferRequest->status !== 'approved') {
-            if ($stockTransferRequest->status === 'completed') {
-                return back()->with('info', 'تم تأكيد استلام هذا الطلب وإيداعه بالعهدة مسبقاً.');
+        if ($isReturnToMain) {
+            if (! $isAdmin) {
+                abort(403, 'غير مصرح لك بتأكيد استلام شحنة مرجعة للمخزن الرئيسي. الصلاحية مخصصة لأمين المخزن الرئيسي.');
             }
+        } else {
+            $isRequester = $stockTransferRequest->requested_by == $user->id;
+            $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user->location_id;
+            $isDestinationStaff = $effectiveLocationId && $stockTransferRequest->to_location_id == $effectiveLocationId;
+            $isWardOrORStaff = $user->hasRole(['head_nurse', 'nurse', 'nicu_nurse', 'icu_nurse', 'surgery_staff', 'surgery_nurse', 'anesthesia', 'surgeon'])
+                || $user->can('manage nicu store')
+                || in_array($user->role, ['nurse', 'head_nurse', 'doctor', 'surgery_staff']);
 
-            return back()->withErrors(['status' => 'لا يمكن تأكيد استلام الطلب إلا بعد صرفه واعتماده من المخزن الرئيسي.']);
+            if (! $isAdmin && ! $isRequester && ! ($isDestinationStaff && $isWardOrORStaff)) {
+                abort(403, 'غير مصرح لك بتأكيد استلام هذا الطلب. الصلاحية مخصصة لكادر التمريض والعمليات بالقسم المستلم أو مقدم الطلب.');
+            }
         }
 
         $validated = $request->validate([
             'received_notes' => 'nullable|string|max:1000',
         ]);
 
-        $stockTransferRequest->update([
-            'status' => 'completed',
-            'received_by' => $user->id,
-            'received_at' => now(),
-            'received_notes' => $validated['received_notes'] ?? null,
-        ]);
+        $outcome = DB::transaction(function () use ($stockTransferRequest, $user, $validated) {
+            $lockedRequest = StockTransferRequest::where('id', $stockTransferRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRequest->status !== 'approved') {
+                return $lockedRequest->status === 'completed' ? 'already_completed' : 'invalid_status';
+            }
+
+            $lockedRequest->update([
+                'status' => 'completed',
+                'received_by' => $user->id,
+                'received_at' => now(),
+                'received_notes' => $validated['received_notes'] ?? null,
+            ]);
+
+            return 'completed';
+        });
+
+        if ($outcome === 'already_completed') {
+            return back()->with('info', 'تم تأكيد استلام هذا الطلب وإيداعه بالعهدة مسبقاً.');
+        }
+
+        if ($outcome === 'invalid_status') {
+            return back()->withErrors(['status' => 'لا يمكن تأكيد استلام الطلب إلا بعد صرفه واعتماده من المخزن الرئيسي.']);
+        }
 
         return redirect()->route('stock-transfers.requests.show', $stockTransferRequest)
             ->with('success', 'تم تأكيد استلام الشحنة وإيداعها في عهدة القسم بنجاح.');

@@ -96,9 +96,40 @@
                     </div>
                     <div class="card-body p-4">
                         @php
-                            $optionsBuffer = '';
-                            foreach ($products as $p) {
-                                $optionsBuffer .= '<option value="' . $p->id . '" data-is-perishable="' . ($p->is_perishable ? '1' : '0') . '">' . e($p->name) . '</option>';
+                            $productsPayload = $products->map(function ($p) {
+                                return [
+                                    'id' => (string) $p->id,
+                                    'name' => (string) $p->name,
+                                    'is_perishable' => (bool) $p->is_perishable,
+                                ];
+                            })->values();
+
+                            $existingItemsMap = $purchase->items->keyBy('id');
+                            $oldItems = old('items');
+                            if (is_array($oldItems) && count($oldItems) > 0) {
+                                $formItems = collect(array_values($oldItems))->map(function ($row) use ($existingItemsMap) {
+                                    $itemId = $row['item_id'] ?? null;
+                                    $existing = $itemId ? $existingItemsMap->get($itemId) : null;
+                                    return [
+                                        'item_id' => $itemId,
+                                        'product_id' => $row['product_id'] ?? '',
+                                        'qty' => $row['qty'] ?? '',
+                                        'cost_price' => $row['cost_price'] ?? '',
+                                        'expiry_date' => $row['expiry_date'] ?? '',
+                                        'existing' => $existing,
+                                    ];
+                                });
+                            } else {
+                                $formItems = $purchase->items->map(function ($item) {
+                                    return [
+                                        'item_id' => $item->id,
+                                        'product_id' => $item->product_id,
+                                        'qty' => $item->qty,
+                                        'cost_price' => $item->unit_cost,
+                                        'expiry_date' => $item->expiry_date ? $item->expiry_date->format('Y-m-d') : '',
+                                        'existing' => $item,
+                                    ];
+                                });
                             }
                         @endphp
                         <div class="row mb-3 align-items-center">
@@ -126,39 +157,48 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach($purchase->items as $idx => $item)
+                                    @foreach($formItems as $idx => $itemRow)
+                                    @php
+                                        $existingItem = $itemRow['existing'] ?? null;
+                                    @endphp
                                     <tr id="row{{ $idx }}">
                                         <td class="text-center fw-bold row-index">{{ $idx + 1 }}</td>
                                         <td>
-                                            <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $item->id }}">
+                                            @if(!empty($itemRow['item_id']))
+                                                <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $itemRow['item_id'] }}">
+                                            @endif
                                             <select name="items[{{ $idx }}][product_id]" class="form-control item-product" required>
                                                 <option value="" data-is-perishable="0">اختر المادة...</option>
-                                                {!! str_replace('value="' . $item->product_id . '"', 'value="' . $item->product_id . '" selected', $optionsBuffer) !!}
+                                                @foreach($products as $p)
+                                                    <option value="{{ $p->id }}" data-is-perishable="{{ $p->is_perishable ? '1' : '0' }}" {{ (string) $itemRow['product_id'] === (string) $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                                                @endforeach
                                             </select>
-                                            @php
-                                                $itemMainQty = $item->stockBatches->where('location_id', $mainLocation->id)->sum('current_qty');
-                                                $itemDisplacedQty = $item->stockBatches->where('location_id', '!=', $mainLocation->id)->sum('current_qty');
-                                            @endphp
-                                            <div class="d-flex flex-wrap gap-1 mt-1 align-items-center">
-                                                @if($item->stockBatch)
-                                                    <small class="text-muted">الباركود: <code>{{ $item->stockBatch->internal_barcode }}</code></small>
-                                                @endif
-                                                <span class="badge {{ $itemMainQty > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-dark border border-warning-subtle' }}">
-                                                    المتبقي بالمخزن الرئيسي: {{ $itemMainQty }}
-                                                </span>
-                                                @if($itemDisplacedQty > 0 && $itemMainQty == 0)
-                                                    <small class="text-muted">(منقولة للأقسام — أي زيادة ستضاف للمخزن الرئيسي)</small>
-                                                @endif
-                                            </div>
+                                            @if($existingItem)
+                                                @php
+                                                    $itemMainQty = $existingItem->stockBatches->where('location_id', $mainLocation->id)->sum('current_qty');
+                                                    $itemDisplacedQty = $existingItem->stockBatches->where('location_id', '!=', $mainLocation->id)->sum('current_qty');
+                                                @endphp
+                                                <div class="d-flex flex-wrap gap-1 mt-1 align-items-center">
+                                                    @if($existingItem->stockBatch)
+                                                        <small class="text-muted">الباركود: <code>{{ $existingItem->stockBatch->internal_barcode }}</code></small>
+                                                    @endif
+                                                    <span class="badge {{ $itemMainQty > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-dark border border-warning-subtle' }}">
+                                                        المتبقي بالمخزن الرئيسي: {{ $itemMainQty }}
+                                                    </span>
+                                                    @if($itemDisplacedQty > 0 && $itemMainQty == 0)
+                                                        <small class="text-muted">(منقولة للأقسام — أي زيادة ستضاف للمخزن الرئيسي)</small>
+                                                    @endif
+                                                </div>
+                                            @endif
                                         </td>
                                         <td>
-                                            <input type="number" name="items[{{ $idx }}][qty]" class="form-control" value="{{ $item->qty }}" min="1" required>
+                                            <input type="number" name="items[{{ $idx }}][qty]" class="form-control" value="{{ $itemRow['qty'] }}" min="1" required>
                                         </td>
                                         <td>
-                                            <input type="number" step="0.01" name="items[{{ $idx }}][cost_price]" class="form-control" value="{{ $item->unit_cost }}" required>
+                                            <input type="number" step="0.01" name="items[{{ $idx }}][cost_price]" class="form-control" value="{{ $itemRow['cost_price'] }}" required>
                                         </td>
                                         <td>
-                                            <input type="date" name="items[{{ $idx }}][expiry_date]" class="form-control expiry-date" value="{{ $item->expiry_date ? $item->expiry_date->format('Y-m-d') : '' }}">
+                                            <input type="date" name="items[{{ $idx }}][expiry_date]" class="form-control expiry-date" value="{{ $itemRow['expiry_date'] }}">
                                         </td>
                                         <td class="text-center">
                                             <button type="button" class="btn btn-danger btn-sm remove-row" title="حذف المادة">
@@ -189,8 +229,23 @@
 
 @section('scripts')
 <script>
-let rowIdx = {{ $purchase->items->count() }};
-const productOptionsTemplate = `{!! $optionsBuffer !!}`;
+let rowIdx = {{ count($formItems) }};
+const productsCatalog = @json($productsPayload);
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function buildProductOptionsHtml() {
+    return productsCatalog.map(function(p) {
+        return `<option value="${escapeHtml(p.id)}" data-is-perishable="${p.is_perishable ? '1' : '0'}">${escapeHtml(p.name)}</option>`;
+    }).join('');
+}
 
 const addRowButton = document.getElementById('addRow');
 const itemsTableBody = document.querySelector('#itemsTable tbody');
@@ -269,7 +324,7 @@ function createRow(index) {
             <td>
                 <select name="items[${index}][product_id]" class="form-control item-product" required>
                     <option value=""></option>
-                    ${productOptionsTemplate}
+                    ${buildProductOptionsHtml()}
                 </select>
             </td>
             <td><input type="number" name="items[${index}][qty]" class="form-control" min="1" required></td>
@@ -380,6 +435,36 @@ $(document).ready(function() {
             }
         }
     });
+
+    const purchaseForm = document.getElementById('purchaseForm');
+    if (purchaseForm) {
+        // المتصفح يتحقق من الحقول قبل حدث submit؛ نُظهر الأسطر المخفية بالبحث عند أول حقل غير صالح
+        const revealHiddenRows = function() {
+            if (searchInput) {
+                searchInput.value = '';
+            }
+            document.querySelectorAll('#itemsTable tbody tr').forEach(function(tr) {
+                tr.style.display = '';
+            });
+            const countElem = document.getElementById('filteredRowCount');
+            if (countElem) {
+                countElem.textContent = '';
+            }
+        };
+
+        purchaseForm.addEventListener('invalid', function() {
+            revealHiddenRows();
+        }, true);
+
+        const submitBtn = purchaseForm.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.addEventListener('click', function() {
+                if (!purchaseForm.checkValidity()) {
+                    revealHiddenRows();
+                }
+            });
+        }
+    }
 });
 </script>
 

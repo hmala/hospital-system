@@ -115,7 +115,7 @@
                                     </div>
                                     <small class="text-muted mt-1 d-block">مقفل تلقائياً على عهدة الطابق المرتبطة بحسابك.</small>
                                 @else
-                                    <select name="from_location_id" id="from_location_id" class="form-select rounded-3 py-2" required onchange="if(this.value){ const url = new URL('{{ route('stock-transfers.returns.create') }}', window.location.origin); url.searchParams.set('from_location_id', this.value); window.location.href = url.toString(); }">
+                                    <select name="from_location_id" id="from_location_id" class="form-select rounded-3 py-2" required onchange="if(this.value){ const url = new URL(window.location.href); url.searchParams.set('from_location_id', this.value); url.searchParams.delete('batch_id'); window.location.href = url.toString(); }">
                                         <option value="">-- اختر المخزن الفرعي --</option>
                                         @foreach($subLocations as $loc)
                                             <option value="{{ $loc->id }}" {{ (old('from_location_id', $selectedFromLocation?->id) == $loc->id) ? 'selected' : '' }}>
@@ -145,6 +145,18 @@
 
                         {{-- جدول أو بنود المواد المراد إرجاعها --}}
                         <div class="mb-4">
+                            @if($purchase)
+                                <div class="alert alert-primary border-0 rounded-4 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                    <div class="small fw-semibold">
+                                        <i class="fas fa-filter me-1"></i>
+                                        تصفية القائمة وفق مواد الفاتورة رقم <code>{{ $purchase->invoice_number }}</code>
+                                    </div>
+                                    <a href="{{ route('stock-transfers.returns.create', array_filter(['from_location_id' => $selectedFromLocation?->id, 'from_nursing' => request()->query('from_nursing'), 'from_surgery' => request()->query('from_surgery')])) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                        <i class="fas fa-times me-1"></i> عرض كل مواد المخزن
+                                    </a>
+                                </div>
+                            @endif
+
                             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                 <div>
                                     <h6 class="mb-0 fw-bold text-dark">
@@ -263,11 +275,36 @@
 
     const reasonsList = @json(array_values($standardReasons));
 
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function initBatchSelect2(selectElem) {
+        if (!selectElem || typeof $ === 'undefined' || typeof $.fn.select2 === 'undefined') {
+            return;
+        }
+        const $el = $(selectElem);
+        $el.select2({
+            dir: 'rtl',
+            width: '100%',
+            placeholder: '-- ابحث واختر المادة أو الباركود --',
+            allowClear: true
+        });
+        $el.on('change.select2Batch', function () {
+            handleBatchChange(this);
+        });
+    }
+
     function handleBatchChange(selectElem) {
         const row = selectElem.closest('.item-row');
         const selectedOpt = selectElem.options[selectElem.selectedIndex];
-        const productId = selectedOpt.getAttribute('data-product-id') || '';
-        const maxQty = parseInt(selectedOpt.getAttribute('data-max') || '0', 10);
+        const productId = selectedOpt ? (selectedOpt.getAttribute('data-product-id') || '') : '';
+        const maxQty = selectedOpt ? parseInt(selectedOpt.getAttribute('data-max') || '0', 10) : 0;
 
         row.querySelector('.product-id-input').value = productId;
         const availableBadge = row.querySelector('.available-badge');
@@ -286,24 +323,27 @@
         const tableBody = document.getElementById('itemsTableBody');
         const addRowBtn = document.getElementById('addRowBtn');
 
-        // تحديث السطر الأول عند الفتح
+        // تفعيل Select2 وتحديث السطر الأول عند الفتح
         const initialSelect = document.querySelector('.batch-select');
-        if (initialSelect && initialSelect.value) {
-            handleBatchChange(initialSelect);
+        if (initialSelect) {
+            initBatchSelect2(initialSelect);
+            if (initialSelect.value) {
+                handleBatchChange(initialSelect);
+            }
         }
 
         if (addRowBtn && tableBody) {
             addRowBtn.addEventListener('click', function () {
                 let optionsHtml = '<option value="" data-product-id="" data-max="0">-- اختر المادة والوجبة --</option>';
                 batchesData.forEach(b => {
-                    optionsHtml += `<option value="${b.id}" data-product-id="${b.product_id}" data-max="${b.qty}" data-unit="${b.unit}">
-                        ${b.name} — [وجبة: ${b.lot} | انتهاء: ${b.exp} | متاح: ${b.qty}]
+                    optionsHtml += `<option value="${escapeHtml(b.id)}" data-product-id="${escapeHtml(b.product_id)}" data-max="${escapeHtml(b.qty)}" data-unit="${escapeHtml(b.unit)}">
+                        ${escapeHtml(b.name)} — [وجبة: ${escapeHtml(b.lot)} | انتهاء: ${escapeHtml(b.exp)} | متاح: ${escapeHtml(b.qty)}]
                     </option>`;
                 });
 
                 let reasonsHtml = '';
                 reasonsList.forEach(r => {
-                    reasonsHtml += `<option value="${r}">${r}</option>`;
+                    reasonsHtml += `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`;
                 });
 
                 const tr = document.createElement('tr');
@@ -339,6 +379,7 @@
                 `;
 
                 tableBody.appendChild(tr);
+                initBatchSelect2(tr.querySelector('.batch-select'));
                 rowIndex++;
                 updateDeleteButtons();
             });
@@ -362,35 +403,46 @@
             });
         }
 
-        // فحص التحقق قبل الإرسال
+        // فحص التحقق قبل الإرسال بما في ذلك جمع الكميات المكررة لنفس الوجبة
         const form = document.getElementById('returnStockForm');
         if (form) {
             form.addEventListener('submit', function (e) {
                 const rows = form.querySelectorAll('.item-row');
-                let hasError = false;
+                const batchTotals = {};
+                const batchLimits = {};
 
-                rows.forEach(r => {
+                for (const r of rows) {
                     const select = r.querySelector('.batch-select');
                     const qtyInput = r.querySelector('.qty-input');
-                    const maxQty = parseInt(select.options[select.selectedIndex]?.getAttribute('data-max') || '0', 10);
+                    const selectedOpt = select.options[select.selectedIndex];
+                    const maxQty = selectedOpt ? parseInt(selectedOpt.getAttribute('data-max') || '0', 10) : 0;
                     const qtyVal = parseInt(qtyInput.value, 10);
 
                     if (!select.value) {
                         alert('يرجى اختيار المادة والوجبة لكل سطر.');
                         select.focus();
-                        hasError = true;
                         e.preventDefault();
                         return;
                     }
 
-                    if (qtyVal < 1 || qtyVal > maxQty) {
+                    if (isNaN(qtyVal) || qtyVal < 1 || qtyVal > maxQty) {
                         alert(`الكمية المحددة للمادة (${qtyVal}) غير صالحة. الرصيد المتاح هو (${maxQty}) فقط.`);
                         qtyInput.focus();
-                        hasError = true;
                         e.preventDefault();
                         return;
                     }
-                });
+
+                    batchTotals[select.value] = (batchTotals[select.value] || 0) + qtyVal;
+                    batchLimits[select.value] = maxQty;
+                }
+
+                for (const [batchId, totalQty] of Object.entries(batchTotals)) {
+                    if (totalQty > batchLimits[batchId]) {
+                        alert(`مجموع الكميات المحددة لنفس الوجبة (${totalQty}) يتجاوز الرصيد المتاح (${batchLimits[batchId]})!`);
+                        e.preventDefault();
+                        return;
+                    }
+                }
             });
         }
     });

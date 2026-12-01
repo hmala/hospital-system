@@ -169,13 +169,21 @@
                                         <td class="text-end fw-bold text-primary">{{ number_format($purchase->total_amount, 2) }}</td>
                                         <td class="text-center">
                                             <div class="d-flex gap-1 justify-content-center align-items-center">
+                                                @if(!$purchase->received_at)
+                                                <form action="{{ route('purchases.receive', $purchase) }}" method="POST" class="d-inline" onsubmit="return confirm('استلام وتوريد مواد الفاتورة رقم {{ $purchase->invoice_number }} للمخزن الرئيسي الآن؟');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-2 text-white" title="استلام وإيداع المواد بالمخزن الرئيسي">
+                                                        <i class="fas fa-dolly-flatbed"></i>
+                                                    </button>
+                                                </form>
+                                                @endif
                                                 <a href="{{ route('purchases.show', $purchase) }}" class="btn btn-sm btn-outline-primary rounded-pill px-2" title="عرض الفاتورة">
                                                     <i class="fas fa-eye"></i>
                                                 </a>
                                                 <a href="{{ route('purchases.edit', $purchase) }}" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-2" title="تعديل الفاتورة">
                                                     <i class="fas fa-edit text-warning"></i>
                                                 </a>
-                                                <form action="{{ route('purchases.destroy', $purchase) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف فاتورة المشتريات رقم {{ $purchase->invoice_number }}؟');">
+                                                <form action="{{ route('purchases.destroy', $purchase) }}" method="POST" class="d-inline" data-invoice="{{ $purchase->invoice_number }}" onsubmit="return confirm('هل أنت متأكد من حذف فاتورة المشتريات رقم ' + this.dataset.invoice + '؟');">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="حذف الفاتورة">

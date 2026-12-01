@@ -89,10 +89,13 @@
                     </div>
                     <div class="card-body p-4">
                         @php
-                            $optionsBuffer = '';
-                            foreach ($products as $p) {
-                                $optionsBuffer .= '<option value="' . $p->id . '" data-is-perishable="' . ($p->is_perishable ? '1' : '0') . '">' . e($p->name) . '</option>';
-                            }
+                            $productsPayload = $products->map(function ($p) {
+                                return [
+                                    'id' => (string) $p->id,
+                                    'name' => (string) $p->name,
+                                    'is_perishable' => (bool) $p->is_perishable,
+                                ];
+                            })->values();
                         @endphp
                         <div class="row mb-3 align-items-center">
                             <div class="col-md-6">
@@ -122,13 +125,18 @@
                             </table>
                         </div>
 
-                        <div class="d-flex flex-column flex-sm-row gap-2 justify-content-between">
-                            <button type="button" class="btn btn-outline-secondary" id="addRow">
+                        <div class="d-flex flex-column flex-sm-row gap-2 justify-content-between align-items-center">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="addRow">
                                 <i class="fas fa-plus me-2"></i>إضافة مادة فارغة
                             </button>
-                            <button type="submit" class="btn btn-primary px-5">
-                                <i class="fas fa-save me-2"></i>حفظ وتوليد الباركودات
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="receive_now" value="0" class="btn btn-outline-warning text-dark rounded-pill px-4 fw-bold shadow-sm" title="حفظ الفاتورة دون إدخال المواد للمخزن حتى يتم فحص الشحنة">
+                                    <i class="fas fa-clock me-1"></i>حفظ كمسودة (بانتظار الاستلام)
+                                </button>
+                                <button type="submit" name="receive_now" value="1" class="btn btn-primary rounded-pill px-4 fw-bold shadow">
+                                    <i class="fas fa-boxes me-1"></i>حفظ وتوريد فوري للمخزن
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -141,7 +149,22 @@
 @section('scripts')
 <script>
 let rowIdx = 0;
-const productOptionsTemplate = `{!! $optionsBuffer !!}`;
+const productsCatalog = @json($productsPayload);
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function buildProductOptionsHtml() {
+    return productsCatalog.map(function(p) {
+        return `<option value="${escapeHtml(p.id)}" data-is-perishable="${p.is_perishable ? '1' : '0'}">${escapeHtml(p.name)}</option>`;
+    }).join('');
+}
 
 const addRowButton = document.getElementById('addRow');
 const itemsTableBody = document.querySelector('#itemsTable tbody');
@@ -216,16 +239,16 @@ function filterItemsTable(query) {
 const oldPurchaseItems = @json(array_values(old('items', [])));
 
 function createRow(index, oldItem = null) {
-    const qtyVal = oldItem && oldItem.qty !== undefined ? oldItem.qty : '';
-    const costVal = oldItem && oldItem.cost_price !== undefined ? oldItem.cost_price : '';
-    const expiryVal = oldItem && oldItem.expiry_date !== undefined ? oldItem.expiry_date : '';
+    const qtyVal = oldItem && oldItem.qty !== undefined ? escapeHtml(oldItem.qty) : '';
+    const costVal = oldItem && oldItem.cost_price !== undefined ? escapeHtml(oldItem.cost_price) : '';
+    const expiryVal = oldItem && oldItem.expiry_date !== undefined ? escapeHtml(oldItem.expiry_date) : '';
     return `
         <tr id="row${index}">
             <td class="text-center fw-bold row-index"></td>
             <td>
                 <select name="items[${index}][product_id]" class="form-control item-product" required>
                     <option value=""></option>
-                    ${productOptionsTemplate}
+                    ${buildProductOptionsHtml()}
                 </select>
             </td>
             <td><input type="number" name="items[${index}][qty]" class="form-control" min="1" value="${qtyVal}" required></td>
