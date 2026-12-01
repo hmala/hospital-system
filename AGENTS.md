@@ -56,6 +56,16 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-01 — المرحلة 357: تحديث ترويسة وتذييل طباعة السند المحاسبي إلى مستشفى الكفائات الأهلي مع إظهار منظم السند وطابعه)
+
+### Done
+- **تحديث قالب طباعة السند المحاسبي ([print.blade.php](file:///c:/get/hospital-system/resources/views/accounting/vouchers/print.blade.php))**:
+  * إزالة البسملة والسطر الفرعي (`MedFinance IFRS - الدليل المحاسبي الموحد العراقي`) والإبقاء على عنوان **`مستشفى الكفائات الأهلي`** فقط في الترويسة.
+  * إضافة `نُظم بواسطة` (`$entry->postedBy?->name`) و`طُبع بواسطة` (`auth()->user()?->name`) في تذييل السند بجانب تاريخ الطباعة، مع بقاء خانة توقيع مُنظم السند.
+- **ضمان الجودة**:
+  * تحديث واجتياز اختبار الطباعة في `tests/Feature/AccountingVoucherAndChartTest.php` (`1 passed, 12 assertions`).
+  * فحص وتنسيق الأكواد بأداة `Laravel Pint` (PASS).
+
 ## Session log (2026-12-01 — المرحلة 356: إصلاح مسار اعتماد محطة التخدير 404 على المسار الفرعي وتوحيد حفظ بيانات العملية من الشريط العلوي Fix Anesthesia Complete 404 on Subdirectory & Unified Top Surgery Save)
 
 ### Done

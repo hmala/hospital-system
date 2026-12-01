@@ -78,9 +78,7 @@
 <div class="print-container">
     <!-- Header -->
     <div class="text-center mb-3">
-        <h6 class="text-muted mb-1" style="font-size: 13px;">بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ</h6>
-        <h4 class="fw-bold mb-1">مستشفى الشفاء التخصصي</h4>
-        <p class="text-muted small mb-0">المنظومة المالية والرقابية المتكاملة (MedFinance IFRS) - الدليل المحاسبي الموحد العراقي</p>
+        <h4 class="fw-bold mb-1">مستشفى الكفائات الأهلي</h4>
     </div>
 
     <div class="d-flex justify-content-between align-items-center border-top border-bottom py-2 mb-4">
@@ -191,7 +189,7 @@
     </div>
 
     <div class="text-center text-muted small mt-5 pt-3 border-top" style="font-size: 11px;">
-        تم استخراج هذا السند رسمياً من النظام المحاسبي الموحد العراقي - تاريخ الطباعة: {{ now()->format('Y-m-d H:i') }}
+        تم استخراج هذا السند رسمياً من النظام المحاسبي الموحد العراقي - نُظم بواسطة: {{ $entry->postedBy ? $entry->postedBy->name : 'إدخال آلي' }} - طُبع بواسطة: {{ auth()->user()?->name ?? '-' }} - تاريخ الطباعة: {{ now()->format('Y-m-d H:i') }}
     </div>
 </div>
 

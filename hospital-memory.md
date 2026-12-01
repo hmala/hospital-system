@@ -79,6 +79,11 @@
 
 ## 4. الحالة الحالية للمشروع (Current Project State)
 
+- **المرحلة 357 (2026-12-01 — `main`) — تحديث ترويسة وتذييل طباعة السند المحاسبي (`Accounting Voucher Print Header & Footer`)**:
+  * تحديث [print.blade.php](file:///c:/get/hospital-system/resources/views/accounting/vouchers/print.blade.php) بإزالة البسملة والسطر الفرعي والإبقاء على **`مستشفى الكفائات الأهلي`** فقط في الترويسة.
+  * إضافة `نُظم بواسطة` و`طُبع بواسطة` في تذييل السند بجانب تاريخ الطباعة.
+  * تحديث واجتياز اختبار الطباعة في `tests/Feature/AccountingVoucherAndChartTest.php` وفحص `Laravel Pint`.
+
 - **المرحلة 356 (2026-12-01 — `main`) — إصلاح مسار اعتماد محطة التخدير (404) وتوحيد حفظ بيانات العملية (`show.blade.php`, `SurgeryController.php`)**:
   * استبدال المسار المطلق في `completeAnesthesia` بدالة `url('/surgery-stations/anesthesia')` للعمل بسلاسة تحت `/hearmz/` والمحلي.
   * تحديث `submitUnifiedSurgeryForm()` لجمع كافة النماذج القابلة للتعديل (التشخيص، الفريق الطبي، التخدير، ملاحظات نوع العملية، العلاجات، الصالة والمدة) في طلب `PATCH` موحد دون تقييد بـ `tab` واحد، ومواءمة شرط `#detailTeamTimingForm` مع `$canWriteTeamTiming`، ومعالجة القيمة الصفرية لـ `estimated_duration_minutes` في `SurgeryController::updateDetails()`.
