@@ -5,14 +5,21 @@
     $hospitalNameAr = $hospital?->name ?: config('app.name', 'مستشفى الكفائات الأهلي');
     $hospitalNameEn = $hospital?->name_en ?: 'Al-Kafaat Private Hospital';
     $hospitalLogoSrc = $hospital?->logo_url ?: asset('images/1.jpg');
+    $logoCandidates = [];
     if (! empty($hospital?->logo)) {
         $logoRel = ltrim($hospital->logo, '/');
-        if (file_exists(public_path($logoRel))) {
-            $ext = pathinfo(public_path($logoRel), PATHINFO_EXTENSION);
-            $hospitalLogoSrc = 'data:image/'.($ext ?: 'jpeg').';base64,'.base64_encode(file_get_contents(public_path($logoRel)));
-        } elseif (file_exists(storage_path('app/public/'.$logoRel))) {
-            $ext = pathinfo(storage_path('app/public/'.$logoRel), PATHINFO_EXTENSION);
-            $hospitalLogoSrc = 'data:image/'.($ext ?: 'jpeg').';base64,'.base64_encode(file_get_contents(storage_path('app/public/'.$logoRel)));
+        $logoCandidates[] = public_path($logoRel);
+        $logoCandidates[] = storage_path('app/public/'.$logoRel);
+    }
+    $logoCandidates[] = public_path('images/1.jpg');
+    $logoCandidates[] = public_path('images/logo.png');
+    $logoCandidates[] = public_path('images/hospital-logo.svg');
+    foreach ($logoCandidates as $candidatePath) {
+        if ($candidatePath && file_exists($candidatePath) && is_file($candidatePath)) {
+            $ext = strtolower(pathinfo($candidatePath, PATHINFO_EXTENSION));
+            $mime = $ext === 'svg' ? 'image/svg+xml' : 'image/'.($ext ?: 'jpeg');
+            $hospitalLogoSrc = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($candidatePath));
+            break;
         }
     }
 @endphp
