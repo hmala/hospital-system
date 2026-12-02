@@ -61,12 +61,17 @@
         $isInsuranceLocked = count($missingInsuranceFields) > 0;
     @endphp
 
-    <div class="row g-2 mb-2.5 align-items-stretch">
-        {{-- اليمين: البحث المدمج + زر مريض جديد + تنبيه القفل المصغّر --}}
-        <div class="col-12 col-lg-6 d-flex flex-column gap-2">
-            <div class="card border-0 rounded-3 shadow-sm bg-white p-2 border">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="position-relative flex-grow-1">
+    {{-- 2. تخطيط الصفحة الرئيسي: اليمين للحجز وتفاصيله (7 أعمدة) + اليسار لأعمدة الطوابق والغرف (5 أعمدة) --}}
+    <div class="row g-3 align-items-start">
+        <div class="col-12 col-lg-7">
+            {{-- بطاقة البحث الفوري المباشر عن المريض --}}
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-2.5 border mb-2">
+                <div id="servicesLockedNotice" class="mb-1.5 d-flex align-items-center justify-content-between gap-2 text-muted px-1" style="font-size: 0.72rem; {{ $patient ? 'display: none !important;' : '' }}">
+                    <span><i class="fas fa-lock text-warning me-1"></i><strong>الخدمات مقفلة:</strong> حدد المريض من البحث لتفعيل الخدمات</span>
+                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2 py-0" style="font-size: 0.66rem;">🔒 مقفل</span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="position-relative flex-grow-1" style="min-width: 220px;">
                         <div class="input-group input-group-sm rounded-pill overflow-hidden border border-primary border-opacity-25 bg-light">
                             <span class="input-group-text bg-transparent border-0 text-primary ps-2.5">
                                 <i class="fas fa-search" id="patientLiveSearchIcon"></i>
@@ -76,7 +81,7 @@
                                    id="patientLiveSearchInput"
                                    class="form-control border-0 bg-transparent px-1 py-1.5"
                                    style="font-size: 0.85rem;"
-                                   placeholder="ابحث بالاسم أو الهاتف أو رقم الملف..."
+                                   placeholder="ابحث باسم المريض أو الهاتف أو رقم الملف..."
                                    value="{{ $patient ? optional($patient->user)->name . ' (ملف #' . $patient->id . ')' : '' }}"
                                    autocomplete="off"
                                    autofocus>
@@ -95,24 +100,11 @@
                         <span>مريض جديد</span>
                     </a>
                 </div>
-            </div>
-
-            <div id="emptyPatientPrompt" class="alert alert-warning border-0 rounded-3 shadow-sm py-1.5 px-2.5 mb-0 d-flex align-items-center justify-content-between gap-2" style="font-size: 0.78rem; {{ $patient ? 'display: none !important;' : '' }}">
-                <div class="d-flex align-items-center gap-1.5">
-                    <i class="fas fa-lock text-warning"></i>
-                    <span class="fw-semibold text-dark">اختر المريض من البحث أعلاه لتفعيل الخدمات.</span>
+                <div id="emptyPatientPrompt" class="mt-2 pt-1.5 border-top d-flex align-items-center justify-content-between gap-2 text-muted" style="font-size: 0.74rem; {{ $patient ? 'display: none !important;' : '' }}">
+                    <span><i class="fas fa-lock me-1 text-secondary"></i>اختر المريض من البحث لتفعيل الخدمات</span>
+                    <span class="badge bg-light text-secondary border rounded-pill">بانتظار المريض</span>
                 </div>
-                <span class="badge bg-warning bg-opacity-25 text-dark">بانتظار المريض</span>
             </div>
-        </div>
-
-        {{-- اليسار: كالندر الغرف ظاهر مباشرة بجانب البحث --}}
-        <div class="col-12 col-lg-6">
-            <div class="card border-0 rounded-3 shadow-sm bg-white p-2 border h-100" style="max-height: 155px; overflow-y: auto;">
-                @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true])
-            </div>
-        </div>
-    </div>
 
     <div id="selectedPatientCard" class="card border-0 rounded-4 shadow-sm bg-white mb-3 p-3 border" style="{{ $patient ? '' : 'display: none;' }}">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
@@ -243,63 +235,46 @@
             </div>
         @endif
 
-        {{-- تنبيه قفل الخدمات لحين تحديد المريض --}}
-        <div id="servicesLockedNotice" class="alert alert-warning border-0 rounded-4 shadow-sm py-2.5 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="{{ $patient ? 'display: none !important;' : '' }}">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-warning text-dark p-2 rounded-circle">
-                    <i class="fas fa-lock fs-6"></i>
-                </span>
-                <div>
-                    <strong class="text-dark small d-block">الخدمات مقفلة — يرجى تحديد اسم المريض أولاً</strong>
-                    <span class="text-muted" style="font-size: 11px;">ابحث عن المريض واختاره من شريط البحث في الأعلى لتفعيل واختيار الخدمات والعيادات.</span>
-                </div>
-            </div>
-            <span class="badge bg-warning bg-opacity-25 text-dark font-monospace py-1.5 px-2.5 rounded-pill">🔒 مقفل لحين تحديد المريض</span>
-        </div>
-
         {{-- حاوية الخدمات المحمية بقفل المريض --}}
         <div id="servicesBookingSection" style="{{ $patient ? '' : 'opacity: 0.45; pointer-events: none; filter: grayscale(50%); transition: all 0.3s ease;' }}">
-            <div class="row g-4 align-items-start">
-            {{-- العمود الأيمن (7 أعمدة): بطاقات الخدمات والتحويلات --}}
-            <div class="col-12 col-lg-7">
 
                 {{-- القسم الأول: الخدمات المباشرة (تحديد متعدد) --}}
-                <div class="card border-0 rounded-4 shadow-sm bg-white p-4 mb-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-                        <div>
-                            <h5 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
-                                <span class="badge bg-primary rounded-circle p-1" style="width: 22px; height: 22px; font-size: 11px;">1</span>
+                <div class="card border-0 rounded-4 shadow-sm bg-white p-2.5 mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-2 pb-1.5 border-bottom">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-1.5" style="font-size: 13px;">
+                                <span class="badge bg-primary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; font-size: 10px;">1</span>
                                 <span>الخدمات الطبية المباشرة</span>
-                            </h5>
-                            <p class="text-muted small mb-0">انقر لاختيار خدمة أو دمج أكثر من خدمة في طلب واحد</p>
+                            </h6>
+                            <span class="text-muted" style="font-size: 11px;">انقر لاختيار خدمة أو دمج أكثر من خدمة</span>
                         </div>
-                        <span class="badge bg-light text-secondary border px-3 py-1.5 rounded-pill fw-bold" id="selectedCountBadge">
+                        <span class="badge bg-light text-secondary border px-2 py-0.5 rounded-pill fw-bold" id="selectedCountBadge" style="font-size: 11px;">
                             محدد: <span id="selectedServicesCountBadge">0</span>
                         </span>
                     </div>
 
-                    <div class="row g-3">
+                    <div class="row g-2">
                         @foreach($requestTypes as $type => $config)
                             @php
                                 if ($type === 'radiology' && !$radiologyPermissions['general'] && !$radiologyPermissions['ultrasound'] && !$radiologyPermissions['mri'] && !$radiologyPermissions['echo']) {
                                     continue;
                                 }
                             @endphp
-                            <div class="col-12 col-sm-6 col-md-4">
-                                <div class="card h-100 request-card p-3 position-relative" data-type="{{ $type }}" onclick="toggleRequestType('{{ $type }}')">
+                            <div class="col-6 col-sm-4 col-md-3">
+                                <div class="card h-100 request-card p-2 position-relative" data-type="{{ $type }}" onclick="toggleRequestType('{{ $type }}')">
                                     {{-- شارة التحديد الخضراء العلوية --}}
-                                    <span class="position-absolute top-0 end-0 m-2 badge rounded-circle p-1 check-badge bg-primary text-white shadow-sm" style="display: none; width: 22px; height: 22px; align-items: center; justify-content: center;">
-                                        <i class="fas fa-check" style="font-size: 11px;"></i>
+                                    <span class="position-absolute top-0 end-0 m-1.5 badge rounded-circle p-0 check-badge bg-primary text-white shadow-sm" style="display: none; width: 18px; height: 18px; align-items: center; justify-content: center;">
+                                        <i class="fas fa-check" style="font-size: 9px;"></i>
                                     </span>
 
-                                    <div class="d-flex align-items-center gap-3 mb-2">
-                                        <div class="rounded-3 p-2.5 text-center d-flex align-items-center justify-content-center shrink-0" 
-                                             style="width: 44px; height: 44px; background-color: rgba(var(--bs-{{ $config['color'] }}-rgb, 13, 110, 253), 0.12); color: var(--bs-{{ $config['color'] }});">
-                                            <i class="fas {{ $config['icon'] }} fs-5"></i>
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <div class="rounded-2 text-center d-flex align-items-center justify-content-center shrink-0" 
+                                             style="width: 32px; height: 32px; background-color: rgba(var(--bs-{{ $config['color'] }}-rgb, 13, 110, 253), 0.12); color: var(--bs-{{ $config['color'] }});">
+                                            <i class="fas {{ $config['icon'] }}" style="font-size: 13px;"></i>
                                         </div>
-                                        <div>
-                                            <h6 class="fw-bold text-dark mb-0">{{ $config['label'] }}</h6>
-                                            <small class="text-muted d-block" style="font-size: 11px;">
+                                        <div class="min-w-0">
+                                            <h6 class="fw-bold text-dark mb-0 text-truncate" style="font-size: 12px;">{{ $config['label'] }}</h6>
+                                            <small class="text-muted d-block text-truncate" style="font-size: 10px;">
                                                 @switch($type)
                                                     @case('checkup')
                                                         استشارة وتحديد الطبيب
@@ -326,157 +301,151 @@
                             </div>
                         @endforeach
                     </div>
+
+                    {{-- دمج تحويلات الأقسام التخصصية داخل نفس الكارت --}}
+                    @php
+                        $canAdmitIcu = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) ||
+                                       auth()->user()->can('admit icu patients') ||
+                                       auth()->user()->can('view icu radar');
+                        $hasAnyExternalPermission = auth()->user()->can('create emergencies') || 
+                                                    auth()->user()->can('create surgeries') || 
+                                                    auth()->user()->can('create bed reservations') || 
+                                                    auth()->user()->can('create incubator reservations') ||
+                                                    $canAdmitIcu;
+                    @endphp
+
+                    @if($hasAnyExternalPermission)
+                        <div class="mt-2.5 pt-2 border-top">
+                            <div class="text-muted fw-bold mb-1.5 d-flex align-items-center gap-1" style="font-size: 11px;">
+                                <i class="fas fa-share-square text-secondary"></i>
+                                <span>تحويلات وحجوزات الأقسام التخصصية</span>
+                            </div>
+
+                            <div class="row g-2">
+                                @can('create emergencies')
+                                    <div class="col-6 col-sm-4 col-md-3">
+                                        <a href="{{ route('emergency.create', ['patient_id' => optional($patient)->id, 'from_referral_id' => request('referral_id') ?? request('from_referral_id'), 'return_to' => 'inquiry']) }}" id="extLinkEmergency" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
+                                            <div class="card p-2 rounded-3 ext-nav-card h-100 bg-white">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-danger bg-opacity-10 text-danger p-1.5 rounded-2">
+                                                            <i class="fas fa-ambulance"></i>
+                                                        </span>
+                                                        <div>
+                                                            <strong class="text-dark d-block" style="font-size: 12px;">حجز طوارئ</strong>
+                                                            <span class="text-muted" style="font-size: 10px;">تذكرة / ضمان</span>
+                                                        </div>
+                                                    </div>
+                                                    <i class="fas fa-external-link-alt text-muted" style="font-size: 10px;"></i>
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                @endcan
+
+                                @can('create surgeries')
+                                    <div class="col-6 col-sm-4 col-md-3">
+                                        <a href="{{ route('surgeries.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkSurgery" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
+                                            <div class="card p-2 rounded-3 ext-nav-card h-100 bg-white">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-danger bg-opacity-10 text-danger p-1.5 rounded-2">
+                                                            <i class="fas fa-procedures"></i>
+                                                        </span>
+                                                        <div>
+                                                            <strong class="text-dark d-block" style="font-size: 12px;">عملية جراحية</strong>
+                                                            <span class="text-muted" style="font-size: 10px;">حجز صالة</span>
+                                                        </div>
+                                                    </div>
+                                                    <i class="fas fa-external-link-alt text-muted" style="font-size: 10px;"></i>
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                @endcan
+
+                                @can('create bed reservations')
+                                    <div class="col-6 col-sm-4 col-md-3">
+                                        <a href="{{ route('bed-reservations.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkBed" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
+                                            <div class="card p-2 rounded-3 ext-nav-card h-100 bg-white">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-info bg-opacity-10 text-info p-1.5 rounded-2">
+                                                            <i class="fas fa-bed"></i>
+                                                        </span>
+                                                        <div>
+                                                            <strong class="text-dark d-block" style="font-size: 12px;">رقود مبدئي</strong>
+                                                            <span class="text-muted" style="font-size: 10px;">حجز سرير</span>
+                                                        </div>
+                                                    </div>
+                                                    <i class="fas fa-external-link-alt text-muted" style="font-size: 10px;"></i>
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                @endcan
+
+                                @can('create incubator reservations')
+                                    <div class="col-6 col-sm-4 col-md-3">
+                                        <a href="{{ route('incubator-reservations.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkIncubator" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
+                                            <div class="card p-2 rounded-3 ext-nav-card h-100 bg-white">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-primary bg-opacity-10 text-primary p-1.5 rounded-2">
+                                                            <i class="fas fa-baby"></i>
+                                                        </span>
+                                                        <div>
+                                                            <strong class="text-dark d-block" style="font-size: 12px;">حاضنة خُدّج</strong>
+                                                            <span class="text-muted" style="font-size: 10px;">حجز حاضنة</span>
+                                                        </div>
+                                                    </div>
+                                                    <i class="fas fa-external-link-alt text-muted" style="font-size: 10px;"></i>
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                @endcan
+
+                                @if($canAdmitIcu)
+                                    <div class="col-6 col-sm-4 col-md-3">
+                                        <a href="{{ route('icu.admissions.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkIcu" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
+                                            <div class="card p-2 rounded-3 ext-nav-card h-100 bg-white border-danger border-opacity-25">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-danger bg-opacity-10 text-danger p-1.5 rounded-2">
+                                                            <i class="fas fa-heartbeat"></i>
+                                                        </span>
+                                                        <div>
+                                                            <strong class="text-dark d-block" style="font-size: 12px;">عناية مركزة (ICU)</strong>
+                                                            <span class="text-muted" style="font-size: 10px;">سرير عناية / CCU</span>
+                                                        </div>
+                                                    </div>
+                                                    <i class="fas fa-external-link-alt text-muted" style="font-size: 10px;"></i>
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
-                {{-- القسم الثاني: تحويلات الوحدات المستقلة (انتقال لنموذج آخر) --}}
-                @php
-                    $canAdmitIcu = auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) ||
-                                   auth()->user()->can('admit icu patients') ||
-                                   auth()->user()->can('view icu radar');
-                    $hasAnyExternalPermission = auth()->user()->can('create emergencies') || 
-                                                auth()->user()->can('create surgeries') || 
-                                                auth()->user()->can('create bed reservations') || 
-                                                auth()->user()->can('create incubator reservations') ||
-                                                $canAdmitIcu;
-                @endphp
-
-                @if($hasAnyExternalPermission)
-                    <div class="card border-0 rounded-4 shadow-sm bg-white p-4">
-                        <div class="mb-3 pb-2 border-bottom">
-                            <h5 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
-                                <span class="badge bg-secondary rounded-circle p-1" style="width: 22px; height: 22px; font-size: 11px;">2</span>
-                                <span>تحويلات وحجوزات الأقسام التخصصية</span>
-                            </h5>
-                            <p class="text-muted small mb-0">روابط سريعة تفتح نموذج الحجز المباشر في تلك الأقسام</p>
-                        </div>
-
-                        <div class="row g-2.5">
-                            @can('create emergencies')
-                                <div class="col-12 col-sm-6 col-md-3">
-                                    <a href="{{ route('emergency.create', ['patient_id' => optional($patient)->id, 'from_referral_id' => request('referral_id') ?? request('from_referral_id'), 'return_to' => 'inquiry']) }}" id="extLinkEmergency" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
-                                        <div class="card p-2.5 rounded-3 ext-nav-card h-100 bg-white">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge bg-danger bg-opacity-10 text-danger p-2 rounded-2">
-                                                        <i class="fas fa-ambulance"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="text-dark d-block small">حجز طوارئ</strong>
-                                                        <span class="text-muted" style="font-size: 10px;">تذكرة / ضمان</span>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-external-link-alt text-muted small"></i>
-                                            </div>
-                                        </div>
-                                    </a>
-                                </div>
-                            @endcan
-
-                            @can('create surgeries')
-                                <div class="col-12 col-sm-6 col-md-3">
-                                    <a href="{{ route('surgeries.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkSurgery" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
-                                        <div class="card p-2.5 rounded-3 ext-nav-card h-100 bg-white">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge bg-danger bg-opacity-10 text-danger p-2 rounded-2">
-                                                        <i class="fas fa-procedures"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="text-dark d-block small">عملية جراحية</strong>
-                                                        <span class="text-muted" style="font-size: 10px;">حجز صالة</span>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-external-link-alt text-muted small"></i>
-                                            </div>
-                                        </div>
-                                    </a>
-                                </div>
-                            @endcan
-
-                            @can('create bed reservations')
-                                <div class="col-12 col-sm-6 col-md-3">
-                                    <a href="{{ route('bed-reservations.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkBed" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
-                                        <div class="card p-2.5 rounded-3 ext-nav-card h-100 bg-white">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge bg-info bg-opacity-10 text-info p-2 rounded-2">
-                                                        <i class="fas fa-bed"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="text-dark d-block small">رقود مبدئي</strong>
-                                                        <span class="text-muted" style="font-size: 10px;">حجز سرير</span>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-external-link-alt text-muted small"></i>
-                                            </div>
-                                        </div>
-                                    </a>
-                                </div>
-                            @endcan
-
-                            @can('create incubator reservations')
-                                <div class="col-12 col-sm-6 col-md-3">
-                                    <a href="{{ route('incubator-reservations.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkIncubator" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
-                                        <div class="card p-2.5 rounded-3 ext-nav-card h-100 bg-white">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge p-2 rounded-2" style="background-color: #fce4ec; color: #e91e63;">
-                                                        <i class="fas fa-baby"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="text-dark d-block small">حجز حاضنة خدج</strong>
-                                                        <span class="text-muted" style="font-size: 10px;">حجز واستقبال مولود بالحاضنة (مرتبط بالأم أو المسؤول)</span>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-external-link-alt text-muted small"></i>
-                                            </div>
-                                        </div>
-                                    </a>
-                                </div>
-                            @endcan
-
-                            @if($canAdmitIcu)
-                                <div class="col-12 col-sm-6 col-md-3">
-                                    <a href="{{ route('icu.admissions.create', ['patient_id' => optional($patient)->id]) }}" id="extLinkIcu" class="text-decoration-none" onclick="return checkPatientBeforeExternalLink(event, this)">
-                                        <div class="card p-2.5 rounded-3 ext-nav-card h-100 bg-white border-danger border-opacity-25">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge bg-danger bg-opacity-10 text-danger p-2 rounded-2">
-                                                        <i class="fas fa-heartbeat"></i>
-                                                    </span>
-                                                    <div>
-                                                        <strong class="text-dark d-block small">حجز عناية مركزة (ICU)</strong>
-                                                        <span class="text-muted" style="font-size: 10px;">تسكين سرير عناية حرجة أو قلبية CCU</span>
-                                                    </div>
-                                                </div>
-                                                <i class="fas fa-external-link-alt text-muted small"></i>
-                                            </div>
-                                        </div>
-                                    </a>
-                                </div>
-                            @endif
+                {{-- الحالة الفارغة قبل اختيار أي خدمة (تحت الخدمات الطبية مباشرة) --}}
+                <div id="emptyRequestDetails" class="card border-0 rounded-4 shadow-sm bg-white p-2.5 mb-2">
+                    <div class="d-flex align-items-center gap-2.5">
+                        <span class="rounded-circle bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center shrink-0" style="width: 34px; height: 34px;">
+                            <i class="fas fa-hand-pointer"></i>
+                        </span>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0" style="font-size: 13px;">اختر إحدى الخدمات الطبية من القائمة</h6>
+                            <p class="text-muted mb-0" style="font-size: 11px;">ستظهر تفاصيل الخدمة وخيارات الطبيب والدفع فوراً دون الحاجة للتمرير.</p>
                         </div>
                     </div>
-                @endif
-            </div>
+                </div>
 
-            {{-- العمود الأيسر (5 أعمدة): لوحة التفاصيل والاعتماد الثابتة (Sticky Workspace) --}}
-            <div class="col-12 col-lg-5">
-                <div class="sticky-workspace-panel">
-
-                    {{-- الحالة الفارغة قبل اختيار أي خدمة --}}
-                    <div id="emptyRequestDetails" class="card border-0 rounded-4 shadow-sm bg-white p-5 text-center">
-                        <div class="mb-3">
-                            <span class="rounded-circle bg-primary bg-opacity-10 text-primary p-3 d-inline-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
-                                <i class="fas fa-hand-pointer fa-2x"></i>
-                            </span>
-                        </div>
-                        <h6 class="fw-bold text-dark mb-1">اختر إحدى الخدمات الطبية من القائمة</h6>
-                        <p class="text-muted small mb-0">ستظهر تفاصيل الخدمة وخيارات الطبيب والدفع فوراً في هذه اللوحة دون الحاجة للتمرير.</p>
-                    </div>
-
-                    {{-- لوحة التفاصيل عند التحديد --}}
-                    <div id="requestDetails" style="display: none;">
+                {{-- لوحة التفاصيل عند التحديد (تظهر مكان الحالة الفارغة أسفل الخدمات مباشرة) --}}
+                <div id="requestDetails" class="mb-2" style="display: none;">
                         <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden">
                             <div class="card-header bg-primary text-white p-3 d-flex justify-content-between align-items-center">
                                 <h6 class="mb-0 fw-bold d-flex align-items-center gap-2">
@@ -782,12 +751,17 @@
                             </div>
                         </div>
                     </div>
-
-                </div>
-            </div>
-        </div>
         </div>
     </form>
+        </div>
+
+        {{-- العمود الأيسر (5 أعمدة): خريطة الغرف بنظام أعمدة الطوابق --}}
+        <div class="col-12 col-lg-5">
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-2.5 border" style="position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto;">
+                @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true])
+            </div>
+        </div>
+    </div>
 </div>
 
 @push('modals')

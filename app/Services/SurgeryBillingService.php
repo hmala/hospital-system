@@ -118,21 +118,6 @@ class SurgeryBillingService
      */
     public function buildCashierDateTree($dateCounts): array
     {
-        $arabicMonths = [
-            '01' => 'كانون الثاني (1)',
-            '02' => 'شباط (2)',
-            '03' => 'آذار (3)',
-            '04' => 'نيسان (4)',
-            '05' => 'أيار (5)',
-            '06' => 'حزيران (6)',
-            '07' => 'تموز (7)',
-            '08' => 'آب (8)',
-            '09' => 'أيلول (9)',
-            '10' => 'تشرين الأول (10)',
-            '11' => 'تشرين الثاني (11)',
-            '12' => 'كانون الأول (12)',
-        ];
-
         $dateTree = [];
         foreach ($dateCounts as $row) {
             $dayStr = (string) $row->day_date;
@@ -156,7 +141,7 @@ class SurgeryBillingService
                 $dateTree[$year]['months'][$monthKey] = [
                     'key' => $monthKey,
                     'month_num' => $monthNum,
-                    'name' => $arabicMonths[$monthNum] ?? $monthNum,
+                    'name' => 'شهر '.$monthNum,
                     'count' => 0,
                     'days' => [],
                 ];

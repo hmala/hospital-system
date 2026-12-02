@@ -280,7 +280,7 @@ class SurgeryController extends Controller
                 $dateTree[$year]['months'][$monthKey] = [
                     'key' => $monthKey,
                     'month_num' => $monthNum,
-                    'name' => $arabicMonths[$monthNum] ?? $monthNum,
+                    'name' => 'شهر '.$monthNum,
                     'count' => 0,
                     'days' => [],
                 ];

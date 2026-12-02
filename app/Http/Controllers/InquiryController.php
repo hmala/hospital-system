@@ -1531,11 +1531,53 @@ class InquiryController extends Controller
      */
     private function buildRoomCalendarSummary(): array
     {
+        $floorRank = static function (?string $floor): array {
+            $raw = trim((string) $floor);
+            if ($raw === '') {
+                return [9999, ''];
+            }
+            $normalized = str_replace(['أ', 'إ', 'آ'], 'ا', mb_strtolower($raw));
+            $ordinals = [
+                'سرداب' => -1, 'القبو' => -1, 'قبو' => -1,
+                'ارضي' => 0, 'الارضي' => 0, 'ground' => 0,
+                'اول' => 1, 'الاول' => 1, 'first' => 1,
+                'ثاني' => 2, 'الثاني' => 2, 'second' => 2,
+                'ثالث' => 3, 'الثالث' => 3, 'third' => 3,
+                'رابع' => 4, 'الرابع' => 4, 'fourth' => 4,
+                'خامس' => 5, 'الخامس' => 5, 'fifth' => 5,
+                'سادس' => 6, 'السادس' => 6, 'sixth' => 6,
+                'سابع' => 7, 'السابع' => 7, 'seventh' => 7,
+                'ثامن' => 8, 'الثامن' => 8, 'eighth' => 8,
+                'تاسع' => 9, 'التاسع' => 9, 'ninth' => 9,
+                'عاشر' => 10, 'العاشر' => 10, 'tenth' => 10,
+            ];
+            foreach ($ordinals as $word => $rank) {
+                if (str_contains($normalized, $word)) {
+                    return [$rank, $raw];
+                }
+            }
+            if (preg_match('/-?\d+/', $normalized, $m)) {
+                return [(int) $m[0], $raw];
+            }
+
+            return [999, $raw];
+        };
+
         $rooms = \App\Models\Room::where('is_active', true)
-            ->orderBy('floor')
-            ->orderBy('room_type')
-            ->orderBy('room_number')
-            ->get();
+            ->get()
+            ->sort(function ($a, $b) use ($floorRank) {
+                $ra = $floorRank($a->floor);
+                $rb = $floorRank($b->floor);
+                if ($ra[0] !== $rb[0]) {
+                    return $ra[0] <=> $rb[0];
+                }
+                if ($ra[1] !== $rb[1]) {
+                    return strcmp($ra[1], $rb[1]);
+                }
+
+                return strnatcasecmp((string) $a->room_number, (string) $b->room_number);
+            })
+            ->values();
 
         $activeSurgeries = \App\Models\Surgery::with(['patient.user', 'doctor.user'])
             ->whereNotNull('room_id')

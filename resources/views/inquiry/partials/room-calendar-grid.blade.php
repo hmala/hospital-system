@@ -7,20 +7,71 @@
 
 <div class="room-calendar-shell">
     <style>
-        .rc-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-            gap: 4px;
+        .rc-cal-header {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 6px 8px;
+            margin-bottom: 8px;
         }
-        .rc-tile {
-            border-radius: 6px;
+        .rc-cal-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-bottom: 8px;
+        }
+        .rc-cal-tab {
+            border: 1px solid #e2e8f0;
+            background: #fff;
+            color: #475569;
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .rc-cal-tab.active, .rc-cal-tab:hover {
+            background: #0d6efd;
+            color: #fff;
+            border-color: #0d6efd;
+        }
+        .rc-cal-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+            gap: 6px;
+        }
+        .rc-cal-cell {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            overflow: hidden;
+            min-height: 54px;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .rc-cal-cell:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+        }
+        .rc-cal-cell-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             padding: 3px 6px;
             font-size: 0.66rem;
-            line-height: 1.2;
-            transition: transform 0.12s ease;
+            font-weight: 700;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
         }
-        .rc-tile:hover {
-            transform: translateY(-1px);
+        .rc-cal-cell-body {
+            padding: 4px 6px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            font-size: 0.6rem;
+            line-height: 1.2;
         }
         .rc-dot {
             width: 6px;
@@ -29,107 +80,160 @@
             display: inline-block;
             flex-shrink: 0;
         }
+        .rc-waiting-col {
+            width: 100%;
+            background: #fffbeb;
+            border: 1px solid #f59e0b;
+            border-radius: 10px;
+            padding: 8px;
+            flex-shrink: 0;
+        }
+        @media (min-width: 768px) {
+            .rc-waiting-col {
+                width: 168px;
+            }
+        }
+        .rc-waiting-item[draggable="true"] {
+            cursor: grab;
+        }
+        .rc-waiting-item.rc-dragging {
+            opacity: 0.5;
+            cursor: grabbing;
+        }
+        .rc-cal-cell.rc-drop-ready {
+            border: 2px dashed #16a34a !important;
+        }
+        .rc-cal-cell.rc-drop-over {
+            border: 2px solid #0d6efd !important;
+            background: #eff6ff;
+            transform: scale(1.03);
+            box-shadow: 0 4px 12px rgba(13, 110, 253, 0.18);
+        }
     </style>
 
-    {{-- Compact Summary Bar --}}
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
-        <div class="d-flex flex-wrap align-items-center gap-1.5" style="font-size: 0.74rem;">
-            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5">
-                {{ __('شاغرة:') }} {{ $rc['available_count'] ?? 0 }}
+    {{-- Calendar Top Bar --}}
+    <div class="rc-cal-header">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-1.5">
+            <div class="d-flex align-items-center gap-1.5">
+                <span class="badge bg-primary bg-opacity-10 text-primary rounded-2 p-1">
+                    <i class="fas fa-calendar-alt"></i>
+                </span>
+                <span class="fw-bold text-dark" style="font-size: 0.76rem;">{{ __('تقويم الغرف') }}</span>
+                <span class="text-muted" style="font-size: 0.64rem;">• {{ now()->translatedFormat('d M') }}</span>
+            </div>
+            <a href="{{ route('inquiry.occupancy') }}" class="btn btn-outline-primary rounded-pill px-2 py-0 fw-semibold" style="font-size: 0.64rem;">
+                <i class="fas fa-expand-arrows-alt me-1"></i>{{ __('الشاشة الكاملة') }}
+            </a>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-1.5" style="font-size: 0.63rem;">
+            <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-success fw-semibold">
+                <span class="rc-dot" style="background: #16a34a;"></span>{{ __('شاغرة') }} {{ $rc['available_count'] ?? 0 }}
             </span>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0.5">
-                {{ __('مشغولة:') }} {{ $rc['occupied_count'] ?? 0 }}
+            <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-primary fw-semibold">
+                <span class="rc-dot" style="background: #2563eb;"></span>{{ __('مشغولة') }} {{ $rc['occupied_count'] ?? 0 }}
             </span>
-            <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-2 py-0.5">
-                {{ __('مخرج طبياً:') }} {{ $rc['medically_cleared_count'] ?? 0 }}
+            <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-warning-emphasis fw-semibold">
+                <span class="rc-dot" style="background: #d97706;"></span>{{ __('مخرج') }} {{ $rc['medically_cleared_count'] ?? 0 }}
             </span>
-            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5">
-                {{ __('انتظار:') }} {{ $rc['waiting_count'] ?? 0 }}
+            <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-danger fw-semibold">
+                <span class="rc-dot" style="background: #dc2626;"></span>{{ __('انتظار') }} {{ $rc['waiting_count'] ?? 0 }}
             </span>
         </div>
-        <a href="{{ route('inquiry.occupancy') }}" class="btn btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.72rem;">
-            <i class="fas fa-expand-arrows-alt me-1"></i>{{ __('الشاشة الكاملة') }}
-        </a>
     </div>
 
-    {{-- Waiting Queue Strip --}}
-    @if($waitingList->isNotEmpty())
-        <div class="d-flex flex-wrap align-items-center gap-1.5 bg-warning bg-opacity-10 border border-warning border-opacity-50 rounded-3 px-2.5 py-1.5 mb-2" style="font-size: 0.73rem;">
-            <strong class="text-dark"><i class="fas fa-hourglass-half text-warning me-1"></i>{{ __('انتظار:') }}</strong>
-            @foreach($waitingList->take(8) as $ws)
-                <a href="{{ route('surgeries.show', $ws->id) }}" class="badge bg-white text-dark border border-warning text-decoration-none rounded-pill px-2 py-0.5">
-                    {{ $ws->patient?->user?->name ?? __('مريض') }}
-                </a>
+    {{-- Main Calendar + Side Waiting Queue Column --}}
+    <div class="d-flex flex-column flex-md-row align-items-start gap-2">
+        <div class="flex-grow-1 w-100" style="min-width: 0;">
+
+    {{-- Floor Filter Tabs (Only One Floor Shown At A Time) --}}
+    @if($roomsByFloor->isNotEmpty())
+        <div class="rc-cal-tabs" id="rcCalFloorTabs">
+            @foreach($roomsByFloor as $floorName => $floorCards)
+                <button type="button" class="rc-cal-tab {{ $loop->first ? 'active' : '' }}" onclick="filterRcCalFloor('{{ md5($floorName) }}', this)">
+                    {{ $floorName }} ({{ $floorCards->count() }})
+                </button>
             @endforeach
-            <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="ms-auto fw-bold text-decoration-none">
-                {{ __('تخصيص') }} <i class="fas fa-arrow-left"></i>
-            </a>
         </div>
     @endif
 
-    {{-- Mini Calendar Tiles Grouped By Floor --}}
+    {{-- Calendar Day-Box Grid Per Floor --}}
     @forelse($roomsByFloor as $floorName => $floorCards)
-        <div class="mb-2">
-            <div class="d-flex align-items-center gap-1.5 mb-1">
-                <span class="fw-bold text-dark" style="font-size: 0.74rem;">
-                    <i class="fas fa-layer-group text-muted me-1"></i>{{ $floorName }}
+        <div class="rc-cal-floor-section mb-1" data-floor-key="{{ md5($floorName) }}" style="{{ $loop->first ? '' : 'display: none;' }}">
+            <div class="d-flex align-items-center justify-content-between mb-1 px-1">
+                <span class="fw-bold text-secondary" style="font-size: 0.68rem;">
+                    <i class="fas fa-layer-group text-primary me-1"></i>{{ $floorName }}
                 </span>
-                <span class="text-muted" style="font-size: 0.68rem;">({{ $floorCards->count() }})</span>
+                <span class="text-muted" style="font-size: 0.6rem;">{{ $floorCards->count() }} {{ __('غرف') }}</span>
             </div>
-            <div class="rc-grid">
+            <div class="rc-cal-grid">
                 @foreach($floorCards as $card)
                     @php
                         $rm = $card['room'];
                         $st = $card['state'];
                         $rType = strtolower($rm->room_type ?? 'regular');
                         $typeTag = $rType === 'vvip' ? 'VVIP' : ($rType === 'vip' ? 'VIP' : '');
-                        $tileStyle = match ($st) {
-                            'occupied' => 'border: 1px solid #93c5fd; background: #eff6ff;',
-                            'medically_cleared' => 'border: 1px solid #fcd34d; background: #fffbeb;',
-                            'maintenance' => 'border: 1px solid #cbd5e1; background: #f8fafc; opacity: 0.75;',
-                            default => 'border: 1px solid #86efac; background: #f0fdf4;',
+                        $topBg = match ($st) {
+                            'occupied' => '#dbeafe',
+                            'medically_cleared' => '#fef3c7',
+                            'maintenance' => '#f1f5f9',
+                            default => '#dcfce7',
                         };
-                        $dotColor = match ($st) {
-                            'occupied' => '#2563eb',
-                            'medically_cleared' => '#d97706',
-                            'maintenance' => '#64748b',
-                            default => '#16a34a',
+                        $topColor = match ($st) {
+                            'occupied' => '#1e40af',
+                            'medically_cleared' => '#92400e',
+                            'maintenance' => '#475569',
+                            default => '#166534',
+                        };
+                        $borderColor = match ($st) {
+                            'occupied' => '#93c5fd',
+                            'medically_cleared' => '#fcd34d',
+                            'maintenance' => '#cbd5e1',
+                            default => '#86efac',
                         };
                     @endphp
-                    <div class="rc-tile" style="{{ $tileStyle }}" title="{{ $card['patient_name'] ? ($card['patient_name'] . ' — ' . $card['subtitle']) : $card['subtitle'] }}">
-                        <div class="d-flex align-items-center justify-content-between gap-1">
-                            <span class="fw-bold text-dark text-nowrap">
-                                <span class="rc-dot me-1" style="background: {{ $dotColor }};"></span>{{ $rm->room_number }}
-                            </span>
+                    <div class="rc-cal-cell"
+                         style="border-color: {{ $borderColor }};"
+                         @if($canAssignRoom && $st === 'available')
+                             data-drop-room-id="{{ $rm->id }}"
+                             data-drop-room-number="{{ $rm->room_number }}"
+                             ondragover="rcRoomDragOver(event)"
+                             ondragleave="rcRoomDragLeave(event)"
+                             ondrop="rcRoomDrop(event, this)"
+                         @endif
+                         title="{{ $card['patient_name'] ? ($card['patient_name'] . ' — ' . $card['subtitle']) : $card['subtitle'] }}">
+                        <div class="rc-cal-cell-top" style="background: {{ $topBg }}; color: {{ $topColor }};">
+                            <span>{{ $rm->room_number }}</span>
                             @if($typeTag)
-                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-1 py-0" style="font-size: 0.6rem;">{{ $typeTag }}</span>
+                                <span class="badge bg-white text-dark border px-1 py-0" style="font-size: 0.5rem;">{{ $typeTag }}</span>
                             @endif
                         </div>
-                        @if($card['patient_name'])
-                            <div class="text-truncate fw-semibold text-dark mt-0.5" style="font-size: 0.7rem;">
-                                {{ $card['patient_name'] }}
-                            </div>
-                            @if(! empty($showActions) && $card['surgery'])
-                                <div class="d-flex align-items-center gap-1 mt-1">
-                                    <a href="{{ route('surgeries.show', $card['surgery']->id) }}" class="text-primary text-decoration-none fw-bold" style="font-size: 0.65rem;">{{ __('ملف') }}</a>
-                                    @if($st === 'occupied' && $canAssignRoom)
-                                        <span class="text-muted" style="font-size: 0.6rem;">•</span>
-                                        <form action="{{ route('surgeries.move-to-waiting-zone', $card['surgery']->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('إخلاء الغرفة؟') }}')">
-                                            @csrf
-                                            <button type="submit" class="btn btn-link p-0 text-warning text-decoration-none fw-bold" style="font-size: 0.65rem;">{{ __('إخلاء') }}</button>
-                                        </form>
-                                    @endif
+                        <div class="rc-cal-cell-body">
+                            @if($card['patient_name'])
+                                <div class="text-truncate fw-bold text-dark" style="font-size: 0.62rem;">
+                                    {{ $card['patient_name'] }}
                                 </div>
-                            @elseif(! empty($showActions) && $card['cleared_surgery'])
-                                <a href="{{ route('cashier.surgeries.payment.form', $card['cleared_surgery']->id) }}" class="text-warning-emphasis text-decoration-none fw-bold d-block mt-0.5" style="font-size: 0.65rem;">
-                                    {{ __('كاشير') }}
-                                </a>
+                                @if(! empty($showActions) && $card['surgery'])
+                                    <div class="d-flex align-items-center gap-1 mt-0.5">
+                                        <a href="{{ route('surgeries.show', $card['surgery']->id) }}" class="text-primary text-decoration-none fw-bold" style="font-size: 0.57rem;">{{ __('ملف') }}</a>
+                                        @if($st === 'occupied' && $canAssignRoom)
+                                            <span class="text-muted" style="font-size: 0.52rem;">•</span>
+                                            <form action="{{ route('surgeries.move-to-waiting-zone', $card['surgery']->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('إخلاء الغرفة؟') }}')">
+                                                @csrf
+                                                <button type="submit" class="btn btn-link p-0 text-warning text-decoration-none fw-bold" style="font-size: 0.57rem;">{{ __('إخلاء') }}</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @elseif(! empty($showActions) && $card['cleared_surgery'])
+                                    <a href="{{ route('cashier.surgeries.payment.form', $card['cleared_surgery']->id) }}" class="text-warning-emphasis text-decoration-none fw-bold d-block mt-0.5" style="font-size: 0.57rem;">
+                                        {{ __('كاشير') }}
+                                    </a>
+                                @endif
+                            @else
+                                <div class="text-center fw-semibold {{ $st === 'maintenance' ? 'text-secondary' : 'text-success' }}" style="font-size: 0.6rem;">
+                                    {{ $st === 'maintenance' ? __('صيانة') : __('شاغرة') }}
+                                </div>
                             @endif
-                        @else
-                            <div class="text-success text-truncate mt-0.5" style="font-size: 0.68rem;">
-                                {{ $st === 'maintenance' ? __('صيانة') : __('شاغرة') }}
-                            </div>
-                        @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
@@ -137,4 +241,218 @@
     @empty
         <div class="text-center text-muted py-3 small">{{ __('لا توجد غرف مسجلة') }}</div>
     @endforelse
+        </div>
+
+        {{-- Waiting Queue Side Column --}}
+        @if($waitingList->isNotEmpty())
+            <div class="rc-waiting-col">
+                <div class="d-flex align-items-center justify-content-between gap-1 mb-2 pb-1.5 border-bottom border-warning border-opacity-50">
+                    <strong class="text-dark d-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                        <i class="fas fa-hourglass-half text-warning"></i>
+                        <span>{{ __('الانتظار') }} ({{ $waitingList->count() }})</span>
+                    </strong>
+                    <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="badge bg-warning text-dark text-decoration-none rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.64rem;">
+                        {{ __('تخصيص') }}
+                    </a>
+                </div>
+                <div class="mb-1.5">
+                    <div class="input-group input-group-sm bg-white border border-warning border-opacity-75 rounded-pill overflow-hidden">
+                        <span class="input-group-text bg-transparent border-0 text-warning ps-2 pe-1 py-0" style="font-size: 0.68rem;">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text"
+                               id="rcWaitingSearchInput"
+                               class="form-control border-0 bg-transparent px-1 py-1"
+                               style="font-size: 0.7rem; box-shadow: none;"
+                               placeholder="{{ __('بحث مريض...') }}"
+                               oninput="filterRcWaitingList(this.value)"
+                               autocomplete="off">
+                    </div>
+                </div>
+                <div id="rcWaitingListItems" class="d-flex flex-column gap-1.5" style="max-height: 340px; overflow-y: auto; padding-inline-end: 2px;">
+                    @foreach($waitingList as $ws)
+                        @php $wName = $ws->patient?->user?->name ?? __('مريض'); @endphp
+                        <a href="{{ route('surgeries.show', $ws->id) }}"
+                           class="rc-waiting-item d-flex align-items-center gap-1.5 bg-white text-dark border border-warning rounded-2 px-2 py-1.5 text-decoration-none fw-bold shadow-xs"
+                           style="font-size: 0.73rem; line-height: 1.25;"
+                           data-search-name="{{ mb_strtolower($wName) }}"
+                           @if($canAssignRoom)
+                               draggable="true"
+                               data-surgery-id="{{ $ws->id }}"
+                               data-patient-name="{{ $wName }}"
+                               ondragstart="rcPatientDragStart(event, this)"
+                               ondragend="rcPatientDragEnd(event, this)"
+                           @endif
+                           title="{{ $canAssignRoom ? ($wName . ' — اسحب للغرفة الشاغرة') : $wName }}">
+                            @if($canAssignRoom)
+                                <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.62rem;"></i>
+                            @endif
+                            <i class="fas fa-user-clock text-warning shrink-0" style="font-size: 0.68rem;"></i>
+                            <span class="text-truncate">{{ $wName }}</span>
+                        </a>
+                    @endforeach
+                </div>
+                <div id="rcWaitingNoMatch" class="text-center text-muted py-2" style="display: none; font-size: 0.68rem;">
+                    {{ __('لا توجد نتائج مطابقة') }}
+                </div>
+            </div>
+        @endif
+    </div>
+
+    @if($canAssignRoom)
+        <form id="rcQuickAssignForm" method="POST" style="display: none;">
+            @csrf
+            <input type="hidden" name="room_id" id="rcQuickAssignRoomId" value="">
+        </form>
+
+        {{-- مودال تأكيد تسكين المريض في الغرفة --}}
+        <div class="modal fade" id="rcAssignConfirmModal" tabindex="-1" aria-hidden="true" style="z-index: 10999;">
+            <div class="modal-dialog modal-dialog-centered" style="max-width: 370px;">
+                <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                    <div class="modal-body p-4 text-center">
+                        <div class="mx-auto mb-3 rounded-circle bg-success bg-opacity-10 text-success d-flex align-items-center justify-content-center" style="width: 52px; height: 52px;">
+                            <i class="fas fa-bed fs-4"></i>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-2">{{ __('تأكيد تسكين الغرفة') }}</h6>
+                        <p class="text-muted small mb-3">
+                            {{ __('هل تريد تسكين المريض') }}
+                            <strong class="text-dark d-block mt-1 fs-6" id="rcModalPatientName"></strong>
+                            <span class="d-inline-flex align-items-center gap-1 mt-2 badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1" style="font-size: 0.78rem;">
+                                <i class="fas fa-door-open"></i>
+                                <span>{{ __('الغرفة:') }} <span id="rcModalRoomNumber"></span></span>
+                            </span>
+                        </p>
+                        <div class="d-flex gap-2 justify-content-center">
+                            <button type="button" class="btn btn-light border rounded-pill px-3 fw-semibold flex-fill" data-bs-dismiss="modal">
+                                {{ __('إلغاء') }}
+                            </button>
+                            <button type="button" class="btn btn-success rounded-pill px-3 fw-bold flex-fill shadow-sm" id="rcModalConfirmBtn" onclick="submitRcQuickAssign()">
+                                <i class="fas fa-check me-1"></i>{{ __('تأكيد التسكين') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
+
+<script>
+    if (typeof window.filterRcCalFloor !== 'function') {
+        window.filterRcCalFloor = function (key, btn) {
+            document.querySelectorAll('#rcCalFloorTabs .rc-cal-tab').forEach(el => el.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            document.querySelectorAll('.rc-cal-floor-section').forEach(sec => {
+                sec.style.display = (key === 'all' || sec.dataset.floorKey === key) ? '' : 'none';
+            });
+        };
+    }
+
+    if (typeof window.rcPatientDragStart !== 'function') {
+        window._rcDraggedPatient = null;
+        window._rcPendingAssign = null;
+
+        window.rcPatientDragStart = function (e, el) {
+            window._rcDraggedPatient = {
+                surgeryId: el.dataset.surgeryId,
+                patientName: el.dataset.patientName || ''
+            };
+            el.classList.add('rc-dragging');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', el.dataset.surgeryId || '');
+            }
+            document.querySelectorAll('.rc-cal-cell[data-drop-room-id]').forEach(cell => {
+                cell.classList.add('rc-drop-ready');
+            });
+        };
+
+        window.rcPatientDragEnd = function (e, el) {
+            el.classList.remove('rc-dragging');
+            document.querySelectorAll('.rc-cal-cell[data-drop-room-id]').forEach(cell => {
+                cell.classList.remove('rc-drop-ready', 'rc-drop-over');
+            });
+        };
+
+        window.rcRoomDragOver = function (e) {
+            if (!window._rcDraggedPatient) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            const cell = e.currentTarget;
+            if (cell) cell.classList.add('rc-drop-over');
+        };
+
+        window.rcRoomDragLeave = function (e) {
+            const cell = e.currentTarget;
+            if (cell) cell.classList.remove('rc-drop-over');
+        };
+
+        window.rcRoomDrop = function (e, cell) {
+            e.preventDefault();
+            cell.classList.remove('rc-drop-over', 'rc-drop-ready');
+            const dragged = window._rcDraggedPatient;
+            window._rcDraggedPatient = null;
+            if (!dragged || !dragged.surgeryId) return;
+
+            const roomId = cell.dataset.dropRoomId;
+            const roomNumber = cell.dataset.dropRoomNumber || '';
+            if (!roomId) return;
+
+            window._rcPendingAssign = {
+                surgeryId: dragged.surgeryId,
+                roomId: roomId
+            };
+
+            const modalEl = document.getElementById('rcAssignConfirmModal');
+            const nameEl = document.getElementById('rcModalPatientName');
+            const roomEl = document.getElementById('rcModalRoomNumber');
+            if (nameEl) nameEl.textContent = dragged.patientName;
+            if (roomEl) roomEl.textContent = roomNumber;
+
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                if (modalEl.parentElement !== document.body) {
+                    document.body.appendChild(modalEl);
+                }
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        };
+
+        window.submitRcQuickAssign = function () {
+            const pending = window._rcPendingAssign;
+            if (!pending) return;
+
+            const btn = document.getElementById('rcModalConfirmBtn');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>جارٍ التسكين...';
+            }
+
+            const form = document.getElementById('rcQuickAssignForm');
+            const roomInput = document.getElementById('rcQuickAssignRoomId');
+            if (!form || !roomInput) return;
+
+            form.action = `{{ url('/surgeries') }}/${pending.surgeryId}/assign-room`;
+            roomInput.value = pending.roomId;
+            form.submit();
+        };
+    }
+
+    if (typeof window.filterRcWaitingList !== 'function') {
+        window.filterRcWaitingList = function (query) {
+            const q = (query || '').trim().toLowerCase();
+            const items = document.querySelectorAll('#rcWaitingListItems .rc-waiting-item');
+            let visibleCount = 0;
+            items.forEach(item => {
+                const name = (item.dataset.searchName || item.textContent || '').toLowerCase();
+                const match = !q || name.includes(q);
+                item.classList.toggle('d-none', !match);
+                item.classList.toggle('d-flex', match);
+                if (match) visibleCount++;
+            });
+            const emptyEl = document.getElementById('rcWaitingNoMatch');
+            if (emptyEl) {
+                emptyEl.style.display = (items.length > 0 && visibleCount === 0) ? 'block' : 'none';
+            }
+        };
+    }
+</script>
