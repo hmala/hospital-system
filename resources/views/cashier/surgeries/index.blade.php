@@ -416,6 +416,11 @@
                                                             {{ __('كاش') }}
                                                         </span>
                                                     @endif
+                                                    @if($surgery->extraServices->where('payment_status', '!=', 'paid')->where('added_from', 'surgery')->count() > 0)
+                                                        <span class="badge bg-success text-white rounded-pill px-2 py-0" style="font-size: 0.66rem;">
+                                                            <i class="fas fa-plus-circle me-1"></i>{{ __('خدمة من العمليات') }}
+                                                        </span>
+                                                    @endif
                                                 </div>
                                                 @if($patient && $patient->user && $patient->user->phone)
                                                     <div class="text-muted" style="font-size: 0.74rem;" dir="ltr">{{ $patient->user->phone }}</div>

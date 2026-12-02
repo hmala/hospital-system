@@ -754,6 +754,7 @@ class SurgeryCashierController extends Controller
             'total_amount' => $price * $qty,
             'notes' => $request->input('service_notes'),
             'payment_status' => 'pending',
+            'added_from' => 'cashier',
             'created_by' => $user->id,
         ]);
 

@@ -208,7 +208,7 @@ class SurgeryController extends Controller
                 ->orderByDesc('id');
         }
 
-        $surgeries = $surgeriesQuery->paginate(20)->appends(request()->query());
+        $surgeries = $surgeriesQuery->get();
 
         $arabicMonths = [
             '01' => 'كانون الثاني',
@@ -242,7 +242,7 @@ class SurgeryController extends Controller
         if (request()->boolean('ajax')) {
             return response()->json([
                 'html' => view('surgeries.partials.registry-table', compact('surgeries', 'summaryLabel', 'selectionMode'))->render(),
-                'total' => $surgeries->total(),
+                'total' => $surgeries->count(),
                 'summaryLabel' => $summaryLabel,
                 'activeNowCount' => $activeNowCount,
             ]);
@@ -311,13 +311,28 @@ class SurgeryController extends Controller
             ")
             ->first();
 
-        // بيانات مخزن وعُهدة العمليات: يظهر التبويب فقط للحساب المعين له مخزن عمليات في إدارة المستخدمين (location_id)
+        // بيانات مخزن وعُهدة العمليات: يظهر للمستخدم المربوط بمخزن عمليات أو للأدمن وصلاحية manage surgery store
         $userAssignedLocation = ($user && $user->location_id)
             ? Location::where('type', 'sub')->find($user->location_id)
             : null;
         $canViewOrStoreTab = (bool) ($userAssignedLocation && Surgery::isOperationLocationName($userAssignedLocation->name));
         $orCurrentLocation = $canViewOrStoreTab ? $userAssignedLocation : null;
         $orLocations = $orCurrentLocation ? collect([$orCurrentLocation]) : collect();
+
+        if (! $canViewOrStoreTab && ($isAdmin || ($user && $user->can('manage surgery store')))) {
+            $orLocations = Location::where('type', 'sub')
+                ->orderBy('id')
+                ->get()
+                ->filter(fn (Location $loc) => Surgery::isOperationLocationName($loc->name))
+                ->values();
+
+            $requestedLocId = (int) request()->query('or_location_id', 0);
+            $orCurrentLocation = ($requestedLocId ? $orLocations->firstWhere('id', $requestedLocId) : null)
+                ?: $orLocations->first(fn (Location $loc) => str_contains(str_replace(' ', '', mb_strtolower($loc->name)), 'مخزنعمليات'))
+                ?: $orLocations->first();
+
+            $canViewOrStoreTab = (bool) $orCurrentLocation;
+        }
         $isOperationCustodian = $canViewOrStoreTab;
 
         $orStockBatches = collect();
@@ -944,7 +959,7 @@ class SurgeryController extends Controller
         $operationSupplyBatches = $operationStoreLocation
             ? StockBatch::with('product')
                 ->where('location_id', $operationStoreLocation->id)
-                ->where('current_qty', '>', 0)
+                ->orderByRaw('CASE WHEN current_qty > 0 THEN 0 ELSE 1 END')
                 ->orderBy('expiry_date')
                 ->get()
             : collect();
@@ -975,7 +990,7 @@ class SurgeryController extends Controller
             ->where('id', '!=', $surgery->id)
             ->get();
 
-        $availableExtraServices = HospitalExtraService::active()
+        $availableExtraServices = HospitalExtraService::forSurgery()
             ->where(function ($q) {
                 $q->whereIn('department', ['general', 'all'])
                     ->orWhereNull('department');
@@ -3539,6 +3554,9 @@ class SurgeryController extends Controller
         ]);
 
         $catalogService = HospitalExtraService::findOrFail($validated['service_id']);
+        if (! $catalogService->available_in_surgery && ! $isAdmin && ! ($user && $user->can('process surgery payments'))) {
+            return redirect()->back()->with('error', 'هذه الخدمة غير مفعّلة للإضافة من قسم العمليات.');
+        }
         $qty = max(1, (int) ($validated['quantity'] ?? 1));
         $price = array_key_exists('service_price', $validated) && $validated['service_price'] !== null
             ? (float) $validated['service_price']
@@ -3552,6 +3570,7 @@ class SurgeryController extends Controller
             'total_amount' => $price * $qty,
             'notes' => $validated['notes'] ?? null,
             'payment_status' => 'pending',
+            'added_from' => 'surgery',
             'created_by' => $user->id,
         ]);
 

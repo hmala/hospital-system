@@ -866,6 +866,7 @@
 
                                 @php
                                     $extraServicesCount = $surgery->extraServices->count();
+                                    $cashierAddedExtraCount = $surgery->extraServices->where('added_from', 'cashier')->count();
                                     $canManageExtraServices = ($user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
                                         || ($user && ($user->can('edit surgeries') || $user->can('process surgery payments')))
                                         || (isset($visibleTabs['detail_type']) && $visibleTabs['detail_type']['can_write'])
@@ -885,6 +886,9 @@
                                     <i class="fas fa-concierge-bell text-warning"></i>
                                     <span>{{ __('الخدمات الإضافية') }}</span>
                                     <span class="badge rounded-pill {{ $extraServicesCount > 0 ? 'bg-warning text-dark' : 'bg-light text-muted border' }} px-2 py-1">{{ $extraServicesCount }}</span>
+                                    @if($cashierAddedExtraCount > 0)
+                                        <span class="badge rounded-pill bg-success text-white px-2 py-1">{{ $cashierAddedExtraCount }} {{ __('من الكاشير') }}</span>
+                                    @endif
                                     <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
                                 </button>
 
@@ -1417,6 +1421,16 @@
                                         </span>
                                     </div>
 
+                                    @if($cashierAddedExtraCount > 0)
+                                        <div class="alert alert-success border-success border-opacity-50 d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-3 rounded-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="fas fa-bell text-success"></i>
+                                                <span class="fw-bold text-success">{{ __('تنبيه: توجد خدمات إضافية مضافة من الكاشير — يرجى متابعتها وتنفيذها للمريض.') }}</span>
+                                            </div>
+                                            <span class="badge bg-success text-white rounded-pill">{{ $cashierAddedExtraCount }}</span>
+                                        </div>
+                                    @endif
+
                                     @if($canManageExtraServices)
                                         <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
                                             @csrf
@@ -1472,9 +1486,16 @@
                                             </thead>
                                             <tbody>
                                                 @forelse($surgery->extraServices as $extraService)
-                                                    <tr>
+                                                    <tr class="{{ $extraService->added_from === 'cashier' ? 'table-success' : '' }}">
                                                         <td class="px-3">
-                                                            <div class="fw-semibold text-dark">{{ $extraService->name }}</div>
+                                                            <div class="fw-semibold text-dark">
+                                                                {{ $extraService->name }}
+                                                                @if($extraService->added_from === 'cashier')
+                                                                    <span class="badge bg-success text-white rounded-pill px-2 ms-1" style="font-size: 0.68rem;">{{ __('مضافة من الكاشير') }}</span>
+                                                                @elseif($extraService->added_from === 'surgery')
+                                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 ms-1" style="font-size: 0.68rem;">{{ __('مضافة من العمليات') }}</span>
+                                                                @endif
+                                                            </div>
                                                             @if($extraService->notes)
                                                                 <small class="text-muted d-block">{{ $extraService->notes }}</small>
                                                             @endif
@@ -2548,8 +2569,9 @@
                                                                     $catType = $isSupply ? 'supply' : 'medicine';
                                                                     $unitText = $prod?->unit ?? __('قطعة');
                                                                     $lotText = $batch->internal_barcode ?: ($batch->manufacturer_lot_number ?: '#'.$batch->id);
+                                                                    $isOutOfStock = ((float) $batch->current_qty) <= 0;
                                                                 @endphp
-                                                                <tr class="supply-batch-row" 
+                                                                <tr class="supply-batch-row {{ $isOutOfStock ? 'table-danger' : '' }}" 
                                                                     id="supply_row_{{ $batch->id }}"
                                                                     data-batch-id="{{ $batch->id }}"
                                                                     data-cat="{{ $catType }}"
@@ -2561,11 +2583,15 @@
                                                                                id="chk_batch_{{ $batch->id }}"
                                                                                name="items[{{ $batch->id }}][batch_id]"
                                                                                value="{{ $batch->id }}"
+                                                                               {{ $isOutOfStock ? 'disabled' : '' }}
                                                                                onchange="handleSupplyItemToggle({{ $batch->id }})">
                                                                     </td>
                                                                     <td>
-                                                                        <label for="chk_batch_{{ $batch->id }}" class="fw-bold text-dark d-block mb-0 cursor-pointer user-select-none">
+                                                                        <label for="chk_batch_{{ $batch->id }}" class="fw-bold {{ $isOutOfStock ? 'text-danger' : 'text-dark' }} d-block mb-0 cursor-pointer user-select-none">
                                                                             {{ $prod?->name ?? __('مادة مخزنية') }}
+                                                                            @if($isOutOfStock)
+                                                                                <span class="badge bg-danger text-white rounded-pill px-2 py-0 ms-1" style="font-size: 0.68rem;">{{ __('نفذ من المخزن') }}</span>
+                                                                            @endif
                                                                         </label>
                                                                         @if($prod?->description)
                                                                             <small class="text-muted d-block text-truncate" style="max-width: 320px;">{{ $prod->description }}</small>
@@ -2585,7 +2611,7 @@
                                                                         @endif
                                                                     </td>
                                                                     <td class="text-center">
-                                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 fw-bold">
+                                                                        <span class="badge {{ $isOutOfStock ? 'bg-danger text-white' : 'bg-success-subtle text-success border border-success-subtle' }} rounded-pill px-2 py-1 fw-bold">
                                                                             {{ $batch->current_qty }} {{ $unitText }}
                                                                         </span>
                                                                     </td>

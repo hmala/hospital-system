@@ -16,7 +16,7 @@
                     </h2>
                     <p class="text-muted small mb-0">تحديد الخدمات والعيادات الطبية، التحويلات المباشرة، وتثبيت التغطية المالية</p>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                     <a href="{{ route('inquiry.index') }}" class="btn btn-outline-primary rounded-pill px-3 shadow-sm">
                         <i class="fas fa-clipboard-list me-1"></i> لوحة التحويلات والإحالات
                     </a>
@@ -61,48 +61,57 @@
         $isInsuranceLocked = count($missingInsuranceFields) > 0;
     @endphp
 
-    <div class="card border-0 rounded-4 shadow-sm bg-white mb-3 p-3 border">
-        <div class="row align-items-center g-2">
-            <div class="col-12 col-md-8 col-lg-9">
-                <div class="position-relative">
-                    <div class="input-group input-group-lg shadow-sm rounded-pill overflow-hidden border border-2 border-primary border-opacity-25 bg-white">
-                        <span class="input-group-text bg-transparent border-0 text-primary ps-3">
-                            <i class="fas fa-search" id="patientLiveSearchIcon"></i>
-                            <span class="spinner-border spinner-border-sm text-primary d-none" id="patientLiveSearchSpinner" role="status"></span>
-                        </span>
-                        <input type="text"
-                               id="patientLiveSearchInput"
-                               class="form-control border-0 px-2 py-2 fs-6"
-                               placeholder="🔍 اكتب اسم المريض أو رقم الهاتف أو رقم الملف للبحث اللحظي المباشر..."
-                               value="{{ $patient ? optional($patient->user)->name . ' (ملف #' . $patient->id . ')' : '' }}"
-                               autocomplete="off"
-                               autofocus>
-                        <button class="btn btn-outline-secondary border-0 px-3 {{ $patient ? '' : 'd-none' }}" type="button" id="patientLiveSearchClearBtn" onclick="clearLiveSearch()">
-                            <i class="fas fa-times"></i>
-                        </button>
+    <div class="row g-2 mb-2.5 align-items-stretch">
+        {{-- اليمين: البحث المدمج + زر مريض جديد + تنبيه القفل المصغّر --}}
+        <div class="col-12 col-lg-6 d-flex flex-column gap-2">
+            <div class="card border-0 rounded-3 shadow-sm bg-white p-2 border">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="position-relative flex-grow-1">
+                        <div class="input-group input-group-sm rounded-pill overflow-hidden border border-primary border-opacity-25 bg-light">
+                            <span class="input-group-text bg-transparent border-0 text-primary ps-2.5">
+                                <i class="fas fa-search" id="patientLiveSearchIcon"></i>
+                                <span class="spinner-border spinner-border-sm text-primary d-none" id="patientLiveSearchSpinner" role="status"></span>
+                            </span>
+                            <input type="text"
+                                   id="patientLiveSearchInput"
+                                   class="form-control border-0 bg-transparent px-1 py-1.5"
+                                   style="font-size: 0.85rem;"
+                                   placeholder="ابحث بالاسم أو الهاتف أو رقم الملف..."
+                                   value="{{ $patient ? optional($patient->user)->name . ' (ملف #' . $patient->id . ')' : '' }}"
+                                   autocomplete="off"
+                                   autofocus>
+                            <button class="btn btn-outline-secondary border-0 px-2 {{ $patient ? '' : 'd-none' }}" type="button" id="patientLiveSearchClearBtn" onclick="clearLiveSearch()">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        {{-- نتائج البحث المنسدلة المباشرة --}}
+                        <div id="patientLiveSearchResults" class="list-group shadow-lg rounded-3 mt-1 position-absolute w-100 z-3 border bg-white text-start" style="display: none; max-height: 360px; overflow-y: auto;">
+                        </div>
                     </div>
 
-                    {{-- نتائج البحث المنسدلة المباشرة --}}
-                    <div id="patientLiveSearchResults" class="list-group shadow-lg rounded-4 mt-1 position-absolute w-100 z-3 border bg-white text-start" style="display: none; max-height: 380px; overflow-y: auto;">
-                    </div>
+                    <a href="{{ route('patients.create') }}" class="btn btn-primary btn-sm rounded-pill px-3 py-1.5 fw-bold shadow-xs d-inline-flex align-items-center gap-1 text-nowrap">
+                        <i class="fas fa-user-plus"></i>
+                        <span>مريض جديد</span>
+                    </a>
                 </div>
             </div>
-            <div class="col-12 col-md-4 col-lg-3 text-md-end text-center">
-                <a href="{{ route('patients.create') }}" class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-1.5 text-nowrap">
-                    <i class="fas fa-user-plus"></i>
-                    <span>تسجيل مريض جديد</span>
-                </a>
+
+            <div id="emptyPatientPrompt" class="alert alert-warning border-0 rounded-3 shadow-sm py-1.5 px-2.5 mb-0 d-flex align-items-center justify-content-between gap-2" style="font-size: 0.78rem; {{ $patient ? 'display: none !important;' : '' }}">
+                <div class="d-flex align-items-center gap-1.5">
+                    <i class="fas fa-lock text-warning"></i>
+                    <span class="fw-semibold text-dark">اختر المريض من البحث أعلاه لتفعيل الخدمات.</span>
+                </div>
+                <span class="badge bg-warning bg-opacity-25 text-dark">بانتظار المريض</span>
             </div>
         </div>
-    </div>
 
-    {{-- بطاقة وهوية المريض المحدد --}}
-    <div id="emptyPatientPrompt" class="alert alert-warning border-0 rounded-4 shadow-sm py-2.5 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="{{ $patient ? 'display: none !important;' : '' }}">
-        <div class="d-flex align-items-center gap-2">
-            <i class="fas fa-lock text-warning fs-5"></i>
-            <span class="small fw-bold text-dark">الخدمات مقفلة: يجب البحث عن المريض واختياره من شريط البحث أعلاه لتفعيل اختيار الخدمات والعيادات.</span>
+        {{-- اليسار: كالندر الغرف ظاهر مباشرة بجانب البحث --}}
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 rounded-3 shadow-sm bg-white p-2 border h-100" style="max-height: 155px; overflow-y: auto;">
+                @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true])
+            </div>
         </div>
-        <span class="badge bg-warning bg-opacity-25 text-dark font-monospace">🔒 بانتظار تحديد المريض</span>
     </div>
 
     <div id="selectedPatientCard" class="card border-0 rounded-4 shadow-sm bg-white mb-3 p-3 border" style="{{ $patient ? '' : 'display: none;' }}">

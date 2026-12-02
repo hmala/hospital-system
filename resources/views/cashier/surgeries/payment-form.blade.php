@@ -323,9 +323,11 @@
     });
     
     // خدمات إضافية وفندقية معلقة ومدفوعة
-    $pendingExtraServices = $isCancelled 
+    $pendingExtraServices = ($isCancelled
         ? ($isRefundMode ? $surgery->extraServices->where('payment_status', '!=', 'paid') : collect())
-        : $surgery->extraServices->where('payment_status', '!=', 'paid');
+        : $surgery->extraServices->where('payment_status', '!=', 'paid'))
+        ->sortByDesc(fn ($e) => $e->added_from === 'surgery' ? 1 : 0)
+        ->values();
     $paidExtraServices = $surgery->extraServices->where('payment_status', 'paid');
     $pendingExtraFee = $pendingExtraServices->sum('total_amount');
     $paidExtraFee = $paidExtraServices->sum(function($extra) {
@@ -1115,6 +1117,20 @@
                                 </div>
                             </div>
 
+                            @php
+                                $surgeryAddedPendingExtras = $pendingExtraServices->where('added_from', 'surgery');
+                            @endphp
+                            @if($surgeryAddedPendingExtras->count() > 0)
+                                <div class="alert alert-success border-success border-opacity-50 d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-3 rounded-3 shadow-xs">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="fas fa-bell text-success"></i>
+                                        <span class="fw-bold text-success">{{ __('تنبيه: توجد خدمات إضافية مضافة من قسم العمليات بانتظار القبض:') }}</span>
+                                        <span class="small text-dark fw-semibold">{{ $surgeryAddedPendingExtras->pluck('name')->join('، ') }}</span>
+                                    </div>
+                                    <span class="badge bg-success text-white rounded-pill px-2.5">{{ $surgeryAddedPendingExtras->count() }} {{ __('جديدة') }}</span>
+                                </div>
+                            @endif
+
                             <div class="table-responsive">
                                 <table class="table table-bordered align-middle table-hover shadow-2xs rounded-3 overflow-hidden" id="surgeryItemsTable">
                                     <thead class="table-primary text-dark" style="background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 100%);">
@@ -1697,7 +1713,7 @@
                                                         || str_contains($extraService->name, 'تخطيط')
                                                         || str_contains(strtolower($extraService->name), 'ecg');
                                                 @endphp
-                                                <tr class="align-middle item-row" data-item-group="extra" data-item-id="{{ $extraService->id }}">
+                                                <tr class="align-middle item-row {{ $extraService->added_from === 'surgery' ? 'table-success' : '' }}" data-item-group="extra" data-item-id="{{ $extraService->id }}">
                                                     <td class="text-center">
                                                         <input type="checkbox" 
                                                                class="form-check-input payment-item extra-service-item" 
@@ -1717,6 +1733,11 @@
                                                             </div>
                                                             <div>
                                                                 <span class="fw-bold text-dark">{{ $extraService->name }}</span>
+                                                                @if($extraService->added_from === 'surgery')
+                                                                    <span class="badge bg-success text-white rounded-pill px-2 ms-1" style="font-size: 0.68rem;">
+                                                                        <i class="fas fa-procedures me-1"></i>{{ __('مضافة من العمليات') }}
+                                                                    </span>
+                                                                @endif
                                                                 <div class="small text-muted mt-1">
                                                                     <span class="badge bg-light text-secondary border me-1">{{ $isEcgOrMedical ? __('فحص سريري / تخطيط') : __('خدمة إضافية') }}</span>
                                                                     @if($extraService->quantity > 1)

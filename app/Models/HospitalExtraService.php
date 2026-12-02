@@ -33,6 +33,7 @@ class HospitalExtraService extends Model
         'department',
         'default_price',
         'is_active',
+        'available_in_surgery',
     ];
 
     protected function casts(): array
@@ -40,12 +41,23 @@ class HospitalExtraService extends Model
         return [
             'default_price' => 'decimal:2',
             'is_active' => 'boolean',
+            'available_in_surgery' => 'boolean',
         ];
     }
 
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeForSurgery($query)
+    {
+        $query->where('is_active', true);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('hospital_extra_services', 'available_in_surgery')) {
+            $query->where('available_in_surgery', true);
+        }
+
+        return $query;
     }
 
     public function scopeForGeneral($query)

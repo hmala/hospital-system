@@ -227,6 +227,7 @@
                         <th class="text-center">{{ __('النطاق / القسم') }}</th>
                         <th class="text-center">{{ __('التصنيف') }}</th>
                         <th class="text-center" style="width: 220px;">{{ __('السعر الافتراضي (د.ع)') }}</th>
+                        <th class="text-center">{{ __('متاحة للعمليات') }}</th>
                         <th class="text-center">{{ __('الحالة') }}</th>
                         <th class="text-center pe-4" style="width: 170px;">{{ __('الإجراءات') }}</th>
                     </tr>
@@ -275,6 +276,15 @@
                                 </div>
                             </td>
                             <td class="text-center">
+                                <form action="{{ route('admin.extra-services.toggle-surgery', $srv) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm rounded-pill px-2.5 py-0.5 fw-semibold {{ $srv->available_in_surgery ? 'btn-success' : 'btn-outline-secondary' }}" title="{{ __('تبديل الظهور لموظف العمليات') }}">
+                                        <i class="fas {{ $srv->available_in_surgery ? 'fa-procedures' : 'fa-ban' }} me-1"></i>
+                                        {{ $srv->available_in_surgery ? __('تظهر للعمليات') : __('كاشير فقط') }}
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-center">
                                 @if($srv->is_active)
                                     <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1">
                                         <i class="fas fa-circle me-1" style="font-size: 7px;"></i>{{ __('فعّال') }}
@@ -298,6 +308,7 @@
                                             data-category="{{ $srv->category ?? 'general' }}"
                                             data-price="{{ (float)$srv->default_price }}"
                                             data-active="{{ $srv->is_active ? '1' : '0' }}"
+                                            data-surgery="{{ $srv->available_in_surgery ? '1' : '0' }}"
                                             title="{{ __('تعديل كامل') }}">
                                         <i class="fas fa-edit"></i>
                                     </button>
@@ -380,9 +391,13 @@
                             <input type="text" name="code" class="form-control font-monospace" placeholder="SRV-01">
                         </div>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="add_is_active" checked>
                         <label class="form-check-label fw-bold small" for="add_is_active">{{ __('تفعيل الخدمة وإظهارها في الكاشير') }}</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="add_available_in_surgery">
+                        <label class="form-check-label fw-bold small text-success" for="add_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -445,10 +460,15 @@
                             <input type="text" name="code" id="edit_code" class="form-control font-monospace">
                         </div>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input type="hidden" name="is_active" value="0">
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="edit_is_active">
                         <label class="form-check-label fw-bold small" for="edit_is_active">{{ __('تفعيل الخدمة وإظهارها في الكاشير') }}</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input type="hidden" name="available_in_surgery" value="0">
+                        <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="edit_available_in_surgery">
+                        <label class="form-check-label fw-bold small text-success" for="edit_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -475,6 +495,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_category').value = this.dataset.category || 'general';
             document.getElementById('edit_price').value = this.dataset.price || 0;
             document.getElementById('edit_is_active').checked = (this.dataset.active === '1');
+            document.getElementById('edit_available_in_surgery').checked = (this.dataset.surgery === '1');
         });
     });
 

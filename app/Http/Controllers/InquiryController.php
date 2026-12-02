@@ -262,7 +262,9 @@ class InquiryController extends Controller
             'echo' => $isAdmin || $user->can('inquiry.create.radiology.echo'),
         ];
 
-        return view('inquiry.create', compact('patient', 'requestTypes', 'doctors', 'doctorsJson', 'labTests', 'radiologyTypes', 'emergencyDoctors', 'isConsultationReceptionist', 'ultrasoundStaff', 'echoStaff', 'radiologyPermissions'));
+        $roomCalendar = $this->buildRoomCalendarSummary();
+
+        return view('inquiry.create', compact('patient', 'requestTypes', 'doctors', 'doctorsJson', 'labTests', 'radiologyTypes', 'emergencyDoctors', 'isConsultationReceptionist', 'ultrasoundStaff', 'echoStaff', 'radiologyPermissions', 'roomCalendar'));
     }
 
     /**
@@ -1394,22 +1396,25 @@ class InquiryController extends Controller
         $fromDate = $request->query('from_date');
         $toDate = $request->query('to_date');
 
-        // جلب حجوزات الرقود (المؤكدة أو في الانتظار) مع المرضى والغرف
+        // جلب حجوزات الرقود المباشر المستقلة فقط (غير المرتبطة بعملية لمنع التكرار)
         $bedQuery = \App\Models\BedReservation::with(['patient.user', 'room', 'doctor.user', 'department'])
             ->whereIn('status', ['pending', 'confirmed'])
-            ->whereNotNull('room_id');
+            ->whereNotNull('room_id')
+            ->whereNull('surgery_id');
 
-        // جلب العمليات الجراحية التي لها غرف محجوزة
+        // جلب العمليات الجراحية التي تشغل الغرف فعلياً (غير مخرجة طبياً أو نهائياً)
         $surgeryQuery = \App\Models\Surgery::with(['patient.user', 'room', 'doctor.user', 'department'])
             ->whereNotNull('room_id')
             ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
-            ->whereNull('discharged_at');
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at');
 
         // جلب العمليات التي في وضع انتظار الغرفة (لم تُخصص لها غرفة بعد)
         $waitingRoomQuery = \App\Models\Surgery::with(['patient.user', 'doctor.user', 'department'])
             ->whereNull('room_id')
             ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
-            ->whereNull('discharged_at');
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at');
 
         // تطبيق الفلاتر المشتركة
         if ($search) {
@@ -1432,6 +1437,14 @@ class InquiryController extends Controller
                     $rq->where('room_number', 'like', "%{$search}%");
                 })->orWhere('surgery_type', 'like', "%{$search}%");
             });
+
+            $waitingRoomQuery->where(function ($q) use ($search) {
+                $q->whereHas('patient.user', function ($pq) use ($search) {
+                    $pq->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%");
+                })->orWhereHas('doctor.user', function ($dq) use ($search) {
+                    $dq->where('name', 'like', "%{$search}%");
+                })->orWhere('surgery_type', 'like', "%{$search}%");
+            });
         }
 
         if ($roomType) {
@@ -1446,11 +1459,13 @@ class InquiryController extends Controller
         if ($fromDate) {
             $bedQuery->whereDate('scheduled_date', '>=', $fromDate);
             $surgeryQuery->whereDate('scheduled_date', '>=', $fromDate);
+            $waitingRoomQuery->whereDate('scheduled_date', '>=', $fromDate);
         }
 
         if ($toDate) {
             $bedQuery->whereDate('scheduled_date', '<=', $toDate);
             $surgeryQuery->whereDate('scheduled_date', '<=', $toDate);
+            $waitingRoomQuery->whereDate('scheduled_date', '<=', $toDate);
         }
 
         $bedReservations = $bedQuery->orderBy('scheduled_date', 'desc')->orderBy('scheduled_time', 'desc')->get();
@@ -1505,7 +1520,112 @@ class InquiryController extends Controller
             $allOccupancies[] = $occupancyData;
         }
 
-        return view('inquiry.occupancy', compact('roomsData', 'allOccupancies', 'waitingRoomSurgeries', 'availableRooms', 'search', 'roomType', 'fromDate', 'toDate'));
+        $roomCalendar = $this->buildRoomCalendarSummary();
+        $occupiedSurgeriesForSwap = $surgeries;
+
+        return view('inquiry.occupancy', compact('roomsData', 'allOccupancies', 'waitingRoomSurgeries', 'availableRooms', 'search', 'roomType', 'fromDate', 'toDate', 'roomCalendar', 'occupiedSurgeriesForSwap'));
+    }
+
+    /**
+     * بناء خريطة/كالندر حالة الغرف الفعلي للاستعلامات (شاغر / مشغول / مخرج طبياً / انتظار)
+     */
+    private function buildRoomCalendarSummary(): array
+    {
+        $rooms = \App\Models\Room::where('is_active', true)
+            ->orderBy('floor')
+            ->orderBy('room_type')
+            ->orderBy('room_number')
+            ->get();
+
+        $activeSurgeries = \App\Models\Surgery::with(['patient.user', 'doctor.user'])
+            ->whereNotNull('room_id')
+            ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->get()
+            ->groupBy('room_id');
+
+        $medicallyClearedSurgeries = \App\Models\Surgery::with(['patient.user', 'doctor.user'])
+            ->whereNotNull('room_id')
+            ->whereNotNull('medical_discharged_at')
+            ->whereNull('discharged_at')
+            ->where('status', '!=', 'cancelled')
+            ->get()
+            ->groupBy('room_id');
+
+        $standaloneBeds = \App\Models\BedReservation::with(['patient.user', 'doctor.user'])
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->whereNotNull('room_id')
+            ->whereNull('surgery_id')
+            ->get()
+            ->groupBy('room_id');
+
+        $waitingSurgeries = \App\Models\Surgery::with(['patient.user', 'doctor.user', 'department'])
+            ->whereNull('room_id')
+            ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->orderBy('scheduled_date')
+            ->orderBy('scheduled_time')
+            ->get();
+
+        $cards = $rooms->map(function ($room) use ($activeSurgeries, $medicallyClearedSurgeries, $standaloneBeds) {
+            $roomSurgeries = $activeSurgeries->get($room->id, collect());
+            $roomBeds = $standaloneBeds->get($room->id, collect());
+            $clearedSurgeries = $medicallyClearedSurgeries->get($room->id, collect());
+
+            $occupantSurgery = $roomSurgeries->first();
+            $occupantBed = $roomBeds->first();
+            $clearedSurgery = $clearedSurgeries->first();
+
+            if ($occupantSurgery || $occupantBed) {
+                $state = 'occupied';
+                $patientName = $occupantSurgery
+                    ? ($occupantSurgery->patient?->user?->name ?? 'مريض')
+                    : ($occupantBed->patient?->user?->name ?? 'مريض');
+                $subtitle = $occupantSurgery
+                    ? ($occupantSurgery->is_inpatient ? 'رقود سريري' : $occupantSurgery->surgery_type)
+                    : 'رقود مباشر';
+                $doctorName = $occupantSurgery
+                    ? ($occupantSurgery->doctor?->user?->name ?? $occupantSurgery->surgeon_name ?? null)
+                    : ($occupantBed->doctor?->user?->name ?? null);
+            } elseif ($room->status === 'maintenance') {
+                $state = 'maintenance';
+                $patientName = null;
+                $subtitle = 'صيانة / تنظيف';
+                $doctorName = null;
+            } elseif ($clearedSurgery) {
+                $state = 'medically_cleared';
+                $patientName = $clearedSurgery->patient?->user?->name ?? 'مريض';
+                $subtitle = 'مخرج طبياً — بانتظار الكاشير';
+                $doctorName = $clearedSurgery->doctor?->user?->name ?? null;
+            } else {
+                $state = 'available';
+                $patientName = null;
+                $subtitle = 'شاغرة وجاهزة';
+                $doctorName = null;
+            }
+
+            return [
+                'room' => $room,
+                'state' => $state,
+                'patient_name' => $patientName,
+                'subtitle' => $subtitle,
+                'doctor_name' => $doctorName,
+                'surgery' => $occupantSurgery,
+                'cleared_surgery' => $clearedSurgery,
+            ];
+        });
+
+        return [
+            'rooms_by_floor' => $cards->groupBy(fn ($c) => $c['room']->floor ?: 'أخرى'),
+            'available_count' => $cards->where('state', 'available')->count(),
+            'occupied_count' => $cards->where('state', 'occupied')->count(),
+            'medically_cleared_count' => $cards->where('state', 'medically_cleared')->count(),
+            'waiting_surgeries' => $waitingSurgeries,
+            'waiting_count' => $waitingSurgeries->count(),
+            'available_rooms' => $cards->where('state', 'available')->pluck('room')->values(),
+        ];
     }
 
     /**

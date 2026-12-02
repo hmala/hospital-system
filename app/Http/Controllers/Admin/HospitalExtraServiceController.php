@@ -97,6 +97,7 @@ class HospitalExtraServiceController extends Controller
             'category' => 'required|in:'.implode(',', array_keys(HospitalExtraService::CATEGORIES)),
             'default_price' => 'required|numeric|min:0',
             'is_active' => 'nullable|boolean',
+            'available_in_surgery' => 'nullable|boolean',
         ]);
 
         $service = HospitalExtraService::create([
@@ -106,6 +107,7 @@ class HospitalExtraServiceController extends Controller
             'category' => $validated['category'],
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
+            'available_in_surgery' => $request->boolean('available_in_surgery', false),
         ]);
 
         UserActivityLogger::log(
@@ -129,6 +131,7 @@ class HospitalExtraServiceController extends Controller
             'category' => 'required|in:'.implode(',', array_keys(HospitalExtraService::CATEGORIES)),
             'default_price' => 'required|numeric|min:0',
             'is_active' => 'nullable|boolean',
+            'available_in_surgery' => 'nullable|boolean',
         ]);
 
         $extraService->update([
@@ -138,6 +141,7 @@ class HospitalExtraServiceController extends Controller
             'category' => $validated['category'],
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
+            'available_in_surgery' => $request->boolean('available_in_surgery', false),
         ]);
 
         UserActivityLogger::log(
@@ -190,6 +194,22 @@ class HospitalExtraServiceController extends Controller
 
         return redirect()->back()
             ->with('success', 'تم '.($extraService->is_active ? 'تفعيل' : 'تعطيل').' خدمة "'.$extraService->name.'" بنجاح.');
+    }
+
+    public function toggleSurgery(HospitalExtraService $extraService)
+    {
+        $extraService->update(['available_in_surgery' => ! $extraService->available_in_surgery]);
+
+        UserActivityLogger::log(
+            action: 'extra_service_catalog_surgery_toggled',
+            category: 'settings',
+            description: ($extraService->available_in_surgery ? 'إتاحة' : 'إخفاء')." الخدمة لقسم العمليات: {$extraService->name}",
+            subject: $extraService,
+            isSensitive: false
+        );
+
+        return redirect()->back()
+            ->with('success', 'تم '.($extraService->available_in_surgery ? 'إتاحة' : 'إخفاء').' خدمة "'.$extraService->name.'" لموظف العمليات.');
     }
 
     public function destroy(HospitalExtraService $extraService)

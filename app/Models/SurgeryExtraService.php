@@ -18,6 +18,7 @@ class SurgeryExtraService extends Model
         'total_amount',
         'notes',
         'payment_status',
+        'added_from',
         'payment_id',
         'is_package_included',
         'included_deductible_price',

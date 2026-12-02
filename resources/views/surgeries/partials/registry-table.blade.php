@@ -1,17 +1,17 @@
-<div class="sg-table-container">
+<div class="sg-table-container card border shadow-sm rounded-4 overflow-hidden bg-white">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2.5 bg-light border-bottom">
         <div class="d-flex align-items-center gap-2">
             <i class="fas fa-list-ul text-primary"></i>
             <span class="fw-bold text-dark" id="registrySummaryLabel">{{ $summaryLabel }}</span>
         </div>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-bold">
-            {{ __('النتائج:') }} {{ $surgeries->total() }}
+            {{ __('النتائج:') }} {{ $surgeries->count() }}
         </span>
     </div>
 
-    <div class="table-responsive">
+    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
         <table class="sg-table">
-            <thead>
+            <thead style="position: sticky; top: 0; z-index: 3;">
                 <tr>
                     <th class="text-center" style="width: 11%;">{{ __('الحالة') }}</th>
                     <th>{{ __('المريض') }}</th>
@@ -155,11 +155,6 @@
                         @else
                             <div class="d-flex flex-column gap-1 align-items-start">
                                 <span class="badge bg-warning-subtle text-dark border border-warning"><i class="fas fa-hourglass-half me-1 text-warning"></i>{{ __('وضع انتظار الغرفة') }}</span>
-                                @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('assign surgery room'))
-                                    <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" style="font-size: 0.68rem;" title="{{ __('تخصيص غرفة من وضع الانتظار') }}">
-                                        <i class="fas fa-bed"></i> {{ __('تخصيص') }}
-                                    </a>
-                                @endif
                             </div>
                         @endif
                     </td>
@@ -218,27 +213,6 @@
                                     @endcan
                                 @endif
                             </div>
-
-                            @if(! $isDischarged && ! $isCancelled && $room && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries')))
-                                <div class="d-inline-flex gap-1 align-items-center mt-1">
-                                    <button type="button"
-                                            class="btn btn-xs btn-outline-info rounded-pill px-2 py-0 fw-semibold"
-                                            style="font-size: 0.68rem;"
-                                            onclick="openSwapRoomModal({{ $surgery->id }}, '{{ addslashes($patientName) }}', '{{ $room->room_number }}')"
-                                            title="{{ __('تبديل أو نقل الغرفة') }}">
-                                        <i class="fas fa-exchange-alt"></i> {{ __('تبديل / نقل') }}
-                                    </button>
-                                    <form action="{{ route('surgeries.move-to-waiting-zone', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من إخلاء الغرفة (:room) ونقل المريض (:name) إلى وضع انتظار الغرفة؟', ['room' => $room->room_number, 'name' => $patientName]) }}');">
-                                        @csrf
-                                        <button type="submit"
-                                                class="btn btn-xs btn-outline-warning rounded-pill px-2 py-0 fw-semibold text-dark"
-                                                style="font-size: 0.68rem;"
-                                                title="{{ __('إخلاء الغرفة ونقل المريض إلى وضع الانتظار') }}">
-                                            <i class="fas fa-hourglass-half"></i> {{ __('للانتظار') }}
-                                        </button>
-                                    </form>
-                                </div>
-                            @endif
                         </div>
                     </td>
                 </tr>
@@ -255,15 +229,4 @@
             </tbody>
         </table>
     </div>
-
-    @if($surgeries->hasPages())
-    <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2 sg-ajax-pagination">
-        <div class="text-muted small">
-            {{ __('عرض') }} {{ $surgeries->firstItem() }} {{ __('إلى') }} {{ $surgeries->lastItem() }} {{ __('من أصل') }} {{ $surgeries->total() }} {{ __('عملية') }}
-        </div>
-        <div>
-            {{ $surgeries->links() }}
-        </div>
-    </div>
-    @endif
 </div>

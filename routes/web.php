@@ -863,6 +863,7 @@ Route::middleware(['auth'])->group(function () {
         Route::put('extra-services/{extraService}', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'update'])->name('extra-services.update');
         Route::patch('extra-services/{extraService}/quick-price', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'updateQuickPrice'])->name('extra-services.quick-price');
         Route::post('extra-services/{extraService}/toggle', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'toggle'])->name('extra-services.toggle');
+        Route::post('extra-services/{extraService}/toggle-surgery', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'toggleSurgery'])->name('extra-services.toggle-surgery');
         Route::delete('extra-services/{extraService}', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'destroy'])->name('extra-services.destroy');
     });
 

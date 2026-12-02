@@ -500,6 +500,20 @@
                         }
                         $lineItems[] = ['name' => $serviceName, 'qty' => 1, 'price' => $price];
                     }
+                    if (! empty($lineItems)) {
+                        $extraLines = [];
+                        $otherLines = [];
+                        foreach ($lineItems as $li) {
+                            if (str_contains((string) ($li['name'] ?? ''), 'خدمة إضافية')) {
+                                $extraLines[] = $li;
+                            } else {
+                                $otherLines[] = $li;
+                            }
+                        }
+                        if (! empty($extraLines)) {
+                            $lineItems = array_merge($extraLines, $otherLines);
+                        }
+                    }
                 } elseif ((float)$payment->amount < 0) {
                     if (preg_match('/الخدمات المسترجعة للمواطن[^:]*:\n(.+?)(?:\nصافي المبلغ|$)/s', (string)$payment->description, $refMatches)) {
                         foreach (explode("\n", trim($refMatches[1])) as $rLine) {

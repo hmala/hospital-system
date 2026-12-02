@@ -123,8 +123,9 @@
                         </label>
                         <select name="room_type" class="form-select form-select-sm">
                             <option value="">كافة الغرف</option>
+                            <option value="vvip" {{ ($roomType ?? '') == 'vvip' ? 'selected' : '' }}>غرف VVIP</option>
                             <option value="vip" {{ ($roomType ?? '') == 'vip' ? 'selected' : '' }}>غرف VIP</option>
-                            <option value="normal" {{ ($roomType ?? '') == 'normal' ? 'selected' : '' }}>غرف عادية</option>
+                            <option value="regular" {{ ($roomType ?? '') == 'regular' ? 'selected' : '' }}>غرف عادية</option>
                         </select>
                     </div>
 
@@ -161,22 +162,28 @@
     <!-- التبويبات وجداول السجلات -->
     <div class="card border-0 shadow-sm" style="border-radius: 12px;">
         <div class="card-header bg-white p-3 border-bottom">
-            @php $activeOccTab = request('tab', $waitingRoomList->isNotEmpty() && request('tab') === 'waiting_room' ? 'waiting_room' : 'bed'); @endphp
-            <ul class="nav nav-pills card-header-pills" role="tablist">
+            @php $activeOccTab = request('tab', ($waitingRoomList->isNotEmpty() && request('tab') === 'waiting_room') ? 'waiting_room' : 'calendar'); @endphp
+            <ul class="nav nav-pills card-header-pills flex-wrap gap-1" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link {{ $activeOccTab !== 'waiting_room' ? 'active' : '' }} fw-bold px-4" id="tab-bed" data-bs-toggle="tab" data-bs-target="#bed" type="button" role="tab" aria-controls="bed" aria-selected="{{ $activeOccTab !== 'waiting_room' ? 'true' : 'false' }}">
+                    <button class="nav-link {{ $activeOccTab === 'calendar' ? 'active' : '' }} fw-bold px-4" id="tab-calendar" data-bs-toggle="tab" data-bs-target="#room-calendar" type="button" role="tab" aria-controls="room-calendar" aria-selected="{{ $activeOccTab === 'calendar' ? 'true' : 'false' }}">
+                        <i class="fas fa-th-large me-2 text-success"></i>
+                        خريطة الغرف (كالندر)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link {{ $activeOccTab === 'bed' ? 'active' : '' }} fw-bold px-4" id="tab-bed" data-bs-toggle="tab" data-bs-target="#bed" type="button" role="tab" aria-controls="bed" aria-selected="{{ $activeOccTab === 'bed' ? 'true' : 'false' }}">
                         <i class="fas fa-bed me-2 text-info"></i>
                         حالات الرقود ({{ $bedReservations->count() }})
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold px-4 ms-2" id="tab-surgery" data-bs-toggle="tab" data-bs-target="#surgery" type="button" role="tab" aria-controls="surgery" aria-selected="false">
+                    <button class="nav-link fw-bold px-4" id="tab-surgery" data-bs-toggle="tab" data-bs-target="#surgery" type="button" role="tab" aria-controls="surgery" aria-selected="false">
                         <i class="fas fa-procedures me-2 text-danger"></i>
                         العمليات الجراحية ({{ $surgeries->count() }})
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link {{ $activeOccTab === 'waiting_room' ? 'active' : '' }} fw-bold px-4 ms-2" id="tab-waiting-room" data-bs-toggle="tab" data-bs-target="#waiting-room" type="button" role="tab" aria-controls="waiting-room" aria-selected="{{ $activeOccTab === 'waiting_room' ? 'true' : 'false' }}">
+                    <button class="nav-link {{ $activeOccTab === 'waiting_room' ? 'active' : '' }} fw-bold px-4" id="tab-waiting-room" data-bs-toggle="tab" data-bs-target="#waiting-room" type="button" role="tab" aria-controls="waiting-room" aria-selected="{{ $activeOccTab === 'waiting_room' ? 'true' : 'false' }}">
                         <i class="fas fa-hourglass-half me-2 text-warning"></i>
                         وضع انتظار الغرفة ({{ $waitingRoomList->count() }})
                     </button>
@@ -186,8 +193,13 @@
 
         <div class="card-body p-0">
             <div class="tab-content">
+                <!-- تبويب خريطة الغرف (كالندر) -->
+                <div class="tab-pane fade {{ $activeOccTab === 'calendar' ? 'show active' : '' }} p-3" id="room-calendar" role="tabpanel" aria-labelledby="tab-calendar">
+                    @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true])
+                </div>
+
                 <!-- تبويب الرقود -->
-                <div class="tab-pane fade {{ $activeOccTab !== 'waiting_room' ? 'show active' : '' }}" id="bed" role="tabpanel" aria-labelledby="tab-bed">
+                <div class="tab-pane fade {{ $activeOccTab === 'bed' ? 'show active' : '' }}" id="bed" role="tabpanel" aria-labelledby="tab-bed">
                     @if($bedReservations->count())
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0 text-center filterable-table">

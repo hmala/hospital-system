@@ -122,9 +122,6 @@
                             <h6 class="mb-0 fw-bold text-dark">جدول المواد والمستلزمات المطلوبة</h6>
                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" id="itemsCountBadge">1 مادة</span>
                         </div>
-                        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-bold" id="addItemRow">
-                            <i class="fas fa-plus me-1"></i> + إضافة مادة أخرى
-                        </button>
                     </div>
 
                     <div class="card-body p-0" style="overflow: visible !important;">
@@ -132,11 +129,11 @@
                             <table class="table table-hover align-middle mb-0" id="itemsTable">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="ps-3" style="width: 50px;">#</th>
-                                        <th style="min-width: 380px;">اسم المادة أو المستلزم (بحث ذكي مباشر) <span class="text-danger">*</span></th>
-                                        <th style="width: 140px;" class="text-center">الوحدة</th>
-                                        <th style="width: 180px;" class="text-center">الكمية المطلوبة <span class="text-danger">*</span></th>
-                                        <th style="width: 70px;" class="text-center pe-3">إجراء</th>
+                                        <th class="ps-3" style="width: 45px;">#</th>
+                                        <th style="min-width: 230px;">اسم المادة أو المستلزم (بحث ذكي مباشر) <span class="text-danger">*</span></th>
+                                        <th style="width: 110px;" class="text-center d-none d-md-table-cell">الوحدة</th>
+                                        <th style="width: 160px;" class="text-center">الكمية المطلوبة <span class="text-danger">*</span></th>
+                                        <th style="width: 60px;" class="text-center pe-3">إجراء</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -147,18 +144,24 @@
                     </div>
                 </div>
 
-                <!-- Footer Summary & Submit -->
-                <div class="card border-0 bg-light rounded-4 p-3 shadow-none">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div class="text-muted small">
-                            <i class="fas fa-shield-alt text-primary me-1"></i>
-                            سيتم تسجيل الطلبية باسمك واعتمادها من قِبل أمين المخزن الرئيسي وفق نظام FEFO المعتمد.
+                <!-- Sticky Tablet-Friendly Footer Summary & Submit -->
+                <div class="card border shadow-lg rounded-4 p-2.5 p-md-3 bg-white transfer-sticky-bar">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold" id="itemsCountBadgeSticky">1 مادة</span>
+                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold shadow-xs" id="addItemRowSticky">
+                                <i class="fas fa-plus me-1"></i> إضافة مادة أخرى
+                            </button>
+                            <span class="text-muted small d-none d-lg-inline">
+                                <i class="fas fa-shield-alt text-primary me-1"></i>
+                                سيتم تسجيل الطلبية باسمك وفق نظام FEFO.
+                            </span>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <a href="{{ $isNursingReturn ? route('nursing-station.index') : ($isSurgeryReturn ? route('surgeries.index', ['tab' => 'or_store']) : route('stock-transfers.requests.index')) }}" class="btn btn-outline-secondary rounded-pill px-4 py-2">
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <a href="{{ $isNursingReturn ? route('nursing-station.index') : ($isSurgeryReturn ? route('surgeries.index', ['tab' => 'or_store']) : route('stock-transfers.requests.index')) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2">
                                 إلغاء
                             </a>
-                            <button type="submit" class="btn btn-primary rounded-pill px-5 py-2.5 fw-bold shadow-sm">
+                            <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm">
                                 <i class="fas fa-paper-plane me-1.5"></i> إرسال الطلبية للمخزن الرئيسي
                             </button>
                         </div>
@@ -248,6 +251,20 @@
     background: #ffffff;
     font-size: 0.88rem;
 }
+.transfer-sticky-bar {
+    position: sticky;
+    bottom: 10px;
+    z-index: 1020;
+    border-color: #cbd5e1 !important;
+}
+@media (max-width: 991.98px) {
+    .product-autocomplete-dropdown {
+        min-width: 240px;
+    }
+    .btn-step-down, .btn-step-up, .item-qty-input, .product-search-input {
+        min-height: 40px;
+    }
+}
 </style>
 
 <script>
@@ -277,11 +294,34 @@
 
             function updateItemCounter() {
                 const count = itemsTableBody.querySelectorAll('tr').length;
-                itemsCountBadge.textContent = `${count} ${count === 1 ? 'مادة' : 'مواد'}`;
+                const label = `${count} ${count === 1 ? 'مادة' : 'مواد'}`;
+                itemsCountBadge.textContent = label;
+                const stickyBadge = document.getElementById('itemsCountBadgeSticky');
+                if (stickyBadge) stickyBadge.textContent = label;
                 itemsTableBody.querySelectorAll('tr').forEach((tr, idx) => {
                     const numEl = tr.querySelector('.row-num');
                     if (numEl) numEl.textContent = idx + 1;
                 });
+            }
+
+            function appendNewItemRowAndFocus() {
+                itemsTableBody.insertAdjacentHTML('beforeend', createItemRow(itemIndex));
+                const newRow = document.getElementById(`row${itemIndex}`);
+                itemIndex++;
+                updateItemCounter();
+                if (newRow) {
+                    newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const searchInp = newRow.querySelector('.product-search-input');
+                    if (searchInp) searchInp.focus();
+                }
+            }
+
+            const addItemRowStickyBtn = document.getElementById('addItemRowSticky');
+            if (addItemRowBtn) {
+                addItemRowBtn.addEventListener('click', appendNewItemRowAndFocus);
+            }
+            if (addItemRowStickyBtn) {
+                addItemRowStickyBtn.addEventListener('click', appendNewItemRowAndFocus);
             }
 
             function escapeHtml(str) {
@@ -318,7 +358,7 @@
                                 <div class="product-autocomplete-dropdown shadow-lg d-none"></div>
                             </div>
                         </td>
-                        <td class="text-center">
+                        <td class="text-center d-none d-md-table-cell">
                             <span class="badge bg-light text-secondary border rounded-pill px-3 py-1.5 product-unit-badge">
                                 -
                             </span>
@@ -390,15 +430,6 @@
                         dd.innerHTML = '';
                     });
                 }
-            });
-
-            // إضافة سطر جديد
-            addItemRowBtn.addEventListener('click', function () {
-                itemsTableBody.insertAdjacentHTML('beforeend', createItemRow(itemIndex));
-                itemIndex++;
-                updateItemCounter();
-                const lastInput = itemsTableBody.querySelector('tr:last-child .product-search-input');
-                if (lastInput) lastInput.focus();
             });
 
             // البحث اللحظي وعرض النتائج على نسق التشخيص الدولي ICD-10
