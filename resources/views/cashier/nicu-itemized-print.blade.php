@@ -250,7 +250,7 @@
                     <span class="item-name">
                         • {{ $lab->item_name }}
                         @if($stayDetails['is_insured'] && ($lab->is_covered ?? false))
-                            <small style="font-size: 9.5px; color: #166534; display: block;">(ضمان 75%: {{ number_format($lab->insurance_share) }} | مريض: {{ number_format($lab->patient_share) }})</small>
+                            <small style="font-size: 9.5px; color: #166534; display: block;">(ضمان {{ $lab->coverage_percentage ?? 75 }}%: {{ number_format($lab->insurance_share) }} | مريض: {{ number_format($lab->patient_share) }})</small>
                         @elseif($stayDetails['is_insured'])
                             <small style="font-size: 9.5px; color: #475569; display: block;">(غير مشمول - كاش 100%)</small>
                         @endif
@@ -278,7 +278,7 @@
                     <span class="item-name">
                         • {{ $rad->item_name }}
                         @if($stayDetails['is_insured'] && ($rad->is_covered ?? false))
-                            <small style="font-size: 9.5px; color: #0284c7; display: block;">(ضمان 75%: {{ number_format($rad->insurance_share) }} | مريض: {{ number_format($rad->patient_share) }})</small>
+                            <small style="font-size: 9.5px; color: #0284c7; display: block;">(ضمان {{ $rad->coverage_percentage ?? 75 }}%: {{ number_format($rad->insurance_share) }} | مريض: {{ number_format($rad->patient_share) }})</small>
                         @elseif($stayDetails['is_insured'])
                             <small style="font-size: 9.5px; color: #475569; display: block;">(غير مشمول - كاش 100%)</small>
                         @endif
@@ -306,7 +306,7 @@
                     <span class="item-name">
                         • {{ $con->doctor_display_name }} ({{ $con->specialty }})
                         @if($stayDetails['is_insured'] && ($con->is_covered ?? false))
-                            <small style="font-size: 9.5px; color: #166534; display: block;">(داخلية - ضمان 90%: {{ number_format($con->insurance_share) }} | مريض: {{ number_format($con->patient_share) }})</small>
+                            <small style="font-size: 9.5px; color: #166534; display: block;">(داخلية - ضمان {{ $con->coverage_percentage ?? 90 }}%: {{ number_format($con->insurance_share) }} | مريض: {{ number_format($con->patient_share) }})</small>
                         @elseif($stayDetails['is_insured'])
                             <small style="font-size: 9.5px; color: #475569; display: block;">(خارجية - كاش 100%)</small>
                         @endif
@@ -358,7 +358,7 @@
             </div>
             @if($stayDetails['is_insured'])
                 <div class="total-row" style="color: #166534; font-weight: 800;">
-                    <span>{{ __('مطالبة هيئة الضمان الصحي:') }}</span>
+                    <span>{{ ($stayDetails['insurance_type'] ?? '') === 'moi' ? __('مطالبة ضمان قوى الأمن الداخلي:') : __('مطالبة هيئة الضمان الصحي:') }}</span>
                     <span>{{ number_format($stayDetails['insurance_grand_total']) }} {{ __('د.ع') }}</span>
                 </div>
                 <div class="total-row" style="color: #1d4ed8; font-weight: 800;">

@@ -12,7 +12,7 @@ class HrAllowanceController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:edit employees');
+        $this->middleware('permission:manage hr allowances');
     }
 
     public function store(Request $request, HrEmployee $employee)

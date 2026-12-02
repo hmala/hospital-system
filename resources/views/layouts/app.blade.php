@@ -2335,7 +2335,7 @@
                         @endif
 
                         <!-- قسم الموارد البشرية (HR) -->
-                        @canany(['view hr', 'view employees', 'view hr payroll', 'manage hr shifts', 'manage hr schedules', 'manage department schedules', 'final approve hr schedules', 'approve department leaves', 'approve admin leaves', 'manage hr bulk actions'])
+                        @canany(['view hr', 'view employees', 'view hr payroll', 'manage hr shifts', 'manage hr schedules', 'manage department schedules', 'final approve hr schedules', 'manage hr leaves', 'approve department leaves', 'approve admin leaves', 'manage hr bulk actions'])
                         @php
                             $isHrActive = request()->routeIs('hr.*');
                         @endphp
@@ -2387,7 +2387,7 @@
                                 </a>
                             </li>
                             @endcanany
-                            @if(auth()->user()->isAdminDirector() || auth()->user()->canany(['approve department leaves', 'approve admin leaves', 'manage hr actions']) || auth()->user()->managedDepartments()->exists())
+                            @if(auth()->user()->isAdminDirector() || auth()->user()->canany(['manage hr leaves', 'approve department leaves', 'approve admin leaves', 'manage hr actions']) || auth()->user()->managedDepartments()->exists())
                             <li class="nav-item">
                                 <a class="nav-link {{ request()->routeIs('hr.leaves.*') ? 'active' : '' }}" href="{{ route('hr.leaves.index') }}">
                                     <i class="fas fa-calendar-minus"></i><span> {{ __('إدارة واعتماد الإجازات') }}</span>

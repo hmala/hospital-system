@@ -46,6 +46,16 @@ class CostCenter extends Model
         return $this->hasMany(JournalEntryLine::class, 'cost_center_id');
     }
 
+    public function locations(): HasMany
+    {
+        return $this->hasMany(\App\Models\Location::class, 'cost_center_id');
+    }
+
+    public function operationTheaters(): HasMany
+    {
+        return $this->hasMany(\App\Models\OperationTheater::class, 'cost_center_id');
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);

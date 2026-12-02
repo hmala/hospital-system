@@ -220,7 +220,7 @@
                             </div>
                         @endif
 
-                        @can('edit employees')
+                        @can('link employee user')
                             <form action="{{ route('hr.employees.link-user', $employee->id) }}" method="POST" class="mt-2 pt-2 border-top">
                                 @csrf
                                 <label class="form-label small fw-bold mb-1">ربط / تغيير حساب الموظف:</label>
@@ -641,9 +641,11 @@
                                 <i class="fas fa-layer-group text-success me-2"></i>المخصصات والعلاوات الثابتة
                                 <span class="badge bg-success ms-1">{{ $employee->activeAllowances->count() }}</span>
                             </h6>
+                            @can('manage hr allowances')
                             <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#addAllowanceModal">
                                 <i class="fas fa-plus me-1"></i> إضافة مخصص
                             </button>
+                            @endcan
                         </div>
                         <div class="card-body p-0">
                             @forelse($employee->allowances as $allowance)
@@ -655,12 +657,14 @@
                                 </div>
                                 <div class="d-flex align-items-center gap-3">
                                     <span class="fw-bold text-success fs-6">{{ number_format($allowance->amount, 0) }} د.ع</span>
+                                    @can('manage hr allowances')
                                     <form action="{{ route('hr.employees.allowances.destroy', $allowance->id) }}" method="POST" class="d-inline-block">
                                         @csrf @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger border-0" onclick="return confirm('حذف هذا المخصص؟')">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
+                                    @endcan
                                 </div>
                             </div>
                             @empty

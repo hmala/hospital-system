@@ -317,6 +317,19 @@
                                                         عمر الحمل: {{ $reservation->gestational_age }} أسبوع
                                                     </span>
                                                 @endif
+                                                @if($reservation->insurance_type === 'moi')
+                                                    <span class="badge bg-info text-white" style="font-size: 10px;">
+                                                        <i class="fas fa-id-badge me-1"></i>ضمان الداخلية ({{ (int)($reservation->moi_copay_percentage ?? 0) }}%)
+                                                    </span>
+                                                @elseif($reservation->is_insured)
+                                                    <span class="badge bg-success text-white" style="font-size: 10px;">
+                                                        <i class="fas fa-shield-alt me-1"></i>ضمان صحي ({{ $reservation->policy_category ?: 'E' }})
+                                                    </span>
+                                                @else
+                                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;">
+                                                        نقدي كاش
+                                                    </span>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
@@ -418,20 +431,25 @@
                                     <td>
                                         <div class="fw-bold text-success">
                                             @php
-                                                $costDisplay = $reservation->total_cost > 0 
-                                                    ? $reservation->total_cost 
-                                                    : ($reservation->nicuService ? $reservation->current_duration * $reservation->nicuService->daily_fee : $reservation->calculateActualCost());
+                                                $effectiveDailyFee = $reservation->nicuService
+                                                    ? $reservation->nicuService->getEffectiveFee($reservation->insurance_type ?? 'none')
+                                                    : (float) ($reservation->incubator?->daily_fee ?? 0);
+                                                $costDisplay = $reservation->total_cost > 0
+                                                    ? $reservation->total_cost
+                                                    : ($reservation->is_insured && $reservation->patient_share_amount !== null
+                                                        ? $reservation->patient_share_amount
+                                                        : ($reservation->nicuService ? $reservation->current_duration * $effectiveDailyFee : $reservation->calculateActualCost()));
                                             @endphp
                                             {{ number_format($costDisplay) }} د.ع
                                         </div>
                                         <small class="text-muted d-block" style="font-size: 10px;">
-                                            {{ $isDischarged ? 'نهائي' : 'تراكمي تقديري' }}
+                                            {{ $isDischarged ? 'نهائي' : ($reservation->is_insured ? 'حصة المريض التقديرية' : 'تراكمي تقديري') }}
                                         </small>
                                     </td>
 
                                     <!-- الإجراءات السريعة -->
                                     <td>
-                                        <div class="d-flex justify-content-center gap-1">
+                                        <div class="d-flex justify-content-center gap-1 flex-wrap">
                                             <!-- زر ملف الرعاية السريرية أو معاينة الأرشيف -->
                                             @if($isDischarged)
                                                 <a href="{{ route('nicu.show', $reservation) }}" class="btn btn-sm btn-outline-secondary shadow-sm" title="معاينة إضبارة الطفل المؤرشفة (للاطلاع والمطالعة فقط)">
@@ -448,42 +466,55 @@
                                                 <i class="fas fa-file-invoice-dollar"></i>
                                             </a>
 
-                                            <!-- زر تحويل أو تعديل الضمان الصحي -->
-                                            @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                            <!-- زر تحويل أو تعديل الضمان الصحي / ضمان الداخلية -->
+                                            @if(auth()->check() && (auth()->user()->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('convert nicu insurance')))
                                                 @if(!$isDischarged)
+                                                    @php
+                                                        $rowConvertPayload = [
+                                                            'id' => $reservation->id,
+                                                            'baby_title' => $reservation->baby_title,
+                                                            'insurance_type' => $reservation->insurance_type,
+                                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                                            'moi_insurance_card_no' => $reservation->insurance_card_no,
+                                                            'encounter_number' => $reservation->encounter_number,
+                                                            'moi_copay_percentage' => $reservation->moi_copay_percentage ?? 0,
+                                                            'custom_copay_percentage' => $reservation->custom_copay_percentage,
+                                                            'is_insured' => $reservation->is_insured,
+                                                        ];
+                                                    @endphp
                                                     @if($reservation->is_insured)
-                                                        <button type="button" 
-                                                                class="btn btn-sm btn-outline-success fw-bold px-2 shadow-xs" 
-                                                                onclick="openConvertInsuranceModal({{ json_encode([
-                                                                    'id' => $reservation->id,
-                                                                    'baby_title' => $reservation->baby_title,
-                                                                    'insurance_type' => $reservation->insurance_type,
-                                                                    'policy_category' => $reservation->policy_category ?: 'E',
-                                                                    'insurance_card_no' => $reservation->insurance_card_no,
-                                                                    'encounter_number' => $reservation->encounter_number,
-                                                                    'is_insured' => true,
-                                                                ]) }})"
-                                                                title="{{ __('تعديل بيانات الضمان الصحي') }}">
-                                                            <i class="fas fa-shield-alt text-success me-1"></i> <span class="d-none d-lg-inline">{{ __('الضمان') }} ({{ $reservation->policy_category ?: 'E' }})</span>
-                                                        </button>
+                                                        @if($reservation->insurance_type === 'moi')
+                                                            <button type="button"
+                                                                    class="btn btn-sm btn-outline-info fw-bold px-2 shadow-xs"
+                                                                    onclick="openConvertInsuranceModal({{ json_encode($rowConvertPayload) }})"
+                                                                    title="{{ __('تعديل بيانات ضمان قوى الأمن الداخلي') }}">
+                                                                <i class="fas fa-id-badge text-info me-1"></i> <span class="d-none d-lg-inline">{{ __('داخلية') }} ({{ (int)($reservation->moi_copay_percentage ?? 0) }}%)</span>
+                                                            </button>
+                                                        @else
+                                                            <button type="button"
+                                                                    class="btn btn-sm btn-outline-success fw-bold px-2 shadow-xs"
+                                                                    onclick="openConvertInsuranceModal({{ json_encode($rowConvertPayload) }})"
+                                                                    title="{{ __('تعديل بيانات الضمان الصحي') }}">
+                                                                <i class="fas fa-shield-alt text-success me-1"></i> <span class="d-none d-lg-inline">{{ __('الضمان') }} ({{ $reservation->policy_category ?: 'E' }})</span>
+                                                            </button>
+                                                        @endif
                                                     @else
-                                                        <button type="button" 
-                                                                class="btn btn-sm btn-outline-primary fw-bold px-2 shadow-xs" 
-                                                                onclick="openConvertInsuranceModal({{ json_encode([
-                                                                    'id' => $reservation->id,
-                                                                    'baby_title' => $reservation->baby_title,
-                                                                    'insurance_type' => 'hi',
-                                                                    'policy_category' => $reservation->policy_category ?: 'E',
-                                                                    'insurance_card_no' => $reservation->insurance_card_no,
-                                                                    'encounter_number' => $reservation->encounter_number,
-                                                                    'is_insured' => false,
-                                                                ]) }})"
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-outline-primary fw-bold px-2 shadow-xs"
+                                                                onclick="openConvertInsuranceModal({{ json_encode(array_merge($rowConvertPayload, ['target_type' => 'hi'])) }})"
                                                                 title="{{ __('تحويل الطفل من كاش إلى الضمان الصحي') }}">
                                                             <i class="fas fa-shield-alt me-1"></i> <span class="d-none d-lg-inline">{{ __('تحويل للضمان') }}</span>
                                                         </button>
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-outline-info fw-bold px-2 shadow-xs"
+                                                                onclick="openConvertInsuranceModal({{ json_encode(array_merge($rowConvertPayload, ['target_type' => 'moi'])) }})"
+                                                                title="{{ __('تحويل الطفل من كاش إلى ضمان الداخلية') }}">
+                                                            <i class="fas fa-id-badge me-1"></i> <span class="d-none d-lg-inline">{{ __('تحويل للداخلية') }}</span>
+                                                        </button>
                                                     @endif
                                                 @endif
-                                            @endcanany
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>

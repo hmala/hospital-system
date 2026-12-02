@@ -643,7 +643,14 @@
                                         <div class="d-flex align-items-start gap-2">
                                             <span class="badge bg-info-subtle text-info border border-info-subtle font-monospace px-2 py-1 fw-bold mt-0.5">NICU</span>
                                             <div>
-                                                <div class="fw-bold text-slate-800">{{ $nicuBabyName }}</div>
+                                                <div class="fw-bold text-slate-800">
+                                                    {{ $nicuBabyName }}
+                                                    @if($nicu->insurance_type === 'moi')
+                                                        <span class="badge bg-info text-white ms-1" style="font-size: 0.65rem;">{{ __('ضمان الداخلية') }} ({{ (int)($nicu->moi_copay_percentage ?? 0) }}%)</span>
+                                                    @elseif($nicu->is_insured)
+                                                        <span class="badge bg-success text-white ms-1" style="font-size: 0.65rem;">{{ __('ضمان صحي') }}</span>
+                                                    @endif
+                                                </div>
                                                 <div class="text-muted" style="font-size: 0.74rem;">{{ $nicu->admission_date?->format('Y-m-d') ?? '-' }}</div>
                                             </div>
                                         </div>

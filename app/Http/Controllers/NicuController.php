@@ -480,10 +480,11 @@ class NicuController extends Controller
      */
     public function convertInsurance(Request $request, IncubatorReservation $reservation)
     {
-        $this->authorizeNicuAction(
-            ['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'],
-            ['admin', 'hospital_admin', 'nicu_doctor', 'reception', 'cashier', 'accountant']
-        );
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || ! $user->can('convert nicu insurance'))) {
+            abort(403, 'ليس لديك صلاحية تحويل أو تعديل تأمين الخدج.');
+        }
 
         if ($reservation->status === IncubatorReservation::STATUS_DISCHARGED) {
             return $this->redirectBackWithActiveState($request, 'servicePane')

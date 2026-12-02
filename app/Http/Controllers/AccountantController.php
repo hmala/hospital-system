@@ -197,12 +197,17 @@ class AccountantController extends Controller
             'anesthesiologist.user',
             'anesthesiologist2.user',
             'department',
+            'department.costCenter',
             'room',
-            'operationTheater',
+            'location.costCenter',
+            'location.revenueAccount',
+            'operationTheater.costCenter',
+            'operationTheater.revenueAccount',
             'operationTheaterStation',
             'anesthesiaStation',
             'surgeonStation',
             'surgicalOperation',
+            'surgeryTypeChanges.changedBy',
             'additionalOperations.surgicalOperation',
             'additionalOperations.settlement.journalEntry',
             'medicalDevices',
@@ -405,10 +410,35 @@ class AccountantController extends Controller
                 : 15.0; // افتراضياً في الداخلية إما 15% أو 0%
         }
 
-        // المبلغ الأساسي للعملية الجراحية النشطة فقط (المستهدف بالتوزيع بالشيت)
-        $registeredSurgeryFee = $activeAdditionalOp
-            ? (float) ($activeAdditionalOp->fee ?? 0)
-            : (float) ($surgery->surgery_fee ?? 0);
+        // المبلغ الأساسي للعملية الجراحية النشطة فقط (أو مجموع العمليتين عند تفعيل وضع الدمج)
+        $primarySettlement = $surgery->settlement;
+        $primaryIncludedOpIds = $primarySettlement ? ($primarySettlement->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
+        $hasAdditionalOps = $surgery->additionalOperations->isNotEmpty();
+
+        $combineOps = false;
+        $includedAdditionalOpIds = [];
+        if (! $activeAdditionalOp && $hasAdditionalOps) {
+            $combineOps = $request->has('combine_ops')
+                ? $request->boolean('combine_ops')
+                : ! empty($primaryIncludedOpIds);
+
+            if ($combineOps) {
+                $combinableAddOps = $surgery->additionalOperations->filter(
+                    fn ($op) => ! $op->settlement || in_array((int) $op->id, $primaryIncludedOpIds, true)
+                );
+                $includedAdditionalOpIds = $combinableAddOps->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                $registeredSurgeryFee = (float) ($surgery->surgery_fee ?? 0) + (float) $combinableAddOps->sum('fee');
+                $totalSurgeryFee = $registeredSurgeryFee;
+            } else {
+                $registeredSurgeryFee = (float) ($surgery->surgery_fee ?? 0);
+            }
+        } else {
+            $registeredSurgeryFee = $activeAdditionalOp
+                ? (float) ($activeAdditionalOp->fee ?? 0)
+                : (float) ($surgery->surgery_fee ?? 0);
+        }
+
+        $combinedSurgeriesFee = (float) $surgery->getTotalSurgeryPatientFee();
 
         // استقطاعات الضمان الصحي الـ 15% الثابتة (6% بنك + 5% ربح ضمان + 4% متفرقة)
         $hiBankLoanInterest = $isHealthInsurance ? round($registeredSurgeryFee * 0.06, 2) : 0.0;
@@ -427,6 +457,38 @@ class AccountantController extends Controller
             }
         }
 
+        $otherPatientSurgeries = $surgery->patient_id
+            ? Surgery::with(['surgicalOperation', 'settlement'])
+                ->where('patient_id', $surgery->patient_id)
+                ->where('id', '!=', $surgery->id)
+                ->where('status', '!=', 'cancelled')
+                ->latest('id')
+                ->take(5)
+                ->get()
+            : collect();
+
+        $resolvedOrCostCenter = $surgery->resolveOrCostCenter();
+        $medicalDevicesList = \App\Models\MedicalDevice::where('status', 'active')
+            ->orderBy('name')
+            ->get(['id', 'name', 'type', 'usage_price']);
+        $doctorsData = $allDoctors->map(fn (Doctor $doc) => [
+            'id' => $doc->id,
+            'name' => $doc->user?->name ?? $doc->name ?? 'طبيب',
+            'spec' => $doc->specialization ?? 'عام',
+            'is_anesthesia' => str_contains((string) $doc->specialization, 'تخدير') || $doc->type === 'anesthesia',
+        ])->values()->all();
+        $assistantsData = $surgicalAssistants->map(fn (SurgicalAssistant $sa) => [
+            'id' => $sa->id,
+            'name' => $sa->name,
+            'type' => $sa->type,
+        ])->values()->all();
+        $medicalDevicesData = $medicalDevicesList->map(fn ($dev) => [
+            'id' => $dev->id,
+            'name' => $dev->name,
+            'type' => $dev->type ?? 'جهاز طبي',
+            'usage_price' => (float) ($dev->usage_price ?? 0),
+        ])->values()->all();
+
         return view('accountant.surgeries.review-form', compact(
             'surgery',
             'activeAdditionalOp',
@@ -441,6 +503,15 @@ class AccountantController extends Controller
             'totalPaidInCashier',
             'totalSurgeryFee',
             'registeredSurgeryFee',
+            'combinedSurgeriesFee',
+            'combineOps',
+            'includedAdditionalOpIds',
+            'primaryIncludedOpIds',
+            'otherPatientSurgeries',
+            'resolvedOrCostCenter',
+            'doctorsData',
+            'assistantsData',
+            'medicalDevicesData',
             'devicesTotal',
             'roomFee',
             'roomDays',
@@ -512,6 +583,20 @@ class AccountantController extends Controller
             'company_creditors.*.company_id' => 'required|exists:creditor_companies,id',
             'company_creditors.*.amount' => 'nullable|numeric|min:0',
             'company_creditors.*.note' => 'nullable|string|max:255',
+            'extra_staff' => 'nullable|array',
+            'extra_staff.*.role' => 'required|string|in:surgeon,anesthesiologist,surgical_assistant,anesthesia_assistant,theater_attendant',
+            'extra_staff.*.doctor_id' => 'nullable|exists:doctors,id',
+            'extra_staff.*.assistant_id' => 'nullable|exists:surgical_assistants,id',
+            'extra_staff.*.name' => 'nullable|string|max:190',
+            'extra_staff.*.amount' => 'nullable|numeric|min:0',
+            'extra_staff.*.note' => 'nullable|string|max:255',
+            'extra_line_items' => 'nullable|array',
+            'extra_line_items.*.category' => 'required|string|in:devices,lab,radiology,consumables,other_fees,room,or_fee,hospital_share',
+            'extra_line_items.*.label' => 'nullable|string|max:190',
+            'extra_line_items.*.device_id' => 'nullable|exists:medical_devices,id',
+            'extra_line_items.*.amount' => 'nullable|numeric|min:0',
+            'included_additional_op_ids' => 'nullable|array',
+            'included_additional_op_ids.*' => 'integer',
             'notes' => 'nullable|string|max:1000',
         ]);
 
@@ -608,10 +693,86 @@ class AccountantController extends Controller
                 ];
             }
 
+            $submittedExtraStaff = is_array($validated['extra_staff'] ?? null) ? $validated['extra_staff'] : [];
+            $extraDocIds = collect($submittedExtraStaff)->pluck('doctor_id')->filter()->unique()->values();
+            $extraDocsMap = $extraDocIds->isEmpty()
+                ? collect()
+                : Doctor::with('user')->whereIn('id', $extraDocIds)->get()->keyBy('id');
+            $extraAsstIds = collect($submittedExtraStaff)->pluck('assistant_id')->filter()->unique()->values();
+            $extraAsstsMap = $extraAsstIds->isEmpty()
+                ? collect()
+                : SurgicalAssistant::whereIn('id', $extraAsstIds)->get()->keyBy('id');
+
+            $normalizedExtraStaff = [];
+            foreach ($submittedExtraStaff as $row) {
+                $amount = round((float) ($row['amount'] ?? 0), 2);
+                if ($amount <= 0) {
+                    continue;
+                }
+                $docId = ! empty($row['doctor_id']) ? (int) $row['doctor_id'] : null;
+                $asstId = ! empty($row['assistant_id']) ? (int) $row['assistant_id'] : null;
+                $doc = $docId ? $extraDocsMap->get($docId) : null;
+                $asst = $asstId ? $extraAsstsMap->get($asstId) : null;
+                $staffName = trim((string) ($row['name'] ?? ''));
+                if ($staffName === '' && $doc) {
+                    $staffName = $doc->user?->name ?? $doc->name ?? 'طبيب';
+                } elseif ($staffName === '' && $asst) {
+                    $staffName = $asst->name;
+                }
+                if ($staffName === '') {
+                    continue;
+                }
+                $normalizedExtraStaff[] = [
+                    'role' => $row['role'],
+                    'doctor_id' => $docId,
+                    'assistant_id' => $asstId,
+                    'name' => $staffName,
+                    'amount' => $amount,
+                    'note' => trim((string) ($row['note'] ?? '')),
+                ];
+            }
+
+            $submittedExtraLines = is_array($validated['extra_line_items'] ?? null) ? $validated['extra_line_items'] : [];
+            $extraDevIds = collect($submittedExtraLines)->pluck('device_id')->filter()->unique()->values();
+            $extraDevsMap = $extraDevIds->isEmpty()
+                ? collect()
+                : \App\Models\MedicalDevice::whereIn('id', $extraDevIds)->get()->keyBy('id');
+
+            $normalizedExtraLines = [];
+            foreach ($submittedExtraLines as $row) {
+                $amount = round((float) ($row['amount'] ?? 0), 2);
+                if ($amount <= 0) {
+                    continue;
+                }
+                $devId = ! empty($row['device_id']) ? (int) $row['device_id'] : null;
+                $dev = $devId ? $extraDevsMap->get($devId) : null;
+                $label = trim((string) ($row['label'] ?? ''));
+                if ($label === '' && $dev) {
+                    $label = $dev->name;
+                }
+                $normalizedExtraLines[] = [
+                    'category' => $row['category'],
+                    'label' => $label,
+                    'device_id' => $devId,
+                    'amount' => $amount,
+                ];
+            }
+
+            $validAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $includedAddOpIds = $additionalOpId
+                ? []
+                : array_values(array_intersect(
+                    array_unique(array_map('intval', $validated['included_additional_op_ids'] ?? [])),
+                    $validAddOpIds
+                ));
+
             $distributionBreakdown = array_merge($rawBreakdown, [
                 'lab_cost_share' => (float) ($request->input('other_fees_lab', $rawBreakdown['lab_cost_share'] ?? 0) ?: 0),
                 'radiology_cost_share' => (float) ($request->input('radiology_cost_share', $rawBreakdown['radiology_cost_share'] ?? 0) ?: 0),
                 'company_creditors' => $normalizedCompanies,
+                'extra_staff' => $normalizedExtraStaff,
+                'extra_line_items' => $normalizedExtraLines,
+                'included_additional_op_ids' => $includedAddOpIds,
             ]);
 
             $settlement = SurgerySettlement::updateOrCreate(
@@ -653,11 +814,18 @@ class AccountantController extends Controller
                 ]
             );
 
-            // تحديث حالة الحجز إلى settled فقط عندما تكتمل تصفية جميع العمليات (الأساسية والإضافية)
-            $hasPrimarySettled = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->exists();
-            $totalAddOpsCount = $surgery->additionalOperations()->count();
-            $settledAddOpsCount = SurgerySettlement::where('surgery_id', $surgery->id)->whereNotNull('additional_operation_id')->count();
-            $surgery->billing_status = ($hasPrimarySettled && $settledAddOpsCount >= $totalAddOpsCount) ? 'settled' : 'ready';
+            // تحديث حالة الحجز إلى settled عندما تكتمل تصفية جميع العمليات (إما بشيت مستقل أو مدمجة بالشيت الأساسي)
+            $primarySt = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->first();
+            $primaryIncludedIds = $primarySt ? ($primarySt->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
+            $settledAddOpIds = SurgerySettlement::where('surgery_id', $surgery->id)
+                ->whereNotNull('additional_operation_id')
+                ->pluck('additional_operation_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $coveredAddOpIds = array_unique(array_merge($settledAddOpIds, $primaryIncludedIds));
+            $allAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $allAddOpsCovered = empty(array_diff($allAddOpIds, $coveredAddOpIds));
+            $surgery->billing_status = ($primarySt && $allAddOpsCovered) ? 'settled' : 'ready';
             $surgery->save();
 
             // 4. تحديث مستحق الطبيب الجراح للعملية الأساسية في جدول DoctorDue
@@ -692,6 +860,11 @@ class AccountantController extends Controller
             'doctor.user',
             'anesthesiologist.user',
             'room',
+            'department.costCenter',
+            'location.costCenter',
+            'location.revenueAccount',
+            'operationTheater.costCenter',
+            'operationTheater.revenueAccount',
             'surgicalOperation',
             'labTests',
             'radiologyTests',
@@ -739,15 +912,18 @@ class AccountantController extends Controller
             ?? $surgery->anesthesiologist?->user?->name
             ?? 'طبيب التخدير';
 
-        // إعداد أسطر القيد المقترح للمعاينة قبل الترحيل (متطابقة 100% مع شيت التقسيم الـ 18 بنداً)
+        // إعداد أسطر القيد المقترح للمعاينة قبل الترحيل (متطابقة 100% مع شيت التقسيم)
         app(\App\Services\Accounting\FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
+        $resolvedOrCostCenter = $surgery->resolveOrCostCenter();
+        $orCostCenterLabel = $resolvedOrCostCenter ? ($resolvedOrCostCenter->code.' - '.$resolvedOrCostCenter->name) : '111 - صالة العمليات';
+
         $clearingCode = '2326111'; // وسيط مقبوضات المرضى
         $doctorCode = '232141'; // دائنو الأطباء والكوادر الطبية
         $devicesCode = '4312112'; // إيراد الأجهزة التخصصية والتاب بلوك
         $labRevenueCode = '4312121'; // إيراد قسم المختبر المركزي
         $radRevenueCode = '4312131'; // إيراد قسم الأشعة والتصوير الطبي
         $consumablesCode = '3263'; // استرداد كلفة المواد والمستلزمات الطبية المستهلكة
-        $orRevenueCode = '4312111'; // إيراد صالة العمليات للمستشفى
+        $orRevenueCode = $surgery->resolveOrRevenueAccount()?->code ?? '4312111'; // إيراد صالة العمليات للمستشفى
         $roomRevenueCode = '4312141'; // إيراد الغرف والإقامة
         $otherRevenueCode = '431218'; // إيرادات أخرى ومتفرقات
 
@@ -758,7 +934,7 @@ class AccountantController extends Controller
             'type' => 'debit',
             'code' => $clearingCode,
             'name' => 'وسيط مقبوضات المرضى (أمانات العمليات)',
-            'cost_center' => '641 - صالة العمليات',
+            'cost_center' => $orCostCenterLabel,
             'debit' => $totalPaid,
             'credit' => 0,
             'note' => 'إقفال وسيط المقبوضات لشيت تصفية العملية #'.$surgery->id.' للمريض ('.($surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'المريض').')',
@@ -770,7 +946,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $doctorCode,
                 'name' => 'دائنون - أتعاب الجراح ('.$surgeonDisplayName.')',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['surgeon_share'],
                 'note' => 'حصة الجراح عن العملية #'.$surgery->id,
@@ -782,7 +958,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $doctorCode,
                 'name' => 'دائنون - أتعاب طبيب التخدير ('.$anesthDisplayName.')',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['anesthesiologist_share'],
                 'note' => 'حصة طبيب التخدير عن العملية #'.$surgery->id,
@@ -794,7 +970,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $doctorCode,
                 'name' => 'دائنون - أتعاب مساعد الجراح ('.($settlement->surgical_assistant_name ?? 'مساعد جراح').')',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['surgical_assistant_share'],
                 'note' => 'حصة مساعد الجراح عن العملية #'.$surgery->id,
@@ -806,7 +982,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $doctorCode,
                 'name' => 'دائنون - أتعاب مساعد التخدير ('.($settlement->anesthesia_assistant_name ?? 'مساعد تخدير').')',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['anesthesia_assistant_share'],
                 'note' => 'حصة مساعد التخدير عن العملية #'.$surgery->id,
@@ -818,10 +994,35 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $doctorCode,
                 'name' => 'دائنون - أتعاب معين الصالة / القابلة ('.($settlement->theater_attendant_name ?? 'معين الصالة').')',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['theater_attendant_share'],
                 'note' => 'حصة معين الصالة عن العملية #'.$surgery->id,
+            ];
+        }
+
+        $roleLabels = [
+            'surgeon' => 'جراح إضافي',
+            'anesthesiologist' => 'طبيب تخدير إضافي',
+            'surgical_assistant' => 'مساعد جراح إضافي',
+            'anesthesia_assistant' => 'مساعد تخدير إضافي',
+            'theater_attendant' => 'معين صالة / قابلة إضافية',
+        ];
+        foreach ($dist['extra_staff'] ?? [] as $staffItem) {
+            $staffAmount = (float) ($staffItem['amount'] ?? 0);
+            if ($staffAmount <= 0) {
+                continue;
+            }
+            $roleTitle = $roleLabels[$staffItem['role'] ?? 'surgeon'] ?? 'كادر طبي إضافي';
+            $staffNote = trim((string) ($staffItem['note'] ?? ''));
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $doctorCode,
+                'name' => 'دائنون - أتعاب '.$roleTitle.' ('.($staffItem['name'] ?: $roleTitle).')',
+                'cost_center' => $orCostCenterLabel,
+                'debit' => 0,
+                'credit' => $staffAmount,
+                'note' => 'حصة '.$roleTitle.($staffNote !== '' ? ' - '.$staffNote : '').' عن العملية #'.$surgery->id,
             ];
         }
 
@@ -830,7 +1031,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $devicesCode,
                 'name' => 'إيراد استخدام الأجهزة التخصصية والتاب بلوك',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => '113 - قسم النواظير',
                 'debit' => 0,
                 'credit' => (float) $dist['devices_cost'],
                 'note' => 'إيراد الأجهزة والناظور/تاب بلوك',
@@ -866,7 +1067,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $consumablesCode,
                 'name' => 'استرداد كلفة المواد والمستلزمات الطبية المستهلكة',
-                'cost_center' => '111 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['consumables_cost'],
                 'note' => 'مواد ومستلزمات الصالة والردهة للعملية #'.$surgery->id,
@@ -878,7 +1079,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $otherRevenueCode,
                 'name' => 'إيرادات وخدمات طبية أخرى (متفرقات الكاشير)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['other_fees'],
                 'note' => 'متفرقات الكاشير وفتح طبلة',
@@ -902,7 +1103,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => '3312',
                 'name' => 'مصروفات وفوائد مصرفية (قرض تمويل مستحقات الضمان 6%)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_bank_loan_interest'],
                 'note' => 'فائدة قرض المصرف عن مطالبات الضمان للعملية #'.$surgery->id,
@@ -914,7 +1115,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => '3361',
                 'name' => 'عمولات وأرباح هيئة الضمان الصحي (5%)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_insurance_profit'],
                 'note' => 'ربح هيئة الضمان الصحي عن العملية #'.$surgery->id,
@@ -926,7 +1127,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $otherRevenueCode,
                 'name' => 'إيرادات متفرقة للمستشفى (حصة إدارية من الضمان 4%)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_misc_revenue'],
                 'note' => 'إيرادات متفرقة عن العملية #'.$surgery->id,
@@ -938,7 +1139,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => '2328',
                 'name' => 'أمانات ورسوم ضمان قوى الأمن الداخلي (الداخلية 2%)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['moi_fee_amount'],
                 'note' => 'رسوم ضمان قوى الأمن الداخلي عن العملية #'.$surgery->id,
@@ -955,7 +1156,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $compItem['account_code'] ?: '232142',
                 'name' => 'دائنون — شركة: '.$compItem['company_name'],
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => $compAmount,
                 'note' => 'مستحقات شركة ('.$compItem['company_name'].')'.($compNote !== '' ? ' - '.$compNote : '').' عن العملية #'.$surgery->id,
@@ -967,7 +1168,7 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $orRevenueCode,
                 'name' => 'إيراد صالة العمليات الجراحية (حصة المستشفى)',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['or_fee'],
                 'note' => 'حصة المستشفى من صالة العمليات',
@@ -979,10 +1180,39 @@ class AccountantController extends Controller
                 'type' => 'credit',
                 'code' => $otherRevenueCode,
                 'name' => 'إيرادات وتسويات أخرى للمستشفى',
-                'cost_center' => '641 - صالة العمليات',
+                'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hospital_share'],
                 'note' => 'تسوية إضافية للمستشفى عن العملية #'.$surgery->id,
+            ];
+        }
+
+        foreach ($dist['extra_line_items'] ?? [] as $lineItem) {
+            $itemAmount = (float) ($lineItem['amount'] ?? 0);
+            if ($itemAmount <= 0) {
+                continue;
+            }
+            $cat = $lineItem['category'] ?? 'other_fees';
+            $label = trim((string) ($lineItem['label'] ?? ''));
+
+            [$code, $ccLabel, $defaultName] = match ($cat) {
+                'devices' => [$devicesCode, '113 - قسم النواظير', 'إيراد أجهزة طبية تخصصية إضافية'],
+                'lab' => [$labRevenueCode, '21 - المختبر الطبي', 'إيراد تحاليل مخبرية إضافية'],
+                'radiology' => [$radRevenueCode, '22 - قسم الأشعة والسونار', 'إيراد فحوصات أشعة إضافية'],
+                'consumables' => [$consumablesCode, $orCostCenterLabel, 'استرداد كلفة مواد مستهلكة إضافية'],
+                'room' => [$roomRevenueCode, '12 - الردهات', 'إيراد إقامة وغرفة إضافي'],
+                'or_fee' => [$orRevenueCode, $orCostCenterLabel, 'إيراد صالة العمليات الإضافي'],
+                default => [$otherRevenueCode, $orCostCenterLabel, 'إيرادات وخدمات طبية أخرى'],
+            };
+
+            $proposedLines[] = [
+                'type' => 'credit',
+                'code' => $code,
+                'name' => $label !== '' ? $label : $defaultName,
+                'cost_center' => $ccLabel,
+                'debit' => 0,
+                'credit' => $itemAmount,
+                'note' => ($label !== '' ? $label : $defaultName).' عن العملية #'.$surgery->id,
             ];
         }
 
@@ -1002,7 +1232,8 @@ class AccountantController extends Controller
             'isBalanced',
             'hospitalTotalShare',
             'canReopen',
-            'surgeonDisplayName'
+            'surgeonDisplayName',
+            'resolvedOrCostCenter'
         ));
     }
 
@@ -1039,10 +1270,16 @@ class AccountantController extends Controller
             $settlement->journal_entry_id = $entry->id;
             $settlement->save();
 
-            $hasPrimarySettled = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->exists();
-            $totalAddOpsCount = $surgery->additionalOperations()->count();
-            $settledAddOpsCount = SurgerySettlement::where('surgery_id', $surgery->id)->whereNotNull('additional_operation_id')->count();
-            if ($hasPrimarySettled && $settledAddOpsCount >= $totalAddOpsCount) {
+            $primarySt = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->first();
+            $primaryIncludedIds = $primarySt ? ($primarySt->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
+            $settledAddOpIds = SurgerySettlement::where('surgery_id', $surgery->id)
+                ->whereNotNull('additional_operation_id')
+                ->pluck('additional_operation_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $coveredAddOpIds = array_unique(array_merge($settledAddOpIds, $primaryIncludedIds));
+            $allAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if ($primarySt && empty(array_diff($allAddOpIds, $coveredAddOpIds))) {
                 $surgery->billing_status = 'settled';
                 $surgery->save();
             }
@@ -1180,6 +1417,10 @@ class AccountantController extends Controller
         $msg = $needsOpReview
             ? 'تم تأكيد أسعار العملية وإرسال المستحق للكاشير وتحديث حساب الجراح بنجاح.'
             : 'تم اعتماد تسوية الأجهزة الطبية وقيدها على حساب الجراح بنجاح دون تحميل المريض أي مبلغ.';
+
+        if ($request->input('redirect_to') === 'review') {
+            return redirect()->route('accountant.surgeries.review', $surgery->id)->with('success', $msg);
+        }
 
         return redirect()->route('accountant.surgeries.index')->with('success', $msg);
     }

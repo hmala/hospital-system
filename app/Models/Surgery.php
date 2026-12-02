@@ -1159,4 +1159,34 @@ class Surgery extends Model
             'notes' => implode(' | ', $noteParts),
         ]);
     }
+
+    /**
+     * تحديد مركز التكلفة الفعلي لصالة العمليات التي أُجريت بها العملية.
+     */
+    public function resolveOrCostCenter(): ?\App\Models\Accounting\CostCenter
+    {
+        $this->loadMissing(['location.costCenter', 'operationTheater.costCenter', 'department.costCenter']);
+
+        return $this->location?->costCenter
+            ?? $this->operationTheater?->costCenter
+            ?? $this->department?->costCenter
+            ?? \App\Models\Accounting\CostCenter::where('code', '111')->first()
+            ?? \App\Models\Accounting\CostCenter::where('code', '11')->first();
+    }
+
+    /**
+     * تحديد حساب إيراد صالة العمليات الخاص بالصالة إن وجد أو الحساب الافتراضي 4312111.
+     */
+    public function resolveOrRevenueAccount(): ?\App\Models\Accounting\Account
+    {
+        $this->loadMissing(['location.revenueAccount', 'operationTheater.revenueAccount']);
+
+        $custom = $this->location?->revenueAccount ?? $this->operationTheater?->revenueAccount;
+        if ($custom && $custom->is_postable && $custom->is_active) {
+            return $custom;
+        }
+
+        return \App\Models\Accounting\Account::where('code', '4312111')->first()
+            ?? \App\Models\Accounting\Account::where('code', '431211')->first();
+    }
 }

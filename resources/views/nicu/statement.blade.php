@@ -75,16 +75,26 @@
         </div>
 
         @if($stayDetails['is_insured'])
-            <!-- شريط بيانات وثيقة الضمان الصحي -->
-            <div class="alert alert-success border border-success p-3 rounded-3 mb-4">
+            <!-- شريط بيانات وثيقة الضمان الصحي أو ضمان الداخلية -->
+            @php $isMoiStatement = ($stayDetails['insurance_type'] ?? '') === 'moi'; @endphp
+            <div class="alert {{ $isMoiStatement ? 'alert-info border-info' : 'alert-success border-success' }} border p-3 rounded-3 mb-4">
                 <div class="row align-items-center">
                     <div class="col-md-3">
                         <span class="small text-muted d-block">نظام الفوترة والتغطية:</span>
-                        <strong class="text-success fs-6"><i class="fas fa-shield-alt me-1"></i> هيئة الضمان الصحي (HIA)</strong>
+                        @if($isMoiStatement)
+                            <strong class="text-info fs-6"><i class="fas fa-id-badge me-1"></i> ضمان قوى الأمن الداخلي (MOI)</strong>
+                        @else
+                            <strong class="text-success fs-6"><i class="fas fa-shield-alt me-1"></i> هيئة الضمان الصحي (HIA)</strong>
+                        @endif
                     </div>
                     <div class="col-md-3">
-                        <span class="small text-muted d-block">فئة الوثيقة المشمولة:</span>
-                        <strong>الفئة {{ $reservation->policy_category ?? 'E' }}</strong>
+                        @if($isMoiStatement)
+                            <span class="small text-muted d-block">نسبة التحمل والتغطية:</span>
+                            <strong>تحمل {{ (int)($reservation->moi_copay_percentage ?? 0) }}% / تغطية {{ 100 - (int)($reservation->moi_copay_percentage ?? 0) }}%</strong>
+                        @else
+                            <span class="small text-muted d-block">فئة الوثيقة المشمولة:</span>
+                            <strong>الفئة {{ $reservation->policy_category ?? 'E' }}</strong>
+                        @endif
                     </div>
                     <div class="col-md-3">
                         <span class="small text-muted d-block">رقم البطاقة / المطالبة:</span>

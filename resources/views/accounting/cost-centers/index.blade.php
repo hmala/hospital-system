@@ -60,6 +60,10 @@
         </div>
 
         <div class="d-flex gap-2">
+            <a href="{{ route('departments.admin', ['tab' => 'theaters']) }}" class="btn btn-outline-success btn-sm rounded-3 px-3 shadow-sm d-flex align-items-center gap-2">
+                <i class="fas fa-procedures"></i>
+                <span>ربط صالات العمليات (1..6)</span>
+            </a>
             <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 shadow-sm d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#newCostCenterModal">
                 <i class="fas fa-plus-circle"></i>
                 <span>+ إضافة مركز تكلفة جديد</span>
@@ -103,7 +107,12 @@
                                                 <small class="text-muted d-block mb-1">المحطات الفرعية التابعة:</small>
                                                 @foreach($child->children as $sub)
                                                     <div class="d-flex justify-content-between align-items-center small py-1 border-bottom border-light">
-                                                        <span class="text-dark">{{ $sub->name }}</span>
+                                                        <div>
+                                                            <span class="text-dark">{{ $sub->name }}</span>
+                                                            @foreach($sub->locations as $loc)
+                                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">{{ $loc->name }}</span>
+                                                            @endforeach
+                                                        </div>
                                                         <span class="font-monospace text-muted small">{{ $sub->code }}</span>
                                                     </div>
                                                 @endforeach

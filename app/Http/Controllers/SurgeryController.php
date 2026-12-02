@@ -1150,6 +1150,7 @@ class SurgeryController extends Controller
         $scheduledTimeStr = $request->filled('scheduled_time') ? $request->scheduled_time : '00:00';
         $surgeryData['scheduled_time'] = \Carbon\Carbon::createFromFormat('Y-m-d H:i', $request->scheduled_date.' '.$scheduledTimeStr);
 
+        $oldSurgeryType = $surgery->surgery_type;
         $operation = SurgicalOperation::find($request->surgical_operation_id);
         if ($operation) {
             $surgeryData['surgery_type'] = $operation->name;
@@ -1158,6 +1159,9 @@ class SurgeryController extends Controller
                 : (float) ($operation->fee ?? 0);
             $surgeryData['surgery_fee'] = $enteredFee;
             $surgeryData['original_surgery_fee'] = $enteredFee;
+            if ($oldSurgeryType && $oldSurgeryType !== $operation->name) {
+                $surgeryData['previous_surgery_type'] = $oldSurgeryType;
+            }
         }
 
         // تحديث نوع تغطية العملية (ضمان أم كاش)
@@ -1265,6 +1269,14 @@ class SurgeryController extends Controller
 
         $surgery->update($surgeryData);
 
+        if ($operation && $oldSurgeryType && $oldSurgeryType !== $operation->name) {
+            $surgery->surgeryTypeChanges()->create([
+                'old_type' => $oldSurgeryType,
+                'new_type' => $operation->name,
+                'changed_by' => Auth::id(),
+            ]);
+        }
+
         // تحديث العمليات الإضافية / المرافقة مع الحفاظ على سجل الدفع والتصفية وعدم حذف المسدد/المصفى
         $keptIds = [];
         if ($request->has('additional_operations') && is_array($request->additional_operations)) {
@@ -1311,6 +1323,8 @@ class SurgeryController extends Controller
             ->where('payment_status', '!=', 'paid')
             ->whereDoesntHave('settlement')
             ->delete();
+
+        $surgery->syncPaymentStatus();
 
         // أرشفة الوثيقة في سجل المريض إن وجدت
         if ($path && $surgery->patient_id) {

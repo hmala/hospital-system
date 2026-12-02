@@ -25,7 +25,7 @@ class HrEmployeeController extends Controller
         $this->middleware('permission:manage hr documents')->only(['uploadDocument', 'downloadDocument', 'destroyDocument']);
         $this->middleware('permission:manage hr actions')->only(['storeAction', 'destroyAction', 'cancelAction', 'restoreAction', 'requestCancelAction']);
         $this->middleware('permission:approve hr action cancellation')->only(['approveCancelAction', 'rejectCancelAction']);
-        $this->middleware('permission:edit employees')->only(['linkUser']);
+        $this->middleware('permission:link employee user')->only(['linkUser']);
         $this->middleware('permission:print employee badges')->only(['badge']);
     }
 

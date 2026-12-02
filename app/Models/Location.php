@@ -21,11 +21,17 @@ class Location extends Model
         'code',
         'custodian_id',
         'cost_center_id',
+        'revenue_account_id',
     ];
 
     public function costCenter()
     {
         return $this->belongsTo(\App\Models\Accounting\CostCenter::class, 'cost_center_id');
+    }
+
+    public function revenueAccount()
+    {
+        return $this->belongsTo(\App\Models\Accounting\Account::class, 'revenue_account_id');
     }
 
     public function custodian()

@@ -8,6 +8,8 @@ use App\Models\Accounting\Account;
 use App\Models\Accounting\CostCenter;
 use App\Models\Department;
 use App\Models\Hospital;
+use App\Models\Location;
+use App\Models\OperationTheater;
 use Illuminate\Http\Request;
 
 class DepartmentController extends Controller
@@ -25,10 +27,10 @@ class DepartmentController extends Controller
         return view('departments.public_index', compact('departments'));
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('view departments'))) {
             abort(403, 'غير مصرح لك بعرض قائمة العيادات والأقسام');
         }
@@ -40,7 +42,46 @@ class DepartmentController extends Controller
             ->latest()
             ->paginate(10);
 
-        return view('departments.index', compact('departments'));
+        $orLocations = Location::with(['costCenter', 'revenueAccount', 'custodian'])
+            ->where(function ($q) {
+                $q->where('name', 'like', '%عمليات%')
+                    ->orWhere('name', 'like', '%صالة%')
+                    ->orWhere('name', 'like', '%operation%')
+                    ->orWhere('name', 'like', '%theater%');
+            })
+            ->where(function ($q) {
+                $q->where('name', 'not like', '%مخزن%')
+                    ->where('name', 'not like', '%store%');
+            })
+            ->orderBy('id')
+            ->get();
+
+        $operationTheaters = OperationTheater::with(['costCenter', 'revenueAccount'])
+            ->withCount('surgeries')
+            ->orderBy('id')
+            ->get();
+
+        $costCenters = CostCenter::where('company_id', 1)->active()->orderBy('code')->get();
+        $revenueAccounts = Account::where('company_id', 1)
+            ->where('code', 'LIKE', '43121%')
+            ->where('is_postable', true)
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get();
+        if ($revenueAccounts->isEmpty()) {
+            $revenueAccounts = Account::where('code', 'LIKE', '43121%')->orderBy('code')->get();
+        }
+
+        $activeTab = $request->query('tab', 'clinics');
+
+        return view('departments.index', compact(
+            'departments',
+            'orLocations',
+            'operationTheaters',
+            'costCenters',
+            'revenueAccounts',
+            'activeTab'
+        ));
     }
 
     public function create()
@@ -242,7 +283,7 @@ class DepartmentController extends Controller
     public function destroy(Department $department)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
         if (! $isAdmin && (! $user || ! $user->can('delete departments'))) {
             abort(403, 'غير مصرح لك بحذف العيادة');
         }
@@ -251,5 +292,168 @@ class DepartmentController extends Controller
 
         return redirect()->route('departments.admin')
             ->with('success', 'تم حذف العيادة بنجاح');
+    }
+
+    public function storeOrLocation(Request $request)
+    {
+        $this->authorizeDepartmentAction('create departments');
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150|unique:locations,name',
+            'code' => 'nullable|string|max:50',
+            'cost_center_id' => 'nullable|exists:acc_cost_centers,id',
+            'revenue_account_id' => 'nullable|exists:acc_accounts,id',
+            'sync_waiting_theater' => 'nullable|boolean',
+        ]);
+
+        $location = Location::create([
+            'name' => $validated['name'],
+            'type' => 'sub',
+            'code' => ! empty($validated['code']) ? $validated['code'] : null,
+            'cost_center_id' => ! empty($validated['cost_center_id']) ? $validated['cost_center_id'] : null,
+            'revenue_account_id' => ! empty($validated['revenue_account_id']) ? $validated['revenue_account_id'] : null,
+        ]);
+
+        if ($request->boolean('sync_waiting_theater', true)) {
+            OperationTheater::firstOrCreate(
+                ['name' => $validated['name']],
+                [
+                    'code' => ! empty($validated['code']) ? $validated['code'] : null,
+                    'is_active' => true,
+                    'cost_center_id' => $location->cost_center_id,
+                    'revenue_account_id' => $location->revenue_account_id,
+                ]
+            );
+        }
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', "تمت إضافة صالة العمليات ({$location->name}) وربطها بنجاح.");
+    }
+
+    public function updateOrLocation(Request $request, Location $location)
+    {
+        $this->authorizeDepartmentAction('edit departments');
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150|unique:locations,name,'.$location->id,
+            'code' => 'nullable|string|max:50',
+            'cost_center_id' => 'nullable|exists:acc_cost_centers,id',
+            'revenue_account_id' => 'nullable|exists:acc_accounts,id',
+        ]);
+
+        $oldName = $location->name;
+        $location->update([
+            'name' => $validated['name'],
+            'code' => ! empty($validated['code']) ? $validated['code'] : null,
+            'cost_center_id' => ! empty($validated['cost_center_id']) ? $validated['cost_center_id'] : null,
+            'revenue_account_id' => ! empty($validated['revenue_account_id']) ? $validated['revenue_account_id'] : null,
+        ]);
+
+        // مزامنة الربط تلقائياً مع صالة انتظار العمليات إذا تطابق الاسم
+        OperationTheater::where('name', $oldName)->update([
+            'name' => $validated['name'],
+            'code' => ! empty($validated['code']) ? $validated['code'] : null,
+            'cost_center_id' => $location->cost_center_id,
+            'revenue_account_id' => $location->revenue_account_id,
+        ]);
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', "تم تحديث صالة العمليات ({$location->name}) وربطها المالي بنجاح.");
+    }
+
+    public function destroyOrLocation(Location $location)
+    {
+        $this->authorizeDepartmentAction('delete departments');
+
+        $hasUsage = \App\Models\Surgery::where('location_id', $location->id)->exists()
+            || $location->stockBatches()->exists()
+            || $location->stockMovementsFrom()->exists()
+            || $location->stockMovementsTo()->exists();
+
+        if ($hasUsage) {
+            return redirect()->route('departments.admin', ['tab' => 'theaters'])
+                ->with('error', "لا يمكن حذف الصالة ({$location->name}) لارتباطها بعمليات أو حركات مخزنية سابقة؛ يمكنك تعديل اسمها أو مركز كلفتها فقط.");
+        }
+
+        $location->delete();
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', 'تم حذف صالة العمليات بنجاح.');
+    }
+
+    public function storeTheater(Request $request)
+    {
+        $this->authorizeDepartmentAction('create departments');
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150|unique:operation_theaters,name',
+            'code' => 'nullable|string|max:50',
+            'description' => 'nullable|string|max:255',
+            'cost_center_id' => 'nullable|exists:acc_cost_centers,id',
+            'revenue_account_id' => 'nullable|exists:acc_accounts,id',
+        ]);
+
+        OperationTheater::create([
+            'name' => $validated['name'],
+            'code' => ! empty($validated['code']) ? $validated['code'] : null,
+            'description' => ! empty($validated['description']) ? $validated['description'] : null,
+            'is_active' => $request->boolean('is_active', true),
+            'cost_center_id' => ! empty($validated['cost_center_id']) ? $validated['cost_center_id'] : null,
+            'revenue_account_id' => ! empty($validated['revenue_account_id']) ? $validated['revenue_account_id'] : null,
+        ]);
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', "تمت إضافة صالة قائمة الانتظار ({$validated['name']}) بنجاح.");
+    }
+
+    public function updateTheater(Request $request, OperationTheater $theater)
+    {
+        $this->authorizeDepartmentAction('edit departments');
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150|unique:operation_theaters,name,'.$theater->id,
+            'code' => 'nullable|string|max:50',
+            'description' => 'nullable|string|max:255',
+            'cost_center_id' => 'nullable|exists:acc_cost_centers,id',
+            'revenue_account_id' => 'nullable|exists:acc_accounts,id',
+        ]);
+
+        $theater->update([
+            'name' => $validated['name'],
+            'code' => ! empty($validated['code']) ? $validated['code'] : null,
+            'description' => ! empty($validated['description']) ? $validated['description'] : null,
+            'is_active' => $request->boolean('is_active'),
+            'cost_center_id' => ! empty($validated['cost_center_id']) ? $validated['cost_center_id'] : null,
+            'revenue_account_id' => ! empty($validated['revenue_account_id']) ? $validated['revenue_account_id'] : null,
+        ]);
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', "تم تحديث صالة قائمة الانتظار ({$theater->name}) بنجاح.");
+    }
+
+    public function destroyTheater(OperationTheater $theater)
+    {
+        $this->authorizeDepartmentAction('delete departments');
+
+        if ($theater->surgeries()->exists()) {
+            $theater->update(['is_active' => false]);
+
+            return redirect()->route('departments.admin', ['tab' => 'theaters'])
+                ->with('success', "تم تعطيل الصالة ({$theater->name}) لارتباطها بعمليات سابقة بدلاً من حذفها.");
+        }
+
+        $theater->delete();
+
+        return redirect()->route('departments.admin', ['tab' => 'theaters'])
+            ->with('success', 'تم حذف الصالة من قائمة الانتظار بنجاح.');
+    }
+
+    private function authorizeDepartmentAction(string $permission): void
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || ! $user->can($permission))) {
+            abort(403, 'غير مصرح لك بتنفيذ هذا الإجراء.');
+        }
     }
 }

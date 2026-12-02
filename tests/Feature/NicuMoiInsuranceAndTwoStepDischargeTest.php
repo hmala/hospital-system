@@ -418,4 +418,82 @@ class NicuMoiInsuranceAndTwoStepDischargeTest extends TestCase
         $this->assertNotEquals(403, $response->getStatusCode());
         $response->assertOk();
     }
+
+    public function test_convert_to_moi_buttons_and_strict_permission_guard(): void
+    {
+        // 1. مستخدم بدون صلاحية convert nicu insurance لا يرى أزرار التحويل ولا يمكنه التحويل
+        $unauthorizedCashier = User::create([
+            'name' => 'كاشير بدون صلاحية تحويل',
+            'email' => 'cashier_noconv@example.com',
+            'password' => bcrypt('password'),
+        ]);
+        $unauthorizedCashier->assignRole('cashier');
+
+        $this->actingAs($unauthorizedCashier);
+        $this->get(route('cashier.nicu.payment.form', $this->reservation))
+            ->assertOk()
+            ->assertDontSee('تحويل لضمان الداخلية')
+            ->assertDontSee('تحويل للضمان الصحي');
+
+        $this->post(route('nicu.reservations.convert-insurance', $this->reservation), [
+            'insurance_type' => 'moi',
+            'moi_copay_percentage' => '15',
+            'conversion_scope' => 'retroactive',
+        ])->assertForbidden();
+
+        // 2. مستخدم يمتلك صلاحية convert nicu insurance يرى الزرين في الشاشات الثلاث
+        $authorizedUser = User::create([
+            'name' => 'موظف مخول بتحويل الضمان',
+            'email' => 'conv_user@example.com',
+            'password' => bcrypt('password'),
+        ]);
+        $authorizedUser->givePermissionTo(['view incubator reservations', 'view cashier', 'convert nicu insurance']);
+
+        $this->actingAs($authorizedUser);
+
+        $this->get(route('nicu.show', $this->reservation))
+            ->assertOk()
+            ->assertSee('تحويل إلى الضمان الصحي')
+            ->assertSee('تحويل إلى ضمان الداخلية');
+
+        $this->get(route('nicu.reservations.index'))
+            ->assertOk()
+            ->assertSee('تحويل للضمان')
+            ->assertSee('تحويل للداخلية');
+
+        $this->get(route('cashier.nicu.payment.form', $this->reservation))
+            ->assertOk()
+            ->assertSee('تحويل للضمان الصحي')
+            ->assertSee('تحويل لضمان الداخلية');
+
+        // 3. تنفيذ التحويل إلى ضمان الداخلية بنسبة تحمل 15% والتحقق من البيانات والعرض
+        $this->post(route('nicu.reservations.convert-insurance', $this->reservation), [
+            'insurance_type' => 'moi',
+            'moi_copay_percentage' => '15',
+            'moi_insurance_card_no' => 'MOI-554433',
+            'conversion_scope' => 'retroactive',
+            'notes' => 'تحويل مباشر لضمان قوى الأمن',
+        ])->assertRedirect();
+
+        $this->reservation->refresh();
+        $this->assertEquals('moi', $this->reservation->insurance_type);
+        $this->assertNull($this->reservation->policy_category);
+        $this->assertEquals(15.0, (float) $this->reservation->moi_copay_percentage);
+        $this->assertEquals('MOI-554433', $this->reservation->insurance_card_no);
+
+        $summary = $this->reservation->calculateBillingSummary();
+        $this->assertGreaterThan(0, $summary['insurance_grand_total']);
+
+        $this->get(route('nicu.statement', $this->reservation))
+            ->assertOk()
+            ->assertSee('ضمان قوى الأمن الداخلي (MOI)')
+            ->assertSee('تحمل 15% / تغطية 85%')
+            ->assertDontSee('هيئة الضمان الصحي (HIA)');
+
+        $this->get(route('cashier.nicu.payment.form', $this->reservation))
+            ->assertOk()
+            ->assertSee('ضمان قوى الأمن (الداخلية)')
+            ->assertSee('تحمل 15%')
+            ->assertDontSee('فئة E •');
+    }
 }

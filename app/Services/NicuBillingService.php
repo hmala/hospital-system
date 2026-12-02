@@ -907,7 +907,8 @@ class NicuBillingService
         $normalizedType = in_array(strtolower($insuranceType), ['hi', 'moi', 'health_insurance'], true) ? strtolower($insuranceType) : 'none';
         $isInsured = in_array($normalizedType, ['hi', 'moi', 'health_insurance'], true);
 
-        $policyCategory = $isInsured
+        $isHi = in_array($normalizedType, ['hi', 'health_insurance'], true);
+        $policyCategory = $isHi
             ? ($policyCategory ?: ($reservation->policy_category ?: 'E'))
             : null;
 
@@ -949,6 +950,12 @@ class NicuBillingService
                 $service = $reservation->nicuService ?? $lastOpenLog->nicuService;
                 if ($service) {
                     $newFee = (float) $service->getEffectiveFee($normalizedType);
+                    $switchLabel = match ($normalizedType) {
+                        'moi' => 'ضمان قوى الأمن الداخلي (تحمل '.((int) ($reservation->moi_copay_percentage ?? 0)).'%)',
+                        'hi', 'health_insurance' => 'الضمان الصحي (فئة '.$policyCategory.')',
+                        default => 'نقدي كاش',
+                    };
+
                     NicuServiceLog::create([
                         'reservation_id' => $reservation->id,
                         'nicu_service_id' => $service->id,
@@ -956,7 +963,7 @@ class NicuBillingService
                         'start_time' => $now,
                         'days_count' => 1,
                         'total_cost' => $newFee,
-                        'reason_for_switch' => 'تحويل نوع التأمين إلى: '.($isInsured ? 'ضمان صحي' : 'نقدي كاش'),
+                        'reason_for_switch' => 'تحويل نوع التأمين إلى: '.$switchLabel,
                         'switched_by' => $userId,
                         'notes' => $notes ?: 'تحويل التأمين من تاريخ التفعيل المباشر.',
                     ]);
@@ -982,10 +989,13 @@ class NicuBillingService
         // 5. توثيق العملية في سجل التدقيق والأنشطة
         if (class_exists(\App\Services\UserActivityLogger::class)) {
             $actingUser = $userId ? \App\Models\User::find($userId) : null;
+            $logTargetDesc = $normalizedType === 'moi'
+                ? 'تحمل '.((int) ($reservation->moi_copay_percentage ?? 0)).'%'
+                : ($policyCategory ? "فئة [{$policyCategory}]" : 'كاش');
             \App\Services\UserActivityLogger::log(
                 'nicu_insurance_converted',
                 'nicu',
-                "تم تحويل نوع تأمين الخدج للحجز #{$reservation->id} من [{$oldInsuranceType}] إلى [{$normalizedType}] بنطاق [{$scope}] - فئة [{$policyCategory}]",
+                "تم تحويل نوع تأمين الخدج للحجز #{$reservation->id} من [{$oldInsuranceType}] إلى [{$normalizedType}] بنطاق [{$scope}] - {$logTargetDesc}",
                 $reservation,
                 true,
                 [
