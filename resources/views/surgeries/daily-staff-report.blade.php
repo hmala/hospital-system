@@ -12,8 +12,11 @@
         $logoCandidates[] = storage_path('app/public/'.$logoRel);
     }
     $logoCandidates[] = public_path('images/1.jpg');
+    $logoCandidates[] = base_path('public/images/1.jpg');
     $logoCandidates[] = public_path('images/logo.png');
+    $logoCandidates[] = base_path('public/images/logo.png');
     $logoCandidates[] = public_path('images/hospital-logo.svg');
+    $logoCandidates[] = base_path('public/images/hospital-logo.svg');
     foreach ($logoCandidates as $candidatePath) {
         if ($candidatePath && file_exists($candidatePath) && is_file($candidatePath)) {
             $ext = strtolower(pathinfo($candidatePath, PATHINFO_EXTENSION));
