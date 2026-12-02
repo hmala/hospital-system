@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exports\HealthInsuranceClaimsExport;
+use App\Models\Accounting\Account;
 use App\Models\Doctor;
 use App\Models\HealthInsuranceCategory;
+use App\Models\InsuranceClaimBatch;
 use App\Models\Patient;
 use App\Models\Payment;
+use App\Services\Accounting\FinancialRoutingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
@@ -18,8 +21,8 @@ class HealthInsuranceClaimController extends Controller
         $this->middleware('auth');
         $this->middleware(function ($request, $next) {
             $user = auth()->user();
-            $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
-            if (! $isAdmin && (! $user || (! $user->can('view insurance claims') && ! $user->can('manage health insurance')))) {
+            $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'accountant', 'chief_accountant']);
+            if (! $isAdmin && (! $user || (! $user->can('view insurance claims') && ! $user->can('manage health insurance') && ! $user->can('manage accounting')))) {
                 abort(403, 'غير مصرح لك بالوصول إلى مطالبات وسجلات الضمان الصحي.');
             }
 
@@ -93,6 +96,7 @@ class HealthInsuranceClaimController extends Controller
                 'requests.visit.doctor.user',
                 'emergency.doctor.user',
                 'surgery.doctor.user',
+                'claimBatch',
                 'cashier',
             ])
             ->orderByDesc('payments.paid_at')
@@ -110,6 +114,7 @@ class HealthInsuranceClaimController extends Controller
                 'requests.visit.doctor.user',
                 'emergency.doctor.user',
                 'surgery.doctor.user',
+                'claimBatch',
                 'cashier',
             ])
             ->orderByDesc('payments.paid_at')
@@ -124,6 +129,7 @@ class HealthInsuranceClaimController extends Controller
             'requests.visit.doctor.user',
             'emergency.doctor.user',
             'surgery.doctor.user',
+            'claimBatch',
             'cashier',
         ])
             ->orderByDesc('payments.paid_at')
@@ -183,6 +189,62 @@ class HealthInsuranceClaimController extends Controller
             'items' => $ccuClaimsList,
         ];
 
+        // الوجبات الشهرية وإحصائياتها + المطابقة المحاسبية اللحظية مع حسابي 132111 و 132112
+        $batchesQuery = InsuranceClaimBatch::with(['collectionAccount', 'collectionJournalEntry'])
+            ->withCount(['payments as claims_count' => function ($q) {
+                $q->whereNull('voided_at')->where('amount', '>=', 0)->where('claim_status', '!=', 'cancelled');
+            }])
+            ->withSum(['payments as total_claim_amount' => function ($q) {
+                $q->whereNull('voided_at')->where('amount', '>=', 0)->where('claim_status', '!=', 'cancelled');
+            }], 'insurance_share')
+            ->orderByDesc('period_month')
+            ->orderByDesc('id');
+
+        if ($request->filled('insurance_type')) {
+            $normFilterType = InsuranceClaimBatch::normalizeInsuranceType($request->input('insurance_type'));
+            if ($normFilterType) {
+                $batchesQuery->where('insurance_type', $normFilterType);
+            }
+        }
+
+        $batches = $batchesQuery->get();
+        $allBatchesForFilter = InsuranceClaimBatch::orderByDesc('period_month')->orderByDesc('id')->get();
+
+        $hiOpenClaims = (float) Payment::whereNull('voided_at')
+            ->where('amount', '>=', 0)
+            ->whereIn('insurance_type', ['hi', 'health_insurance'])
+            ->where(fn ($q) => $q->whereNull('claim_status')->orWhereNotIn('claim_status', ['settled', 'cancelled']))
+            ->sum('insurance_share');
+
+        $moiOpenClaims = (float) Payment::whereNull('voided_at')
+            ->where('amount', '>=', 0)
+            ->whereIn('insurance_type', ['moi', 'police'])
+            ->where(fn ($q) => $q->whereNull('claim_status')->orWhereNotIn('claim_status', ['settled', 'cancelled']))
+            ->sum('insurance_share');
+
+        $hiAcc = Account::where('code', '132111')->first();
+        $moiAcc = Account::where('code', '132112')->first();
+        $hiGlBalance = $hiAcc ? (float) $hiAcc->getBalance() : 0.0;
+        $moiGlBalance = $moiAcc ? (float) $moiAcc->getBalance() : 0.0;
+
+        $reconciliation = [
+            'hi_open_claims' => $hiOpenClaims,
+            'hi_gl_balance' => $hiGlBalance,
+            'hi_variance' => round($hiGlBalance - $hiOpenClaims, 2),
+            'moi_open_claims' => $moiOpenClaims,
+            'moi_gl_balance' => $moiGlBalance,
+            'moi_variance' => round($moiGlBalance - $moiOpenClaims, 2),
+        ];
+
+        $depositAccounts = Account::where('company_id', 1)
+            ->postable()
+            ->where(function ($q) {
+                $q->where('code', 'LIKE', '133%')
+                    ->orWhere('code', 'LIKE', '134%');
+            })
+            ->orderBy('code')
+            ->get();
+
         return view('insurance.claims.index', compact(
             'claims',
             'patientsPaginated',
@@ -195,8 +257,65 @@ class HealthInsuranceClaimController extends Controller
             'categories',
             'doctors',
             'paymentTypes',
-            'ccuClaimsSummary'
+            'ccuClaimsSummary',
+            'batches',
+            'allBatchesForFilter',
+            'reconciliation',
+            'depositAccounts'
         ));
+    }
+
+    /**
+     * اعتماد وإرسال الوجبة الشهرية للجهة الضامنة
+     */
+    public function submitBatch(InsuranceClaimBatch $batch)
+    {
+        if ($batch->status === 'collected') {
+            return back()->with('warning', "الوجبة [{$batch->batch_number}] محصّلة ومغلقة مسبقاً.");
+        }
+
+        $batch->update([
+            'status' => 'submitted',
+            'submitted_at' => now(),
+            'submitted_by' => auth()->id(),
+        ]);
+
+        $batch->payments()
+            ->whereNull('voided_at')
+            ->where('claim_status', 'pending')
+            ->update(['claim_status' => 'claimed']);
+
+        return back()->with('success', "تم تثبيت وإرسال الوجبة [{$batch->batch_number}] إلى ({$batch->insurance_label}) بنجاح.");
+    }
+
+    /**
+     * تحصيل وجبة مطالبات وإغلاقها بقيد محاسبي تلقائي (من البنك/الصندوق إلى 132111 أو 132112)
+     */
+    public function collectBatch(Request $request, InsuranceClaimBatch $batch, FinancialRoutingService $routingService)
+    {
+        $validated = $request->validate([
+            'deposit_account_id' => 'required|exists:acc_accounts,id',
+            'collected_amount' => 'required|numeric|min:1',
+            'reference_no' => 'nullable|string|max:120',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $depositAccount = Account::findOrFail($validated['deposit_account_id']);
+
+        try {
+            $entry = $routingService->recordInsuranceBatchCollection(
+                $batch,
+                $depositAccount,
+                (float) $validated['collected_amount'],
+                $validated['reference_no'] ?? null,
+                $validated['notes'] ?? null,
+                auth()->id()
+            );
+
+            return back()->with('success', "تم تحصيل وجبة [{$batch->batch_number}] وتوليد سند القيد رقم [{$entry->entry_number}] بمبلغ ".number_format((float) $validated['collected_amount']).' د.ع بنجاح.');
+        } catch (\Throwable $e) {
+            return back()->with('error', 'تعذر تحصيل الوجبة: '.$e->getMessage());
+        }
     }
 
     /**
@@ -274,6 +393,7 @@ class HealthInsuranceClaimController extends Controller
                 'requests.visit.doctor.user',
                 'emergency.doctor.user',
                 'surgery.doctor.user',
+                'claimBatch',
                 'cashier',
             ])
                 ->orderByDesc('payments.paid_at')
@@ -352,15 +472,31 @@ class HealthInsuranceClaimController extends Controller
             });
         }
 
-        // 3. فلترة نوع التأمين
+        // 3. فلترة نوع التأمين (دعم التطبيع للضمان الصحي HI وقوى الأمن الداخلي MOI)
         if ($request->filled('insurance_type')) {
-            $insType = $request->input('insurance_type');
-            $query->where(function ($q) use ($insType) {
-                $q->where('payments.insurance_type', $insType)
-                    ->orWhereHas('patient', function ($pq) use ($insType) {
-                        $pq->where('insurance_type', $insType);
+            $insType = strtolower(trim((string) $request->input('insurance_type')));
+            $matchingTypes = match ($insType) {
+                'hi', 'health_insurance' => ['hi', 'health_insurance'],
+                'moi', 'police' => ['moi', 'police'],
+                default => [$insType],
+            };
+            $query->where(function ($q) use ($matchingTypes) {
+                $q->whereIn('payments.insurance_type', $matchingTypes)
+                    ->orWhere(function ($sq) use ($matchingTypes) {
+                        $sq->whereNull('payments.insurance_type')
+                            ->whereHas('patient', fn ($pq) => $pq->whereIn('insurance_type', $matchingTypes));
                     });
             });
+        }
+
+        // 3.1 فلترة حسب رقم الوجبة الشهرية
+        if ($request->filled('batch_id')) {
+            $query->where('payments.insurance_claim_batch_id', (int) $request->input('batch_id'));
+        }
+
+        // 3.2 فلترة حسب حالة المطالبة
+        if ($request->filled('claim_status')) {
+            $query->where('payments.claim_status', $request->input('claim_status'));
         }
 
         // 4. فلترة القسم / نوع الخدمة
@@ -390,13 +526,17 @@ class HealthInsuranceClaimController extends Controller
             });
         }
 
-        // 6. البحث النصي (اسم المريض، رقم باج/بطاقة الضمان، رقم الإيصال، رقم الهاتف، الرقم الوطني)
+        // 6. البحث النصي (اسم المريض، رقم المطالبة، رقم الوجبة، رقم باج/بطاقة الضمان، رقم الإيصال، رقم الهاتف، الرقم الوطني)
         if ($request->filled('search')) {
             $search = trim($request->input('search'));
             $query->where(function ($q) use ($search) {
                 $q->where('payments.receipt_number', 'like', "%{$search}%")
+                    ->orWhere('payments.claim_number', 'like', "%{$search}%")
                     ->orWhere('payments.insurance_card_no', 'like', "%{$search}%")
                     ->orWhere('payments.description', 'like', "%{$search}%")
+                    ->orWhereHas('claimBatch', function ($bq) use ($search) {
+                        $bq->where('batch_number', 'like', "%{$search}%");
+                    })
                     ->orWhereHas('patient', function ($pq) use ($search) {
                         $pq->where('national_id', 'like', "%{$search}%")
                             ->orWhere('insurance_card_no', 'like', "%{$search}%")

@@ -270,9 +270,9 @@
             @if(($dist['hi_bank_loan_interest'] ?? 0) > 0)
                 <tr>
                     <td>{{ $rowIndex++ }}</td>
-                    <td class="text-start ps-3">فائدة قرض المصرف (تمويل الضمان - 6%)</td>
-                    <td><span class="font-monospace">3312</span></td>
-                    <td>مركز كلفة 111</td>
+                    <td class="text-start ps-3">فائدة قرض المصرف (تمويل مستحقات الضمان)</td>
+                    <td><span class="font-monospace">2321431</span></td>
+                    <td>{{ $printCcLabel }}</td>
                     <td>{{ number_format($dist['hi_bank_loan_interest']) }}</td>
                 </tr>
             @endif
@@ -280,17 +280,17 @@
                 <tr>
                     <td>{{ $rowIndex++ }}</td>
                     <td class="text-start ps-3">ربح هيئة الضمان الصحي (5%)</td>
-                    <td><span class="font-monospace">3361</span></td>
-                    <td>مركز كلفة 111</td>
+                    <td><span class="font-monospace">384731</span></td>
+                    <td>{{ $printCcLabel }}</td>
                     <td>{{ number_format($dist['hi_insurance_profit']) }}</td>
                 </tr>
             @endif
             @if(($dist['hi_misc_revenue'] ?? 0) > 0)
                 <tr>
                     <td>{{ $rowIndex++ }}</td>
-                    <td class="text-start ps-3">إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)</td>
-                    <td><span class="font-monospace">431218</span></td>
-                    <td>مركز كلفة 111</td>
+                    <td class="text-start ps-3">ايرادات عرضية خدمات الضمان</td>
+                    <td><span class="font-monospace">49211</span></td>
+                    <td>{{ $printCcLabel }}</td>
                     <td>{{ number_format($dist['hi_misc_revenue']) }}</td>
                 </tr>
             @endif
@@ -298,8 +298,8 @@
                 <tr>
                     <td>{{ $rowIndex++ }}</td>
                     <td class="text-start ps-3">رسوم ضمان قوى الأمن الداخلي (2%)</td>
-                    <td><span class="font-monospace">2328</span></td>
-                    <td>مركز كلفة 111</td>
+                    <td><span class="font-monospace">384732</span></td>
+                    <td>{{ $printCcLabel }}</td>
                     <td>{{ number_format($dist['moi_fee_amount']) }}</td>
                 </tr>
             @endif

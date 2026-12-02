@@ -5,16 +5,158 @@ namespace App\Http\Controllers\Accounting;
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\Account;
 use App\Models\Accounting\AuditLog;
+use App\Models\Accounting\CreditorCompany;
 use App\Models\Accounting\Currency;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\Department;
+use App\Models\DoctorSettlement;
+use App\Models\Location;
+use App\Models\OperationTheater;
+use App\Models\SurgerySettlement;
 use App\Services\Accounting\FinancialRoutingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ChartOfAccountsController extends Controller
 {
+    /**
+     * الحسابات الأساسية المحمية برمجياً في النظام المحاسبي الموحد (يُمنع حذفها حتى لو كانت فارغة)
+     *
+     * @var array<int, string>
+     */
+    protected const PROTECTED_SYSTEM_CODES = [
+        '131',
+        '132111', '132112',
+        '134111', '134112', '134113',
+        '23214', '232141', '232142', '2321420', '232142000',
+        '2326111',
+        '2328', '3263', '3312', '33551', '3361',
+        '4312111', '4312112',
+        '4312121', '4312122', '4312123', '4312124',
+        '4312131', '4312132', '4312133', '4312134', '4312135',
+        '4312141', '4312142', '4312143',
+        '4312151', '4312152',
+        '431216', '431217', '431218',
+        '43551',
+    ];
+
+    protected function ensureDeleteAuthorized(): void
+    {
+        $user = Auth::user();
+        if (! $user) {
+            abort(403);
+        }
+
+        $allowed = $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'accountant'])
+            || $user->can('manage accounting')
+            || $user->can('view accounting')
+            || $user->can('view staff settlements');
+
+        if (! $allowed) {
+            abort(403, 'غير مصرح لك بحذف حسابات من الدليل المحاسبي.');
+        }
+    }
+
+    /**
+     * تجميع معرفات الحسابات المرتبطة بجداول النظام التشغيلية لتجنب تكرار الاستعلامات
+     *
+     * @return array<string, array<int, bool>>
+     */
+    protected function loadLinkedAccountMaps(): array
+    {
+        $creditorCompanies = Schema::hasTable('creditor_companies')
+            ? CreditorCompany::whereNotNull('account_id')->pluck('account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        $departments = (Schema::hasTable('departments') && Schema::hasColumn('departments', 'revenue_account_id'))
+            ? Department::whereNotNull('revenue_account_id')->pluck('revenue_account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        $locations = (Schema::hasTable('locations') && Schema::hasColumn('locations', 'revenue_account_id'))
+            ? Location::whereNotNull('revenue_account_id')->pluck('revenue_account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        $theaters = (Schema::hasTable('operation_theaters') && Schema::hasColumn('operation_theaters', 'revenue_account_id'))
+            ? OperationTheater::whereNotNull('revenue_account_id')->pluck('revenue_account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        $doctorSettlements = (Schema::hasTable('doctor_settlements') && Schema::hasColumn('doctor_settlements', 'cash_box_account_id'))
+            ? DoctorSettlement::whereNotNull('cash_box_account_id')->pluck('cash_box_account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        $settlements = [];
+        if (Schema::hasTable('surgery_settlements')) {
+            $breakdowns = SurgerySettlement::whereNotNull('distribution_breakdown')->pluck('distribution_breakdown');
+            foreach ($breakdowns as $bd) {
+                if (! is_array($bd)) {
+                    continue;
+                }
+                foreach ($bd['company_creditors'] ?? [] as $item) {
+                    if (! empty($item['account_id'])) {
+                        $settlements[(int) $item['account_id']] = true;
+                    }
+                }
+                foreach ($bd['extra_line_items'] ?? [] as $item) {
+                    if (! empty($item['account_id'])) {
+                        $settlements[(int) $item['account_id']] = true;
+                    }
+                }
+            }
+        }
+
+        return compact('creditorCompanies', 'departments', 'locations', 'theaters', 'doctorSettlements', 'settlements');
+    }
+
+    /**
+     * التحقق من قابلية حذف حساب فرعي بأمان محاسبي ورقابي كامل
+     *
+     * @param  array<string, array<int, bool>>|null  $maps
+     * @return array{can_delete: bool, reason: ?string}
+     */
+    protected function evaluateDeletionEligibility(Account $account, ?array $maps = null): array
+    {
+        if ($account->level < 5) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف حسابات المستويات الرئيسية (1 إلى 4).'];
+        }
+
+        $childrenCount = isset($account->children_count) ? (int) $account->children_count : $account->children()->count();
+        if ($childrenCount > 0) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لوجود فروع متفرعة تحته.'];
+        }
+
+        $linesCount = isset($account->lines_count) ? (int) $account->lines_count : $account->lines()->count();
+        if ($linesCount > 0) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لوجود قيود ومبالغ مالية مسجلة عليه.'];
+        }
+
+        if (in_array($account->code, self::PROTECTED_SYSTEM_CODES, true)) {
+            return ['can_delete' => false, 'reason' => 'هذا الحساب من الحسابات الأساسية المحمية برمجياً في النظام المحاسبي الموحد.'];
+        }
+
+        $maps ??= $this->loadLinkedAccountMaps();
+
+        if (isset($maps['creditorCompanies'][$account->id])) {
+            return ['can_delete' => false, 'reason' => 'هذا الحساب مرتبط بشركة دائنة؛ يمكن حذفه من واجهة الشركات الدائنة (232142) إذا كان فارغاً.'];
+        }
+
+        if (isset($maps['departments'][$account->id]) || isset($maps['locations'][$account->id]) || isset($maps['theaters'][$account->id])) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لارتباطه بإعدادات قسم أو مخزن أو صالة عمليات.'];
+        }
+
+        if (isset($maps['doctorSettlements'][$account->id])) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لارتباطه بسندات تسوية وصرف الكوادر الطبية.'];
+        }
+
+        if (isset($maps['settlements'][$account->id])) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لارتباطه بشيت تصفية عملية جراحية محفوظ.'];
+        }
+
+        return ['can_delete' => true, 'reason' => null];
+    }
+
     public function index(Request $request)
     {
         app(FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
@@ -26,18 +168,25 @@ class ChartOfAccountsController extends Controller
             ->orderBy('code')
             ->get();
 
-        $treeAccounts = $accounts->map(fn (Account $acc) => [
-            'id' => $acc->id,
-            'code' => $acc->code,
-            'name' => $acc->name,
-            'parent_id' => $acc->parent_id,
-            'level' => $acc->level,
-            'account_type' => $acc->account_type,
-            'nature' => $acc->nature,
-            'is_postable' => $acc->is_postable && $acc->children_count === 0,
-            'children_count' => $acc->children_count,
-            'lines_count' => $acc->lines_count,
-        ])->values();
+        $linkedMaps = $this->loadLinkedAccountMaps();
+
+        $treeAccounts = $accounts->map(function (Account $acc) use ($linkedMaps) {
+            $delCheck = $this->evaluateDeletionEligibility($acc, $linkedMaps);
+
+            return [
+                'id' => $acc->id,
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'parent_id' => $acc->parent_id,
+                'level' => $acc->level,
+                'account_type' => $acc->account_type,
+                'nature' => $acc->nature,
+                'is_postable' => $acc->is_postable && $acc->children_count === 0,
+                'children_count' => $acc->children_count,
+                'lines_count' => $acc->lines_count,
+                'can_delete' => $delCheck['can_delete'],
+            ];
+        })->values();
 
         $stats = [
             'total' => $accounts->count(),
@@ -76,13 +225,10 @@ class ChartOfAccountsController extends Controller
         $canPost = $account->is_postable && ! $hasChildren;
         $canAddBranch = ! $hasTransactions;
 
-        // Recent 30 transactions (if header/origin, aggregate descendant branches)
+        // Recent 30 transactions (if header/origin, aggregate actual tree descendants by parent_id)
         $linesQuery = $hasChildren
             ? JournalEntryLine::with(['entry', 'costCenter', 'account'])
-                ->whereHas('account', function ($q) use ($account) {
-                    $q->where('company_id', $account->company_id ?? 1)
-                        ->where('code', 'LIKE', $account->code.'%');
-                })
+                ->whereIn('account_id', $account->getDescendantIds(true))
             : $account->lines()->with(['entry', 'costCenter', 'account']);
 
         $recentLines = $linesQuery
@@ -119,6 +265,8 @@ class ChartOfAccountsController extends Controller
                 ->all();
         }
 
+        $deleteCheck = $this->evaluateDeletionEligibility($account);
+
         return response()->json([
             'success' => true,
             'account' => [
@@ -135,6 +283,8 @@ class ChartOfAccountsController extends Controller
                 'add_branch_block_reason' => $canAddBranch
                     ? null
                     : 'لا يمكن إضافة فرع تحت هذا الحساب لوجود قيود محاسبية مسجلة عليه مسبقاً.',
+                'can_delete' => $deleteCheck['can_delete'],
+                'delete_block_reason' => $deleteCheck['reason'],
                 'parent' => $account->parent ? [
                     'id' => $account->parent->id,
                     'code' => $account->parent->code,
@@ -165,23 +315,27 @@ class ChartOfAccountsController extends Controller
             ], 422);
         }
 
-        // Find last child code
-        $lastChild = Account::where('parent_id', $parent->id)
-            ->orderBy('code', 'desc')
-            ->first();
+        // استخراج أعلى رقم لاحق رقمياً لمنع تكرار الكود عند الوصول لرقم 10 (مثل 2321429 -> 23214210)
+        $childCodes = Account::where('parent_id', $parent->id)->pluck('code');
+        $maxSeq = 0;
 
-        $nextCode = '';
-        if ($lastChild && strlen($lastChild->code) > strlen($parent->code)) {
-            $suffix = substr($lastChild->code, strlen($parent->code));
-            if (is_numeric($suffix)) {
-                $nextSeq = (int) $suffix + 1;
-                $nextCode = $parent->code.str_pad((string) $nextSeq, strlen($suffix), '0', STR_PAD_LEFT);
+        foreach ($childCodes as $childCode) {
+            if (strlen($childCode) > strlen($parent->code) && str_starts_with($childCode, $parent->code)) {
+                $suffix = substr($childCode, strlen($parent->code));
+                if ($suffix !== '' && ctype_digit($suffix) && ! (strlen($suffix) > 1 && str_starts_with($suffix, '0'))) {
+                    $num = (int) $suffix;
+                    if ($num > $maxSeq) {
+                        $maxSeq = $num;
+                    }
+                }
             }
         }
 
-        if (! $nextCode) {
-            $nextCode = $parent->code.'1';
-        }
+        $nextSeq = $maxSeq + 1;
+        do {
+            $nextCode = $parent->code.$nextSeq;
+            $nextSeq++;
+        } while (Account::where('code', $nextCode)->exists());
 
         $level = min(strlen($nextCode), 6);
         $isPostable = ($level >= 5);
@@ -378,5 +532,45 @@ class ChartOfAccountsController extends Controller
 
         return redirect()->route('accounting.chart.index')
             ->with('success', "تم تفريع الحساب ({$account->code} - {$account->name}) إلى فرعين وترحيل ({$movedCount}) سطر قيد بنجاح.");
+    }
+
+    /**
+     * حذف حساب فرعي غير مستخدم (بلا قيود ولا فروع ولا ارتباطات تشغيلية أو نظامية)
+     * مع إعادة قابلية التقييد للحساب الأب إذا لم يبقَ تحته فروع.
+     */
+    public function destroy(Account $account, FinancialRoutingService $routingService)
+    {
+        $this->ensureDeleteAuthorized();
+
+        $account->load('parent')->loadCount(['children', 'lines']);
+        $check = $this->evaluateDeletionEligibility($account);
+
+        if (! $check['can_delete']) {
+            return back()->with('error', $check['reason']);
+        }
+
+        $code = $account->code;
+        $name = $account->name;
+        $accountId = $account->id;
+        $parent = $account->parent;
+
+        DB::transaction(function () use ($account, $parent, $code, $name, $accountId, $routingService) {
+            $account->delete();
+            $routingService->syncParentPostableAfterChildRemoval($parent);
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'delete_unused_account',
+                'auditable_type' => Account::class,
+                'auditable_id' => $accountId,
+                'old_values' => ['code' => $code, 'name' => $name, 'parent_id' => $parent?->id],
+                'new_values' => null,
+                'reason' => "حذف حساب فرعي فارغ من الشجرة ({$code} - {$name})",
+                'ip_address' => request()?->ip(),
+            ]);
+        });
+
+        return redirect()->route('accounting.chart.index')
+            ->with('success', "تم حذف الحساب الفرعي ({$code} - {$name}) من شجرة الحسابات بنجاح.");
     }
 }

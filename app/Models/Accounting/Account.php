@@ -81,6 +81,31 @@ class Account extends Model
     }
 
     /**
+     * جمع معرفات الحساب وكافة فروعه التحتية بناءً على شجرة parent_id الفعلية (لمنع تداخل البادئات مثل 1 و 10)
+     *
+     * @return array<int, int>
+     */
+    public function getDescendantIds(bool $includeSelf = true): array
+    {
+        $grouped = self::where('company_id', $this->company_id ?? 1)
+            ->get(['id', 'parent_id'])
+            ->groupBy('parent_id');
+
+        $ids = $includeSelf ? [$this->id] : [];
+        $queue = [$this->id];
+
+        while (! empty($queue)) {
+            $currentId = array_shift($queue);
+            foreach ($grouped->get($currentId, collect()) as $child) {
+                $ids[] = (int) $child->id;
+                $queue[] = (int) $child->id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * Get the current balance of the account (aggregates descendant branches for header accounts)
      */
     public function getBalance(?string $startDate = null, ?string $endDate = null): float
@@ -88,10 +113,8 @@ class Account extends Model
         $isHeader = ! $this->is_postable || $this->children()->exists();
 
         if ($isHeader) {
-            $query = JournalEntryLine::whereHas('account', function ($q) {
-                $q->where('company_id', $this->company_id ?? 1)
-                    ->where('code', 'LIKE', $this->code.'%');
-            });
+            $descendantIds = $this->getDescendantIds(true);
+            $query = JournalEntryLine::whereIn('account_id', $descendantIds);
         } else {
             $query = $this->lines();
         }

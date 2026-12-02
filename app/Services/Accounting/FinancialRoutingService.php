@@ -15,6 +15,7 @@ use App\Models\DoctorFinancialAccount;
 use App\Models\DoctorSettlement;
 use App\Models\DoctorSettlementItem;
 use App\Models\FinancialTransaction;
+use App\Models\InsuranceClaimBatch;
 use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Purchase;
@@ -330,7 +331,7 @@ class FinancialRoutingService
     }
 
     /**
-     * جلب حساب قابل للترحيل لدائنو الشركات والمجهزين (232142 أو الفرع العام 232142000 عند التفريع)
+     * جلب حساب قابل للترحيل لدائنو الشركات والمجهزين (232142 أو الفرع العام 2321420 عند التفريع)
      */
     public function resolveSupplierPayableAccount(): Account
     {
@@ -340,8 +341,15 @@ class FinancialRoutingService
             return $parent;
         }
 
+        $legacyGeneral = Account::where('code', '232142000')
+            ->where('company_id', $parent->company_id ?? 1)
+            ->first();
+        if ($legacyGeneral) {
+            return $legacyGeneral;
+        }
+
         return Account::firstOrCreate(
-            ['code' => '232142000', 'company_id' => $parent->company_id ?? 1],
+            ['code' => '2321420', 'company_id' => $parent->company_id ?? 1],
             [
                 'name' => 'دائنو الشركات والمجهزين (عام)',
                 'parent_id' => $parent->id,
@@ -356,7 +364,7 @@ class FinancialRoutingService
 
     /**
      * إنشاء حساب فرعي مستقل لشركة تحت حساب دائنو الشركات والمجهزين (232142)
-     * مع نقل أي قيود سابقة مباشرة على 232142 إلى 232142000 وتحويل 232142 لحساب أب تجميعي.
+     * بالترقيم الشجري المتسلسل (2321421، 2321422، ...) مع ترحيل أي قيود سابقة مباشرة على 232142 إلى 2321420.
      */
     public function createCreditorCompanySubAccount(string $companyName): Account
     {
@@ -365,11 +373,15 @@ class FinancialRoutingService
             $parent = Account::where('id', $parent->id)->lockForUpdate()->firstOrFail();
             $companyId = $parent->company_id ?? 1;
 
-            // في حال وجود قيود سابقة مباشرة على 232142 قبل إنشاء أول شركة، تُرحل لفرع 232142000 حتى لا تصبح يتيمة
+            // في حال وجود قيود سابقة مباشرة على 232142 قبل إنشاء أول شركة، تُرحل للفرع العام حتى لا تصبح يتيمة
             $directLinesCount = $parent->lines()->count();
             if ($directLinesCount > 0) {
+                $generalCode = Account::where('code', '232142000')->where('company_id', $companyId)->exists()
+                    ? '232142000'
+                    : '2321420';
+
                 $generalChild = Account::firstOrCreate(
-                    ['code' => '232142000', 'company_id' => $companyId],
+                    ['code' => $generalCode, 'company_id' => $companyId],
                     [
                         'name' => 'دائنو الشركات والمجهزين (عام)',
                         'parent_id' => $parent->id,
@@ -398,7 +410,7 @@ class FinancialRoutingService
                 $parent->update(['is_postable' => false]);
             }
 
-            // استخراج أعلى تسلسل فرعي من 3 خانات تحت 232142 (232142001, 232142002, ...)
+            // استخراج أعلى تسلسل شجري تحت 232142 (2321421, 2321422, ..., 23214210) مع تجاهل أي بادئة صفرية قديمة
             $existingCodes = Account::where('parent_id', $parent->id)
                 ->where('code', 'LIKE', '232142%')
                 ->pluck('code');
@@ -406,7 +418,7 @@ class FinancialRoutingService
             $maxSeq = 0;
             foreach ($existingCodes as $code) {
                 $suffix = substr($code, 6);
-                if (strlen($suffix) === 3 && ctype_digit($suffix)) {
+                if ($suffix !== '' && ctype_digit($suffix) && ! str_starts_with($suffix, '0')) {
                     $num = (int) $suffix;
                     if ($num > $maxSeq) {
                         $maxSeq = $num;
@@ -416,7 +428,7 @@ class FinancialRoutingService
 
             $nextSeq = $maxSeq + 1;
             do {
-                $nextCode = '232142'.str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
+                $nextCode = '232142'.$nextSeq;
                 $nextSeq++;
             } while (Account::where('code', $nextCode)->exists());
 
@@ -432,6 +444,55 @@ class FinancialRoutingService
                 'company_id' => $companyId,
             ]);
         });
+    }
+
+    /**
+     * إعادة تفعيل قابلية التقييد للحساب الأب (مستوى 5 فأعلى) عند حذف آخر فرع تحته
+     */
+    public function syncParentPostableAfterChildRemoval(?Account $parent): void
+    {
+        if (! $parent) {
+            return;
+        }
+
+        $parent->refresh();
+        if ($parent->level >= 5 && $parent->children()->count() === 0 && ! $parent->is_postable) {
+            $parent->update(['is_postable' => true]);
+        }
+    }
+
+    /**
+     * فحص هل الحساب أو الشركة مذكور في أي شيت تصفية عملية جراحية (لمنع الحذف غير الآمن)
+     */
+    public function isAccountOrCompanyReferencedInSettlements(int $accountId, ?int $creditorCompanyId = null): bool
+    {
+        if (! Schema::hasTable('surgery_settlements')) {
+            return false;
+        }
+
+        $breakdowns = SurgerySettlement::whereNotNull('distribution_breakdown')
+            ->pluck('distribution_breakdown');
+
+        foreach ($breakdowns as $bd) {
+            if (! is_array($bd)) {
+                continue;
+            }
+
+            foreach ($bd['company_creditors'] ?? [] as $item) {
+                if ((isset($item['account_id']) && (int) $item['account_id'] === $accountId)
+                    || ($creditorCompanyId && isset($item['company_id']) && (int) $item['company_id'] === $creditorCompanyId)) {
+                    return true;
+                }
+            }
+
+            foreach ($bd['extra_line_items'] ?? [] as $item) {
+                if (isset($item['account_id']) && (int) $item['account_id'] === $accountId) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -559,14 +620,20 @@ class FinancialRoutingService
                 ]);
             }
 
-            // 2. السطر المدين: حصة المطالبة الآجلة على الضمان أو الداخلية
+            // 2. السطر المدين: حصة المطالبة الآجلة على الضمان أو الداخلية مع رقم المطالبة والوجبة
             if ($insuranceShare > 0 && $receivableAcc) {
+                $payment->ensureClaimAssigned();
+                $payment->loadMissing('claimBatch');
+                $claimSuffix = $payment->claim_number
+                    ? ' | مطالبة: '.$payment->claim_number.($payment->claimBatch ? ' | وجبة: '.$payment->claimBatch->batch_number : '')
+                    : '';
+
                 JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $receivableAcc->id,
                     'debit' => $insuranceShare,
                     'credit' => 0.00,
-                    'description' => "مطالبة آجلة على الجهة الضامنة للمريض ({$patientName}) - وصل: {$receiptNum}",
+                    'description' => "مطالبة آجلة على الجهة الضامنة للمريض ({$patientName}) - وصل: {$receiptNum}{$claimSuffix}",
                     'patient_id' => $payment->patient_id,
                 ]);
             }
@@ -1273,55 +1340,65 @@ class FinancialRoutingService
 
             // 7.2 استقطاعات الضمان الصحي المؤسسية والداخلية من شيت التوزيع
             if ($dist['hi_bank_loan_interest'] > 0) {
-                $bankLoanAcc = Account::where('code', '3312')->first() ?? $orRevenueAcc;
+                $bankLoanAcc = Account::where('code', '2321431')->where('is_postable', true)->first()
+                    ?? Account::where('code', '2321431')->first()
+                    ?? Account::where('code', '232143')->first()
+                    ?? $orRevenueAcc;
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $bankLoanAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => (float) $dist['hi_bank_loan_interest'],
-                    'description' => "فائدة قرض المصرف عن مطالبات الضمان للعملية #{$surgery->id}",
+                    'description' => "فائدة قرض المصرف (تمويل مستحقات الضمان) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['hi_bank_loan_interest'];
             }
 
             if ($dist['hi_insurance_profit'] > 0) {
-                $insuranceProfitAcc = Account::where('code', '3361')->first() ?? $orRevenueAcc;
+                $insuranceProfitAcc = Account::where('code', '384731')->where('is_postable', true)->first()
+                    ?? Account::where('code', '384731')->first()
+                    ?? $orRevenueAcc;
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $insuranceProfitAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => (float) $dist['hi_insurance_profit'],
-                    'description' => "أرباح وعمولات هيئة الضمان الصحي عن العملية #{$surgery->id}",
+                    'description' => "رسوم عقود هيأة الضمان الصحي (5%) عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['hi_insurance_profit'];
             }
 
             if ($dist['hi_misc_revenue'] > 0) {
+                $hiMiscRevenueAcc = Account::where('code', '49211')->where('is_postable', true)->first()
+                    ?? Account::where('code', '49211')->first()
+                    ?? $otherRevenueAcc;
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
-                    'account_id' => $otherRevenueAcc->id,
+                    'account_id' => $hiMiscRevenueAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => (float) $dist['hi_misc_revenue'],
-                    'description' => "إيرادات متفرقة للمستشفى (حصة إدارية من الضمان) عن العملية #{$surgery->id}",
+                    'description' => "ايرادات عرضية خدمات الضمان عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['hi_misc_revenue'];
             }
 
             if ($dist['moi_fee_amount'] > 0) {
-                $moiFeeAcc = Account::where('code', '2328')->first() ?? $orRevenueAcc;
+                $moiFeeAcc = Account::where('code', '384732')->where('is_postable', true)->first()
+                    ?? Account::where('code', '384732')->first()
+                    ?? $orRevenueAcc;
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $moiFeeAcc->id,
                     'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => (float) $dist['moi_fee_amount'],
-                    'description' => "رسوم ضمان قوى الأمن الداخلي عن العملية #{$surgery->id}",
+                    'description' => "رسوم عقود الرعاية الصحية لوزارة الداخلية عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['moi_fee_amount'];
@@ -1590,6 +1667,111 @@ class FinancialRoutingService
             );
 
             return $settlement;
+        });
+    }
+
+    /**
+     * تسجيل سند قبض وتحصل وجبة مطالبات الضمان الصحي (132111) أو قوى الأمن الداخلي (132112)
+     */
+    public function recordInsuranceBatchCollection(
+        InsuranceClaimBatch $batch,
+        Account $depositAccount,
+        float $collectedAmount,
+        ?string $referenceNo = null,
+        ?string $notes = null,
+        ?int $userId = null
+    ): JournalEntry {
+        if ($collectedAmount <= 0) {
+            throw new \InvalidArgumentException('يجب أن يكون مبلغ التحصيل أكبر من صفر.');
+        }
+
+        if ($batch->status === 'collected' && $batch->collection_journal_entry_id) {
+            throw new \RuntimeException('تم تحصيل وإغلاق هذه الوجبة مالياً مسبقاً.');
+        }
+
+        return DB::transaction(function () use ($batch, $depositAccount, $collectedAmount, $referenceNo, $notes, $userId) {
+            $receivableAcc = $this->resolveReceivableAccount($batch->insurance_type);
+            if (! $receivableAcc) {
+                throw new \RuntimeException('حساب ذمم الجهة الضامنة غير موجود في شجرة الحسابات.');
+            }
+
+            $now = Carbon::now();
+            $fiscalYear = FiscalYear::where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalYear::first();
+
+            $fiscalPeriod = FiscalPeriod::where('fiscal_year_id', $fiscalYear?->id)
+                ->where('start_date', '<=', $now->toDateString())
+                ->where('end_date', '>=', $now->toDateString())
+                ->first() ?? FiscalPeriod::first();
+
+            $refSuffix = $referenceNo ? " (مرجع/صك: {$referenceNo})" : '';
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber(),
+                'date' => $now->toDateString(),
+                'fiscal_year_id' => $fiscalYear?->id,
+                'fiscal_period_id' => $fiscalPeriod?->id,
+                'reference_type' => InsuranceClaimBatch::class,
+                'reference_id' => $batch->id,
+                'description' => "تحصيل وجبة مطالبات ({$batch->insurance_label}) رقم {$batch->batch_number}{$refSuffix}",
+                'status' => 'posted',
+                'posted_at' => $now,
+                'posted_by' => $userId ?? auth()->id() ?? 1,
+                'company_id' => $fiscalYear?->company_id ?? 1,
+            ]);
+
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $depositAccount->id,
+                'debit' => $collectedAmount,
+                'credit' => 0.00,
+                'description' => "توريد مبلغ وجبة {$batch->batch_number} إلى ({$depositAccount->name}){$refSuffix}",
+            ]);
+
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_id' => $receivableAcc->id,
+                'debit' => 0.00,
+                'credit' => $collectedAmount,
+                'description' => "إقفال ذمة وجبة مطالبات {$batch->batch_number} ({$batch->insurance_label}){$refSuffix}",
+            ]);
+
+            $batch->update([
+                'status' => 'collected',
+                'collected_at' => $now,
+                'collected_by' => $userId ?? auth()->id() ?? 1,
+                'collected_amount' => $collectedAmount,
+                'collection_account_id' => $depositAccount->id,
+                'collection_journal_entry_id' => $entry->id,
+                'notes' => trim(($batch->notes ? $batch->notes."\n" : '').($notes ?: '').$refSuffix) ?: null,
+            ]);
+
+            $batch->payments()
+                ->whereNull('voided_at')
+                ->where('claim_status', '!=', 'cancelled')
+                ->update(['claim_status' => 'settled']);
+
+            FinancialTransaction::updateOrCreate(
+                [
+                    'related_type' => InsuranceClaimBatch::class,
+                    'related_id' => $batch->id,
+                ],
+                [
+                    'transaction_type' => 'hospital_revenue',
+                    'voucher_type' => 'inflow',
+                    'category' => 'insurance_claim_collection',
+                    'voucher_number' => $batch->batch_number,
+                    'amount' => $collectedAmount,
+                    'currency' => 'IQD',
+                    'payment_method' => str_starts_with((string) $depositAccount->code, '133') ? 'bank' : 'cash',
+                    'description' => "تحصيل وجبة مطالبات الضمان رقم {$batch->batch_number}{$refSuffix}",
+                    'notes' => $notes,
+                    'performed_by_id' => $userId ?? auth()->id() ?? 1,
+                    'performed_at' => $now,
+                ]
+            );
+
+            return $entry;
         });
     }
 }

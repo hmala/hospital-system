@@ -33,6 +33,8 @@ class Payment extends Model
         'discount_by',
         'insurance_card_no',
         'claim_status',
+        'claim_number',
+        'insurance_claim_batch_id',
         'payment_method',
         'payment_type',
         'description',
@@ -189,6 +191,97 @@ class Payment extends Model
     public function consultationRevenue()
     {
         return $this->hasOne(ConsultationRevenue::class);
+    }
+
+    /**
+     * العلاقة مع وجبة مطالبة الضمان الشهرية
+     */
+    public function claimBatch()
+    {
+        return $this->belongsTo(InsuranceClaimBatch::class, 'insurance_claim_batch_id');
+    }
+
+    /**
+     * توليد رقم مطالبة أوتوماتيكي تسلسلي لوصل الضمان أو قوى الأمن
+     */
+    public static function generateClaimNumber(string $insuranceType, ?Carbon $date = null): string
+    {
+        $normType = InsuranceClaimBatch::normalizeInsuranceType($insuranceType) ?? 'hi';
+        $prefix = strtoupper($normType);
+        $ym = ($date ?? Carbon::now())->format('Ym');
+        $pattern = "CLM-{$prefix}-{$ym}-";
+
+        $lastClaim = self::where('claim_number', 'like', $pattern.'%')
+            ->orderByDesc('claim_number')
+            ->value('claim_number');
+
+        $seq = $lastClaim ? ((int) substr($lastClaim, -4) + 1) : 1;
+
+        do {
+            $claimNo = sprintf('%s%04d', $pattern, $seq);
+            $exists = self::where('claim_number', $claimNo)->exists();
+            if ($exists) {
+                $seq++;
+            }
+        } while ($exists);
+
+        return $claimNo;
+    }
+
+    /**
+     * إسناد رقم المطالبة والوجبة الشهرية تلقائياً للوصولات المؤمّنة عند الحفظ أو القيد
+     */
+    public function assignClaimFields(): void
+    {
+        if (! empty($this->claim_number)) {
+            return;
+        }
+
+        if ($this->voided_at || $this->claim_status === 'cancelled' || (float) ($this->amount ?? 0) < 0) {
+            return;
+        }
+
+        $insuranceShare = (float) ($this->insurance_share ?? 0);
+        if ($insuranceShare <= 0) {
+            return;
+        }
+
+        $normType = InsuranceClaimBatch::normalizeInsuranceType(
+            $this->insurance_type ?: $this->patient?->insurance_type
+        );
+        if (! $normType) {
+            return;
+        }
+
+        $paidAt = $this->paid_at ? Carbon::parse($this->paid_at) : Carbon::now();
+        $batch = InsuranceClaimBatch::findOrCreateOpenBatch($normType, $paidAt);
+
+        $this->claim_number = self::generateClaimNumber($normType, $paidAt);
+        if ($batch) {
+            $this->insurance_claim_batch_id = $batch->id;
+        }
+        if (in_array($this->claim_status, [null, '', 'none'], true)) {
+            $this->claim_status = 'pending';
+        }
+    }
+
+    public function ensureClaimAssigned(): self
+    {
+        if (empty($this->claim_number)) {
+            $this->assignClaimFields();
+            if (! empty($this->claim_number) && $this->exists) {
+                $this->saveQuietly();
+            }
+        }
+
+        return $this;
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Payment $payment) {
+            $payment->assignClaimFields();
+        });
     }
 
     /**

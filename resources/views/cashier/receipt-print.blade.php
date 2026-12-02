@@ -838,6 +838,9 @@
             @if($payment->insurance_type && $payment->insurance_type !== 'none')
                 <div style="font-size: 11px; font-weight: 700; color: #000; margin-top: 2px;">
                     {{ __('التغطية:') }} {{ $payment->insurance_type === 'hi' ? __('الضمان الصحي الوطني') : __('ضمان قوى الأمن') }}
+                    @if($payment->claim_number)
+                        <br>{{ __('رقم المطالبة:') }} <span style="font-family: monospace;">{{ $payment->claim_number }}</span>
+                    @endif
                 </div>
             @endif
         </div>
