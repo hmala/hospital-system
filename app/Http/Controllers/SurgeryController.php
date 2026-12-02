@@ -2247,6 +2247,13 @@ class SurgeryController extends Controller
             return redirect()->back()->with('error', 'لا يمكن إلغاء عملية جارية داخل صالة العمليات؛ يجب إخراج المريض لقائمة الانتظار أولاً.');
         }
 
+        $hasActivePaidMoney = (($surgery->surgery_fee_paid_amount ?? 0) + ($surgery->room_fee_paid_amount ?? 0)) > 0
+            || $surgery->payments()->whereNull('voided_at')->where('amount', '>', 0)->exists();
+        $canCancelPaidSurgery = $isAdmin || ($user && ($user->can('process surgery payments') || $user->can('void payment receipt')));
+        if ($hasActivePaidMoney && ! $canCancelPaidSurgery) {
+            return redirect()->back()->with('error', 'لا يمكن إلغاء عملية مقبوضة مالياً إلا بعد مراجعة الكاشير لإبطال أو تسوية وصل القبض أولاً.');
+        }
+
         $validated = $request->validate([
             'cancellation_reason' => 'nullable|string|max:1000',
         ]);

@@ -477,6 +477,8 @@
                             <button type="button" class="void-reason-chip" onclick="applyReason('{{ __('خطأ في تحديد فئة الضمان الصحي أو نسبة التحمل') }}')">{{ __('خطأ نسبة الضمان') }}</button>
                             <button type="button" class="void-reason-chip" onclick="applyReason('{{ __('تكرار طلب الفحص أو الخدمة بالخطأ') }}')">{{ __('تكرار بالخطأ') }}</button>
                             <button type="button" class="void-reason-chip" onclick="applyReason('{{ __('رغبة المريض في إلغاء الخدمة واسترداد المبلغ') }}')">{{ __('إلغاء بطلب المريض') }}</button>
+                            <button type="button" class="void-reason-chip" onclick="applyReason('{{ __('خطأ إداري') }}')">{{ __('خطأ إداري') }}</button>
+                            <button type="button" class="void-reason-chip" onclick="applyReason('{{ __('خطأ في حجز العملية أو البيانات') }}')">{{ __('خطأ في الحجز') }}</button>
                         </div>
                         <textarea name="void_reason" id="void_reason" class="form-control form-control-sm" rows="1" required minlength="5" placeholder="{{ __('اكتب سبب الإجراء بالتفصيل...') }}">{{ old('void_reason') }}</textarea>
                     </div>
