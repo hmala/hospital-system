@@ -310,9 +310,13 @@
                             <div class="card border-0 shadow-xs p-3 bg-white h-100 rounded-3">
                                 <h6 class="text-success fw-bold mb-3 d-flex align-items-center justify-content-between border-bottom pb-2">
                                     <span><i class="fas fa-user-shield me-2"></i>{{ __('معلومات ولي الأمر والتغطية المالية') }}</span>
-                                    <span class="badge {{ $isInsured ? 'bg-success' : 'bg-secondary' }}">
-                                        {{ $isInsured ? __('🛡️ الضمان الصحي الوطني') : __('💵 نقدي (كاش)') }}
-                                    </span>
+                                    @if($insuranceType === 'moi')
+                                        <span class="badge bg-info text-white">{{ __('👮 ضمان قوى الأمن (الداخلية)') }}</span>
+                                    @elseif($isInsured)
+                                        <span class="badge bg-success">{{ __('🛡️ الضمان الصحي الوطني') }}</span>
+                                    @else
+                                        <span class="badge bg-secondary">{{ __('💵 نقدي (كاش)') }}</span>
+                                    @endif
                                 </h6>
                                 <div class="mb-2 d-flex justify-content-between align-items-center">
                                     <span class="text-muted">{{ __('اسم المسؤول / ولي الأمر:') }}</span>
@@ -327,12 +331,21 @@
                                     <span class="font-monospace" dir="ltr">{{ $parentPhone }}</span>
                                 </div>
                                 @if($isInsured)
-                                    <div class="mb-2 d-flex justify-content-between align-items-center">
-                                        <span class="text-muted">{{ __('فئة التأمين وعمر الحمل:') }}</span>
-                                        <span class="badge bg-info-subtle text-info border border-info-subtle fw-bold">
-                                            {{ __('فئة') }} {{ $stayDetails['policy_category'] }} • {{ $stayDetails['gestational_weeks'] ?? '-' }} {{ __('أسبوع') }}
-                                        </span>
-                                    </div>
+                                    @if($insuranceType === 'moi')
+                                        <div class="mb-2 d-flex justify-content-between align-items-center">
+                                            <span class="text-muted">{{ __('نسبة تحمل المريض ورقم الهوية:') }}</span>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle fw-bold">
+                                                {{ __('تحمل') }} {{ (int)($reservation->moi_copay_percentage ?? 0) }}% • {{ $reservation->insurance_card_no ?: __('قيد التوثيق') }}
+                                            </span>
+                                        </div>
+                                    @else
+                                        <div class="mb-2 d-flex justify-content-between align-items-center">
+                                            <span class="text-muted">{{ __('فئة التأمين وعمر الحمل:') }}</span>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle fw-bold">
+                                                {{ __('فئة') }} {{ $stayDetails['policy_category'] }} • {{ $stayDetails['gestational_weeks'] ?? '-' }} {{ __('أسبوع') }}
+                                            </span>
+                                        </div>
+                                    @endif
                                     <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                                         <span class="text-muted">{{ __('تغطية الضمان المقدرة:') }}</span>
                                         <span class="fw-bold text-success font-monospace">{{ number_format($insuranceGrandTotal, 0) }} {{ __('د.ع') }}</span>
@@ -344,39 +357,45 @@
                                     </div>
                                 @endif
 
-                                @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                                @if(auth()->check() && (auth()->user()->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('convert nicu insurance')))
+                                    @php
+                                        $cashierConvertPayload = [
+                                            'id' => $reservation->id,
+                                            'baby_title' => $reservation->baby_title,
+                                            'insurance_type' => $reservation->insurance_type,
+                                            'policy_category' => $reservation->policy_category ?: 'E',
+                                            'insurance_card_no' => $reservation->insurance_card_no,
+                                            'moi_insurance_card_no' => $reservation->insurance_card_no,
+                                            'encounter_number' => $reservation->encounter_number,
+                                            'moi_copay_percentage' => $reservation->moi_copay_percentage ?? 0,
+                                            'custom_copay_percentage' => $reservation->custom_copay_percentage,
+                                            'is_insured' => $isInsured,
+                                        ];
+                                    @endphp
                                     <div class="mt-3 pt-2 border-top text-center">
                                         @if($isInsured)
-                                            <button type="button" 
-                                                    class="btn btn-sm btn-outline-success fw-bold w-100 shadow-xs" 
-                                                    onclick="openConvertInsuranceModal({{ json_encode([
-                                                        'id' => $reservation->id,
-                                                        'baby_title' => $reservation->baby_title,
-                                                        'insurance_type' => $reservation->insurance_type,
-                                                        'policy_category' => $reservation->policy_category ?: 'E',
-                                                        'insurance_card_no' => $reservation->insurance_card_no,
-                                                        'encounter_number' => $reservation->encounter_number,
-                                                        'is_insured' => true,
-                                                    ]) }})">
-                                                <i class="fas fa-shield-alt me-1"></i> {{ __('تعديل بيانات الضمان أو التحويل لكاش') }}
+                                            <button type="button"
+                                                    class="btn btn-sm {{ $insuranceType === 'moi' ? 'btn-outline-info' : 'btn-outline-success' }} fw-bold w-100 shadow-xs"
+                                                    onclick="openConvertInsuranceModal({{ json_encode($cashierConvertPayload) }})">
+                                                <i class="fas {{ $insuranceType === 'moi' ? 'fa-id-badge' : 'fa-shield-alt' }} me-1"></i>
+                                                {{ $insuranceType === 'moi' ? __('تعديل ضمان الداخلية أو التحويل') : __('تعديل بيانات الضمان أو التحويل لكاش') }}
                                             </button>
                                         @else
-                                            <button type="button" 
-                                                    class="btn btn-sm btn-outline-primary fw-bold w-100 shadow-xs" 
-                                                    onclick="openConvertInsuranceModal({{ json_encode([
-                                                        'id' => $reservation->id,
-                                                        'baby_title' => $reservation->baby_title,
-                                                        'insurance_type' => 'hi',
-                                                        'policy_category' => $reservation->policy_category ?: 'E',
-                                                        'insurance_card_no' => $reservation->insurance_card_no,
-                                                        'encounter_number' => $reservation->encounter_number,
-                                                        'is_insured' => false,
-                                                    ]) }})">
-                                                <i class="fas fa-shield-alt me-1"></i> {{ __('🛡️ تحويل حالة الطفل إلى الضمان الصحي') }}
-                                            </button>
+                                            <div class="d-flex gap-2 flex-wrap">
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary fw-bold flex-fill shadow-xs"
+                                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($cashierConvertPayload, ['target_type' => 'hi'])) }})">
+                                                    <i class="fas fa-shield-alt me-1"></i> {{ __('تحويل للضمان الصحي') }}
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-info fw-bold flex-fill shadow-xs"
+                                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($cashierConvertPayload, ['target_type' => 'moi'])) }})">
+                                                    <i class="fas fa-id-badge me-1"></i> {{ __('تحويل لضمان الداخلية') }}
+                                                </button>
+                                            </div>
                                         @endif
                                     </div>
-                                @endcanany
+                                @endif
                             </div>
                         </div>
                     </div>

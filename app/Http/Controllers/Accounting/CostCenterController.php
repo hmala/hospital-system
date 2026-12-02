@@ -24,9 +24,18 @@ class CostCenterController extends Controller
 
         $rootCenters = CostCenter::where('company_id', 1)
             ->whereNull('parent_id')
-            ->with(['children' => function ($q) {
-                $q->with('children');
-            }])
+            ->with([
+                'locations',
+                'operationTheaters',
+                'children' => function ($q) {
+                    $q->with([
+                        'locations',
+                        'operationTheaters',
+                        'children.locations',
+                        'children.operationTheaters',
+                    ]);
+                },
+            ])
             ->orderBy('code')
             ->get();
 

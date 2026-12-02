@@ -781,4 +781,272 @@ class SurgeryAccountantSettlementTest extends TestCase
         $res->assertDontSee('moi_hospital_net_revenue');
         $res->assertDontSee('468000');
     }
+
+    public function test_dynamic_plus_extra_staff_and_line_items_flow_to_posting_journal_staff_settlement_and_print(): void
+    {
+        foreach ([
+            ['code' => '2326111', 'name' => 'وسيط مقبوضات المرضى', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '232141', 'name' => 'دائنو الأطباء والكوادر الطبية', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '4312111', 'name' => 'إيراد صالة العمليات', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312112', 'name' => 'إيراد الأجهزة التخصصية', 'account_type' => 'revenue', 'nature' => 'credit'],
+            ['code' => '4312121', 'name' => 'إيراد المختبر', 'account_type' => 'revenue', 'nature' => 'credit'],
+        ] as $accData) {
+            Account::firstOrCreate(
+                ['code' => $accData['code']],
+                [
+                    'name' => $accData['name'],
+                    'level' => 5,
+                    'account_type' => $accData['account_type'],
+                    'nature' => $accData['nature'],
+                    'is_postable' => true,
+                    'is_active' => true,
+                    'company_id' => 1,
+                ]
+            );
+        }
+
+        $secondAsst = \App\Models\SurgicalAssistant::create([
+            'name' => 'مساعد جراح ثانٍ محمود',
+            'type' => 'surgical',
+            'is_active' => true,
+        ]);
+
+        // إجمالي 850,000 = 300,000 + 100,000 + 150,000 (جراح ثانٍ) + 40,000 (مساعد ثانٍ) + 60,000 (جهاز إضافي) + 20,000 (مختبر إضافي) + 180,000 (صالة)
+        $payload = [
+            'surgeon_id' => $this->surgeon->id,
+            'anesthesiologist_id' => $this->anesthesiologist->id,
+            'total_patient_fee' => 850000,
+            'total_paid_amount' => 850000,
+            'surgeon_share' => 300000,
+            'anesthesiologist_share' => 100000,
+            'or_fee' => 180000,
+            'extra_staff' => [
+                [
+                    'role' => 'surgeon',
+                    'doctor_id' => $this->newSurgeon->id,
+                    'name' => $this->newSurgeon->user->name,
+                    'amount' => 150000,
+                    'note' => 'جراح مشارك ثانٍ',
+                ],
+                [
+                    'role' => 'surgical_assistant',
+                    'assistant_id' => $secondAsst->id,
+                    'name' => $secondAsst->name,
+                    'amount' => 40000,
+                    'note' => 'مساعد إضافي',
+                ],
+            ],
+            'extra_line_items' => [
+                [
+                    'category' => 'devices',
+                    'label' => 'جهاز ناظور ثانٍ إضافي',
+                    'amount' => 60000,
+                ],
+                [
+                    'category' => 'lab',
+                    'label' => 'فحص مخبري إضافي',
+                    'amount' => 20000,
+                ],
+            ],
+        ];
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), $payload)
+            ->assertRedirect(route('accountant.surgeries.review', $this->surgery->id))
+            ->assertSessionHas('success');
+
+        $postingRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingRes->assertOk();
+        $postingRes->assertSee('القيد متوازن تماماً (0 د.ع فارق)');
+        $postingRes->assertSee('د. كرار الجراح الجديد');
+        $postingRes->assertSee('مساعد جراح ثانٍ محمود');
+        $postingRes->assertSee('جهاز ناظور ثانٍ إضافي');
+        $postingRes->assertSee('فحص مخبري إضافي');
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.post_journal', $this->surgery->id))
+            ->assertRedirect(route('accountant.surgeries.posting', $this->surgery->id))
+            ->assertSessionHas('success');
+
+        $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->firstOrFail();
+        $entry = \App\Models\Accounting\JournalEntry::with('lines')->findOrFail($settlement->journal_entry_id);
+        $this->assertEquals(850000.0, (float) $entry->lines->sum('debit'));
+        $this->assertEquals(850000.0, (float) $entry->lines->sum('credit'));
+
+        // التحقق من تحديث رصيد الجراح الثاني وظهوره في شاشة تسوية الكوادر
+        $doc2Fin = \App\Models\DoctorFinancialAccount::where('doctor_id', $this->newSurgeon->id)->first();
+        $this->assertNotNull($doc2Fin);
+        $this->assertEquals(150000.0, (float) $doc2Fin->balance);
+
+        $staffDocRes = $this->actingAs($this->admin)->get(route('accounting.staff-settlements.index', [
+            'staff_type' => 'doctor',
+            'staff_id' => $this->newSurgeon->id,
+        ]));
+        $staffDocRes->assertOk();
+        $staffDocRes->assertSee('150,000');
+        $staffDocRes->assertSee('جراح مشارك');
+
+        $staffAsstRes = $this->actingAs($this->admin)->get(route('accounting.staff-settlements.index', [
+            'staff_type' => 'surgical_assistant',
+            'staff_id' => $secondAsst->id,
+        ]));
+        $staffAsstRes->assertOk();
+        $staffAsstRes->assertSee('40,000');
+
+        // التحقق من ورقة الطباعة
+        $printRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.print_sheet', $this->surgery->id));
+        $printRes->assertOk();
+        $printRes->assertSee('د. كرار الجراح الجديد');
+        $printRes->assertSee('جهاز ناظور ثانٍ إضافي');
+    }
+
+    public function test_combined_two_operations_type_change_banner_and_two_devices_work_seamlessly(): void
+    {
+        $extraOpType = \App\Models\SurgicalOperation::create([
+            'name' => 'رفع التصاقات بطنية',
+            'category' => 'الجراحة العامة',
+            'fee' => 450000,
+        ]);
+
+        $addOp = \App\Models\SurgeryAdditionalOperation::create([
+            'surgery_id' => $this->surgery->id,
+            'surgical_operation_id' => $extraOpType->id,
+            'fee' => 450000,
+            'coverage_type' => 'cash',
+            'copay_percentage' => 100.0,
+        ]);
+
+        $dev1 = MedicalDevice::create(['name' => 'ناظور بطن HD', 'type' => 'تنظير', 'usage_price' => 100000, 'status' => 'active']);
+        $dev2 = MedicalDevice::create(['name' => 'جهاز تخدير PCA', 'type' => 'تخدير', 'usage_price' => 75000, 'status' => 'active']);
+        $this->surgery->medicalDevices()->attach([
+            $dev1->id => ['price' => 100000, 'assigned_by' => $this->admin->id],
+            $dev2->id => ['price' => 75000, 'assigned_by' => $this->admin->id],
+        ]);
+
+        $this->surgery->update([
+            'previous_surgery_type' => 'عملية قيصرية أولى',
+            'billing_status' => 'pending_review',
+        ]);
+        \App\Models\SurgeryTypeChange::create([
+            'surgery_id' => $this->surgery->id,
+            'old_type' => 'عملية قيصرية أولى',
+            'new_type' => 'عملية قيصرية ثانية',
+            'changed_by' => $this->admin->id,
+        ]);
+
+        // فتح الشيت مع توحيد العمليتين (850,000 + 450,000 = 1,300,000) وظهور الجهازين وسجل تبديل النوع
+        $reviewCombined = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.review', ['surgery' => $this->surgery->id, 'combine_ops' => 1]));
+        $reviewCombined->assertOk();
+        $reviewCombined->assertSee('عملية قيصرية أولى');
+        $reviewCombined->assertSee('رفع التصاقات بطنية');
+        $reviewCombined->assertSee('1,300,000');
+        $reviewCombined->assertSee('ناظور بطن HD');
+        $reviewCombined->assertSee('جهاز تخدير PCA');
+        $reviewCombined->assertSee('175,000');
+
+        // اعتماد السعر من داخل الشيت عبر confirmPrices مع redirect_to=review
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.confirm', $this->surgery->id), [
+                'redirect_to' => 'review',
+                'surgery_fee' => 850000,
+                'additional_ops' => [$addOp->id => 450000],
+                'device_prices' => [$dev1->id => 100000, $dev2->id => 75000],
+            ])
+            ->assertRedirect(route('accountant.surgeries.review', $this->surgery->id));
+
+        // تصفية الشيت الموحد للعمليتين (1,300,000)
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), [
+                'surgeon_id' => $this->surgeon->id,
+                'anesthesiologist_id' => $this->anesthesiologist->id,
+                'included_additional_op_ids' => [$addOp->id],
+                'total_patient_fee' => 1300000,
+                'total_paid_amount' => 1300000,
+                'surgeon_share' => 600000,
+                'anesthesiologist_share' => 200000,
+                'devices_cost' => 175000,
+                'or_fee' => 325000,
+            ])
+            ->assertRedirect(route('accountant.surgeries.review', $this->surgery->id))
+            ->assertSessionHas('success');
+
+        // تصبح حالة الحجز settled بالكامل لأن الإضافية مشمولة بالشيت الموحد
+        $this->assertEquals('settled', $this->surgery->fresh()->billing_status);
+    }
+
+    public function test_admin_can_link_or_theaters_to_cost_centers_in_departments_and_post_to_actual_theater_cost_center(): void
+    {
+        foreach ([
+            ['code' => '2326111', 'name' => 'وسيط مقبوضات المرضى', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '232141', 'name' => 'دائنو الأطباء والكوادر الطبية', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '4312111', 'name' => 'إيراد صالة العمليات', 'account_type' => 'revenue', 'nature' => 'credit'],
+        ] as $accData) {
+            Account::firstOrCreate(
+                ['code' => $accData['code']],
+                [
+                    'name' => $accData['name'],
+                    'level' => 5,
+                    'account_type' => $accData['account_type'],
+                    'nature' => $accData['nature'],
+                    'is_postable' => true,
+                    'is_active' => true,
+                    'company_id' => 1,
+                ]
+            );
+        }
+
+        $ccParent = \App\Models\Accounting\CostCenter::firstOrCreate(
+            ['code' => '11', 'company_id' => 1],
+            ['name' => 'صالات العمليات', 'level' => 2, 'is_active' => true]
+        );
+        $ccTheater2 = \App\Models\Accounting\CostCenter::firstOrCreate(
+            ['code' => '114', 'company_id' => 1],
+            ['name' => 'صالة العمليات رقم 2', 'parent_id' => $ccParent->id, 'level' => 3, 'is_active' => true]
+        );
+
+        // إضافة صالة العمليات 2 وربطها بمركز الكلفة 114 من شاشة /departments/admin
+        $this->actingAs($this->admin)
+            ->post(route('departments.or-locations.store'), [
+                'name' => 'صالة العمليات 2',
+                'code' => 'OR-2',
+                'cost_center_id' => $ccTheater2->id,
+                'sync_waiting_theater' => '1',
+            ])
+            ->assertRedirect(route('departments.admin', ['tab' => 'theaters']))
+            ->assertSessionHas('success');
+
+        $orLoc2 = Location::where('name', 'صالة العمليات 2')->firstOrFail();
+        $this->assertEquals($ccTheater2->id, $orLoc2->cost_center_id);
+
+        $this->surgery->update(['location_id' => $orLoc2->id]);
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), [
+                'surgeon_id' => $this->surgeon->id,
+                'total_patient_fee' => 850000,
+                'total_paid_amount' => 850000,
+                'surgeon_share' => 500000,
+                'or_fee' => 350000,
+            ])
+            ->assertRedirect();
+
+        $postingRes = $this->actingAs($this->accountant)
+            ->get(route('accountant.surgeries.posting', $this->surgery->id));
+        $postingRes->assertOk();
+        $postingRes->assertSee('114 - صالة العمليات رقم 2');
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.post_journal', $this->surgery->id))
+            ->assertRedirect();
+
+        $settlement = SurgerySettlement::where('surgery_id', $this->surgery->id)->firstOrFail();
+        $entry = \App\Models\Accounting\JournalEntry::with('lines')->findOrFail($settlement->journal_entry_id);
+        $orAccId = Account::where('code', '4312111')->value('id');
+        $orLine = $entry->lines->where('account_id', $orAccId)->first();
+        $this->assertNotNull($orLine);
+        $this->assertEquals($ccTheater2->id, $orLine->cost_center_id);
+    }
 }

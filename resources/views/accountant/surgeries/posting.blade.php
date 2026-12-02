@@ -24,6 +24,9 @@
                 المريض: <strong class="text-dark">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong> |
                 الجراح: <strong class="text-dark">{{ $surgeonDisplayName ?? ($settlement->surgeon?->user?->name ?? $settlement->surgeon?->name ?? $surgery->surgeon_name) }}</strong> |
                 العملية: <strong class="text-primary">{{ $activeOperationTitle ?? $surgery->surgery_type }}</strong>
+                @if(isset($resolvedOrCostCenter) && $resolvedOrCostCenter)
+                    | الصالة ومركز الكلفة: <span class="badge bg-dark font-monospace">[{{ $resolvedOrCostCenter->code }}] {{ $resolvedOrCostCenter->name }}</span>
+                @endif
             </p>
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0 flex-wrap">

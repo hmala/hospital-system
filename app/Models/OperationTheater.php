@@ -14,6 +14,8 @@ class OperationTheater extends Model
         'code',
         'description',
         'is_active',
+        'cost_center_id',
+        'revenue_account_id',
     ];
 
     protected $casts = [
@@ -23,5 +25,15 @@ class OperationTheater extends Model
     public function surgeries()
     {
         return $this->hasMany(Surgery::class);
+    }
+
+    public function costCenter()
+    {
+        return $this->belongsTo(\App\Models\Accounting\CostCenter::class, 'cost_center_id');
+    }
+
+    public function revenueAccount()
+    {
+        return $this->belongsTo(\App\Models\Accounting\Account::class, 'revenue_account_id');
     }
 }

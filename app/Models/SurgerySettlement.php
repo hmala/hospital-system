@@ -108,6 +108,44 @@ class SurgerySettlement extends Model
             ->all();
         $companyCreditorsTotal = round((float) collect($companyCreditors)->sum('amount'), 2);
 
+        $extraStaff = collect(is_array($breakdown['extra_staff'] ?? null) ? $breakdown['extra_staff'] : [])
+            ->map(function ($item): array {
+                return [
+                    'role' => (string) ($item['role'] ?? 'surgeon'),
+                    'doctor_id' => ! empty($item['doctor_id']) ? (int) $item['doctor_id'] : null,
+                    'assistant_id' => ! empty($item['assistant_id']) ? (int) $item['assistant_id'] : null,
+                    'name' => trim((string) ($item['name'] ?? '')),
+                    'amount' => round((float) ($item['amount'] ?? 0), 2),
+                    'note' => trim((string) ($item['note'] ?? '')),
+                ];
+            })
+            ->filter(fn (array $item): bool => $item['amount'] > 0)
+            ->values()
+            ->all();
+        $extraStaffTotal = round((float) collect($extraStaff)->sum('amount'), 2);
+
+        $extraLineItems = collect(is_array($breakdown['extra_line_items'] ?? null) ? $breakdown['extra_line_items'] : [])
+            ->map(function ($item): array {
+                return [
+                    'category' => (string) ($item['category'] ?? 'other_fees'),
+                    'label' => trim((string) ($item['label'] ?? '')),
+                    'device_id' => ! empty($item['device_id']) ? (int) $item['device_id'] : null,
+                    'amount' => round((float) ($item['amount'] ?? 0), 2),
+                ];
+            })
+            ->filter(fn (array $item): bool => $item['amount'] > 0)
+            ->values()
+            ->all();
+        $extraLineItemsTotal = round((float) collect($extraLineItems)->sum('amount'), 2);
+        $extraHospitalLineTotal = round((float) collect($extraLineItems)
+            ->whereIn('category', ['or_fee', 'hospital_share'])
+            ->sum('amount'), 2);
+
+        $includedAdditionalOpIds = array_values(array_unique(array_filter(array_map(
+            'intval',
+            is_array($breakdown['included_additional_op_ids'] ?? null) ? $breakdown['included_additional_op_ids'] : []
+        ))));
+
         if (array_key_exists('lab_cost_share', $breakdown) || array_key_exists('radiology_cost_share', $breakdown)) {
             $labShare = (float) ($breakdown['lab_cost_share'] ?? 0);
             $radShare = (float) ($breakdown['radiology_cost_share'] ?? 0);
@@ -126,6 +164,8 @@ class SurgerySettlement extends Model
                 + $hiMiscRevenue
                 + $moiFeeAmount
                 + $companyCreditorsTotal
+                + $extraStaffTotal
+                + $extraLineItemsTotal
                 + $orFee
                 + $hospitalShare;
 
@@ -186,6 +226,8 @@ class SurgerySettlement extends Model
             + $hiMiscRevenue
             + $moiFeeAmount
             + $companyCreditorsTotal
+            + $extraStaffTotal
+            + $extraLineItemsTotal
             + $orFee
             + $hospitalShare,
             2
@@ -193,7 +235,7 @@ class SurgerySettlement extends Model
 
         $difference = round($totalAmount - $totalAllocated, 2);
         $isBalanced = abs($difference) < 0.01;
-        $hospitalTotalShare = round($orFee + $hospitalShare + $hiMiscRevenue, 2);
+        $hospitalTotalShare = round($orFee + $hospitalShare + $hiMiscRevenue + $extraHospitalLineTotal, 2);
 
         return [
             'total_amount' => $totalAmount,
@@ -214,6 +256,11 @@ class SurgerySettlement extends Model
             'moi_fee_amount' => $moiFeeAmount,
             'company_creditors' => $companyCreditors,
             'company_creditors_total' => $companyCreditorsTotal,
+            'extra_staff' => $extraStaff,
+            'extra_staff_total' => $extraStaffTotal,
+            'extra_line_items' => $extraLineItems,
+            'extra_line_items_total' => $extraLineItemsTotal,
+            'included_additional_op_ids' => $includedAdditionalOpIds,
             'or_fee' => $orFee,
             'hospital_share' => $hospitalShare,
             'total_allocated' => $totalAllocated,

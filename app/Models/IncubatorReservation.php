@@ -106,6 +106,39 @@ class IncubatorReservation extends Model
     }
 
     /**
+     * مسمى التغطية المالية للعرض في الواجهات
+     */
+    public function getInsuranceDisplayLabelAttribute(): string
+    {
+        $type = strtolower((string) ($this->insurance_type ?? 'none'));
+        if ($type === 'moi') {
+            return 'ضمان الداخلية ('.((int) ($this->moi_copay_percentage ?? 0)).'%)';
+        }
+        if (in_array($type, ['hi', 'health_insurance'], true)) {
+            return 'الضمان الصحي ('.($this->policy_category ?: 'E').')';
+        }
+
+        return 'نقدي (كاش)';
+    }
+
+    /**
+     * ملخص الفوترة والأرصدة لاستخدامه في قوائم الكاشير
+     */
+    public function calculateBillingSummary(): array
+    {
+        $details = app(\App\Services\NicuBillingService::class)->calculateStayDetails($this);
+
+        return [
+            'grand_total' => (float) ($details['grand_total'] ?? 0),
+            'patient_grand_total' => (float) ($details['patient_grand_total'] ?? 0),
+            'insurance_grand_total' => (float) ($details['insurance_grand_total'] ?? 0),
+            'total_paid' => (float) ($details['total_paid'] ?? 0),
+            'net_balance' => (float) ($details['net_balance'] ?? 0),
+            'excess_deposit' => (float) ($details['excess_deposit'] ?? 0),
+        ];
+    }
+
+    /**
      * فحص هل تم إعطاء إذن خروج طبي وتفريغ الحاضنة
      */
     public function getIsMedicallyDischargedAttribute(): bool

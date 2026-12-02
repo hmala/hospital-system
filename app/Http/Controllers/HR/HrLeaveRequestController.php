@@ -137,6 +137,7 @@ class HrLeaveRequestController extends Controller
         $canViewAll = $user->isAdminDirector()
             || $user->hasRole('hr_manager')
             || $user->can('approve admin leaves')
+            || $user->can('manage hr leaves')
             || $user->can('manage hr actions');
         $managedDeptIds = $user->managedDepartmentIds();
         $isDeptManager = ! empty($managedDeptIds) || $user->can('approve department leaves');
@@ -191,7 +192,7 @@ class HrLeaveRequestController extends Controller
     public function store(Request $request)
     {
         $user = auth()->user();
-        $canViewAll = $user->isAdminDirector() || $user->hasRole('hr_manager') || $user->can('manage hr actions');
+        $canViewAll = $user->isAdminDirector() || $user->hasRole('hr_manager') || $user->can('manage hr leaves') || $user->can('manage hr actions');
         $managedDeptIds = $user->managedDepartmentIds();
 
         if (! $canViewAll && empty($managedDeptIds) && ! $user->can('approve department leaves')) {

@@ -438,6 +438,58 @@ class StaffSettlementController extends Controller
             ]);
         }
 
+        // 2.1 أتعاب الأطباء الإضافيين (جراح ثانٍ / مخدر ثانٍ) من شيت التوزيع (extra_staff)
+        $extraDocSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->whereNotNull('distribution_breakdown')
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        foreach ($extraDocSettlements as $st) {
+            $extraStaff = $st->getNormalizedDistribution()['extra_staff'] ?? [];
+            foreach ($extraStaff as $idx => $staffRow) {
+                if ((int) ($staffRow['doctor_id'] ?? 0) !== (int) $doctor->id) {
+                    continue;
+                }
+                $extraAmt = (float) ($staffRow['amount'] ?? 0);
+                if ($extraAmt <= 0) {
+                    continue;
+                }
+
+                $sType = 'surgery_extra_doc_'.$idx;
+                $refId = (int) $st->id;
+                $key = $sType.'_'.$refId;
+                $settledItem = $settledMap->get($key);
+
+                $isAdd = ! empty($st->additional_operation_id);
+                $coverage = 'cash';
+                if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+                    $coverage = 'cash';
+                } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+                    $coverage = 'health_insurance';
+                } elseif ($st->surgery?->insurance_type === 'moi') {
+                    $coverage = 'moi';
+                }
+
+                $roleLabel = ($staffRow['role'] ?? 'surgeon') === 'anesthesiologist' ? 'طبيب تخدير إضافي' : 'جراح مشارك / إضافي';
+                $noteTxt = ! empty($staffRow['note']) ? ' - '.$staffRow['note'] : '';
+                $items->push([
+                    'key' => $key,
+                    'service_type' => $sType,
+                    'reference_id' => $refId,
+                    'reference_number' => 'OP-'.$st->surgery_id.'-EX-'.($idx + 1),
+                    'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
+                    'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                    'service_title' => 'عملية: '.($st->surgery?->surgery_type ?? 'عملية جراحية')." ({$roleLabel}{$noteTxt})",
+                    'coverage_type' => $coverage,
+                    'amount' => $extraAmt,
+                    'is_settled' => (bool) $settledItem,
+                    'settlement_number' => $settledItem?->settlement?->settlement_number,
+                    'settled_at' => $settledItem?->settlement?->paid_at,
+                ]);
+            }
+        }
+
         // 3. كشفيات العيادات الاستشارية والطوارئ من DoctorDue
         $dues = DoctorDue::with(['payment.patient', 'payment.appointment.patient'])
             ->where('doctor_id', $doctor->id)
@@ -552,6 +604,67 @@ class StaffSettlementController extends Controller
                 'settlement_number' => $settledItem?->settlement?->settlement_number,
                 'settled_at' => $settledItem?->settlement?->paid_at,
             ]);
+        }
+
+        // المساعدون الإضافيون المضافون عبر زر (+) في شيت التوزيع (extra_staff)
+        $extraAsstSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->whereNotNull('distribution_breakdown')
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        $asstRoleLabels = [
+            'surgical_assistant' => 'مساعد جراح إضافي',
+            'anesthesia_assistant' => 'مساعد تخدير إضافي',
+            'theater_attendant' => 'معين صالة / قابلة إضافية',
+        ];
+        foreach ($extraAsstSettlements as $st) {
+            $extraStaff = $st->getNormalizedDistribution()['extra_staff'] ?? [];
+            foreach ($extraStaff as $idx => $staffRow) {
+                $role = $staffRow['role'] ?? '';
+                if (! isset($asstRoleLabels[$role])) {
+                    continue;
+                }
+                $matchesId = ! empty($staffRow['assistant_id']) && (int) $staffRow['assistant_id'] === (int) $assistant->id;
+                $matchesName = trim((string) ($staffRow['name'] ?? '')) === trim((string) $assistant->name);
+                if (! $matchesId && ! $matchesName) {
+                    continue;
+                }
+                $extraAmt = (float) ($staffRow['amount'] ?? 0);
+                if ($extraAmt <= 0) {
+                    continue;
+                }
+
+                $sType = 'surgery_extra_asst_'.$idx;
+                $refId = (int) $st->id;
+                $key = $sType.'_'.$refId;
+                $settledItem = $settledMap->get($key);
+
+                $isAdd = ! empty($st->additional_operation_id);
+                $coverage = 'cash';
+                if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+                    $coverage = 'cash';
+                } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
+                    $coverage = 'health_insurance';
+                } elseif ($st->surgery?->insurance_type === 'moi') {
+                    $coverage = 'moi';
+                }
+
+                $items->push([
+                    'key' => $key,
+                    'service_type' => $sType,
+                    'reference_id' => $refId,
+                    'reference_number' => 'OP-'.$st->surgery_id.'-EXA-'.($idx + 1),
+                    'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
+                    'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                    'service_title' => "أتعاب ({$asstRoleLabels[$role]}) عن العملية #{$st->surgery_id}",
+                    'coverage_type' => $coverage,
+                    'amount' => $extraAmt,
+                    'is_settled' => (bool) $settledItem,
+                    'settlement_number' => $settledItem?->settlement?->settlement_number,
+                    'settled_at' => $settledItem?->settlement?->paid_at,
+                ]);
+            }
         }
 
         return $items->sortByDesc('service_date')->values();

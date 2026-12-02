@@ -193,6 +193,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage incubator reservations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu services', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu incubators', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu lab tests', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu radiology', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu prescriptions', 'guard_name' => 'web']);
@@ -217,6 +218,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu delivery observations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nurse availability', 'guard_name' => 'web']);
+        self::ensureHrPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $moduleOrder = self::getModuleOrder();
@@ -289,6 +291,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage incubator reservations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu services', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu incubators', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu lab tests', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu radiology', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu prescriptions', 'guard_name' => 'web']);
@@ -313,6 +316,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu delivery observations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nurse availability', 'guard_name' => 'web']);
+        self::ensureHrPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $moduleOrder = self::getModuleOrder();
@@ -725,6 +729,7 @@ class RoleManagementController extends Controller
             'manage nicu prescriptions' => ['label' => 'كتابة وإصدار وتعديل الوصفات الطبية والروشتة الإلكترونية', 'action' => 'وصفات', 'badge' => 'success'],
             'manage nicu consultations' => ['label' => 'طلب ومتابعة الاستشارات الطبية السريرية بين الأقسام', 'action' => 'استشارات', 'badge' => 'primary'],
             'switch nicu services' => ['label' => 'تبديل باقة الخدمة السريرية للطفل وتعديل سجل الباقات', 'action' => 'باقات', 'badge' => 'warning'],
+            'convert nicu insurance' => ['label' => 'تحويل وتعديل حالة التأمين (الضمان الصحي / ضمان الداخلية / كاش) للخدج', 'action' => 'ضمان', 'badge' => 'info'],
             'edit nicu clinical profile' => ['label' => 'تعديل وتثبيت بيانات الولادة وعمر الحمل السريرية', 'action' => 'سريري', 'badge' => 'danger'],
             'record nicu vitals' => ['label' => 'توثيق العلامات الحيوية والحرارة وقراءات النمو اليومي', 'action' => 'علامات', 'badge' => 'success'],
             'administer nicu medications' => ['label' => 'توثيق سجل إعطاء الجرعات الدوائية للمريض (MAR)', 'action' => 'تمريض', 'badge' => 'teal'],
@@ -765,11 +770,55 @@ class RoleManagementController extends Controller
             'manage hr settings' => ['label' => 'إدارة حقول الإدخال الإجبارية وقوائم HR المنسدلة', 'action' => 'إعدادات', 'badge' => 'dark'],
             'manage hr bulk actions' => ['label' => 'تطبيق العقوبات والمكافآت الجماعية على قسم أو المستشفى', 'action' => 'جماعي', 'badge' => 'warning'],
             'approve hr action cancellation' => ['label' => 'موافقة مدير الإدارة على إلغاء العقوبات/المكافآت بعد 48 ساعة', 'action' => 'اعتماد', 'badge' => 'danger'],
+            'manage hr allowances' => ['label' => 'إدارة وإضافة وحذف المخصصات الثابتة للموظفين', 'action' => 'إدارة', 'badge' => 'success'],
+            'link employee user' => ['label' => 'ربط حساب دخول النظام بملف الموظف', 'action' => 'ربط', 'badge' => 'info'],
+            'manage hr leaves' => ['label' => 'عرض وإضافة وإدارة طلبات الإجازات في قسم الموارد البشرية', 'action' => 'إدارة', 'badge' => 'primary'],
             'approve department leaves' => ['label' => 'موافقة مدير القسم على طلبات إجازات موظفي قسمه', 'action' => 'موافقة', 'badge' => 'info'],
             'approve admin leaves' => ['label' => 'الاعتماد النهائي لمدير الإدارة على طلبات الإجازات', 'action' => 'اعتماد', 'badge' => 'success'],
             'manage department schedules' => ['label' => 'تنظيم واعتماد جدول الدوام الأسبوعي والشهري للقسم فقط', 'action' => 'إدارة', 'badge' => 'info'],
             'final approve hr schedules' => ['label' => 'المراجعة والاعتماد النهائي لجداول الدوام للصرف', 'action' => 'اعتماد', 'badge' => 'success'],
         ];
+    }
+
+    public static function getHrPermissionsList(): array
+    {
+        return [
+            'view hr',
+            'view employees',
+            'create employees',
+            'edit employees',
+            'delete employees',
+            'link employee user',
+            'print employee badges',
+            'manage hr documents',
+            'manage hr allowances',
+            'manage hr actions',
+            'manage hr bulk actions',
+            'approve hr action cancellation',
+            'view hr payroll',
+            'create hr payroll',
+            'approve hr payroll',
+            'delete hr payroll',
+            'print hr payslips',
+            'manage hr loans',
+            'manage hr absences',
+            'manage hr overtime',
+            'manage hr shifts',
+            'manage hr schedules',
+            'manage department schedules',
+            'final approve hr schedules',
+            'manage hr leaves',
+            'approve department leaves',
+            'approve admin leaves',
+            'manage hr settings',
+        ];
+    }
+
+    public static function ensureHrPermissionsExist(): void
+    {
+        foreach (self::getHrPermissionsList() as $permissionName) {
+            Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
+        }
     }
 
     public function permissionGroup(string $permissionName): string
@@ -880,6 +929,10 @@ class RoleManagementController extends Controller
 
     public function permissionsIndex()
     {
+        Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
+        self::ensureHrPermissionsExist();
+        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+
         $permissions = Permission::withCount('roles')->get()->groupBy(function ($permission) {
             return $this->permissionGroup($permission->name);
         });

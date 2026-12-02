@@ -983,7 +983,7 @@ class FinancialRoutingService
             // الحسابات الرئيسية (اختيار الحسابات الفرعية القابلة للترحيل مع بدائل آمنة)
             $clearingAcc = $this->resolveClearingAccount(); // 2326111
             $doctorAcc = $this->resolveDoctorPayableAccount(); // 232141 دائنو الأطباء والكوادر الطبية
-            $orRevenueAcc = Account::where('code', '4312111')->first() ?? Account::where('code', '431211')->first() ?? $clearingAcc; // 4312111
+            $orRevenueAcc = $surgery->resolveOrRevenueAccount() ?? $clearingAcc; // 4312111 أو حساب الصالة المخصص
             $deviceRevenueAcc = Account::where('code', '4312112')->first() ?? $orRevenueAcc; // 4312112
             $labRevenueAcc = Account::where('code', '4312121')->where('is_postable', true)->first()
                 ?? Account::where('code', '431212')->where('is_postable', true)->first()
@@ -1036,10 +1036,17 @@ class FinancialRoutingService
                 'company_id' => 1,
             ]);
 
+            $orCostCenterId = $surgery->resolveOrCostCenter()?->id;
+            $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id') ?? $orCostCenterId;
+            $roomCostCenterId = \App\Models\Accounting\CostCenter::where('code', '12')->orWhere('code', '121')->value('id');
+            $labCostCenterId = \App\Models\Accounting\CostCenter::where('code', '21')->value('id') ?? $orCostCenterId;
+            $radCostCenterId = \App\Models\Accounting\CostCenter::where('code', '22')->value('id') ?? $orCostCenterId;
+
             // 1. المدين: إقفال حساب مقبوضات المرضى الوسيط (2326111)
             JournalEntryLine::create([
                 'journal_entry_id' => $entry->id,
                 'account_id' => $clearingAcc->id,
+                'cost_center_id' => $orCostCenterId,
                 'debit' => $totalAmount,
                 'credit' => 0.00,
                 'description' => "إقفال وسيط المقبوضات لشيت تصفية العملية #{$surgery->id} للمريض ({$patientName})",
@@ -1054,6 +1061,7 @@ class FinancialRoutingService
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $dist['surgeon_share'],
                     'description' => "أتعاب الجراح ({$surgeonDisplayName}) عن العملية #{$surgery->id}",
@@ -1078,6 +1086,7 @@ class FinancialRoutingService
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $dist['anesthesiologist_share'],
                     'description' => "أتعاب طبيب التخدير ({$anesthDisplayName}) عن العملية #{$surgery->id}",
@@ -1101,6 +1110,7 @@ class FinancialRoutingService
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $dist['surgical_assistant_share'],
                     'description' => "أتعاب مساعد الجراح ({$settlement->surgical_assistant_name}) عن العملية #{$surgery->id}",
@@ -1114,6 +1124,7 @@ class FinancialRoutingService
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $dist['anesthesia_assistant_share'],
                     'description' => "أتعاب مساعد التخدير ({$settlement->anesthesia_assistant_name}) عن العملية #{$surgery->id}",
@@ -1127,6 +1138,7 @@ class FinancialRoutingService
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
                     'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $dist['theater_attendant_share'],
                     'description' => "أتعاب معين الصالة / القابلة ({$settlement->theater_attendant_name}) عن العملية #{$surgery->id}",
@@ -1135,11 +1147,45 @@ class FinancialRoutingService
                 $totalCreditAllocated += (float) $dist['theater_attendant_share'];
             }
 
-            $orCostCenterId = \App\Models\Accounting\CostCenter::where('code', '111')->orWhere('code', '11')->value('id');
-            $deviceCostCenterId = \App\Models\Accounting\CostCenter::where('code', '113')->value('id') ?? $orCostCenterId;
-            $roomCostCenterId = \App\Models\Accounting\CostCenter::where('code', '12')->orWhere('code', '121')->value('id');
-            $labCostCenterId = \App\Models\Accounting\CostCenter::where('code', '21')->value('id') ?? $orCostCenterId;
-            $radCostCenterId = \App\Models\Accounting\CostCenter::where('code', '22')->value('id') ?? $orCostCenterId;
+            // 5.2 الدائن: الأطباء والمساعدون الإضافيون المضافون عبر زر (+) بالشيت
+            $roleLabels = [
+                'surgeon' => 'جراح إضافي',
+                'anesthesiologist' => 'طبيب تخدير إضافي',
+                'surgical_assistant' => 'مساعد جراح إضافي',
+                'anesthesia_assistant' => 'مساعد تخدير إضافي',
+                'theater_attendant' => 'معين صالة / قابلة إضافية',
+            ];
+            foreach ($dist['extra_staff'] ?? [] as $staffItem) {
+                $staffAmount = (float) ($staffItem['amount'] ?? 0);
+                if ($staffAmount <= 0) {
+                    continue;
+                }
+                $roleTitle = $roleLabels[$staffItem['role'] ?? 'surgeon'] ?? 'كادر طبي إضافي';
+                $staffName = ($staffItem['name'] ?? '') !== '' ? $staffItem['name'] : $roleTitle;
+                $staffNote = trim((string) ($staffItem['note'] ?? ''));
+                $staffDocId = ! empty($staffItem['doctor_id']) ? (int) $staffItem['doctor_id'] : null;
+
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $doctorAcc->id,
+                    'cost_center_id' => $orCostCenterId,
+                    'debit' => 0.00,
+                    'credit' => $staffAmount,
+                    'description' => "أتعاب {$roleTitle} ({$staffName})".($staffNote !== '' ? " - {$staffNote}" : '')." عن العملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                    'doctor_id' => $staffDocId,
+                ]);
+                $totalCreditAllocated += $staffAmount;
+
+                if ($staffDocId) {
+                    $docFin = \App\Models\DoctorFinancialAccount::firstOrCreate(
+                        ['doctor_id' => $staffDocId],
+                        ['balance' => 0, 'total_earned' => 0, 'total_paid' => 0]
+                    );
+                    $docFin->increment('balance', $staffAmount);
+                    $docFin->increment('total_earned', $staffAmount);
+                }
+            }
 
             // 6. الدائن: إيراد الأجهزة الطبية التخصصية (4312112)
             if ($dist['devices_cost'] > 0) {
@@ -1342,6 +1388,37 @@ class FinancialRoutingService
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['hospital_share'];
+            }
+
+            // 8.1 الدائن: بنود التفصيل الإضافية المضافة عبر زر (+) على البنود 6-13
+            foreach ($dist['extra_line_items'] ?? [] as $lineItem) {
+                $itemAmount = (float) ($lineItem['amount'] ?? 0);
+                if ($itemAmount <= 0) {
+                    continue;
+                }
+                $cat = $lineItem['category'] ?? 'other_fees';
+                $label = trim((string) ($lineItem['label'] ?? ''));
+
+                [$accModel, $ccId, $defaultDesc] = match ($cat) {
+                    'devices' => [$deviceRevenueAcc, $deviceCostCenterId, 'إيراد أجهزة طبية تخصصية إضافية'],
+                    'lab' => [$labRevenueAcc, $labCostCenterId, 'إيراد تحاليل مخبرية إضافية'],
+                    'radiology' => [$radRevenueAcc, $radCostCenterId, 'إيراد فحوصات أشعة وسونار إضافية'],
+                    'consumables' => [$consumablesAcc, $orCostCenterId, 'استرداد كلفة مواد مستهلكة إضافية'],
+                    'room' => [$roomRevenueAcc, $roomCostCenterId, 'إيراد إقامة وغرفة إضافي'],
+                    'or_fee' => [$orRevenueAcc, $orCostCenterId, 'إيراد صالة العمليات الإضافي'],
+                    default => [$otherRevenueAcc, $orCostCenterId, 'إيرادات وخدمات طبية أخرى'],
+                };
+
+                $lastCreditLine = JournalEntryLine::create([
+                    'journal_entry_id' => $entry->id,
+                    'account_id' => $accModel->id,
+                    'cost_center_id' => $ccId,
+                    'debit' => 0.00,
+                    'credit' => $itemAmount,
+                    'description' => ($label !== '' ? $label : $defaultDesc)." - عملية #{$surgery->id}",
+                    'patient_id' => $surgery->patient_id,
+                ]);
+                $totalCreditAllocated += $itemAmount;
             }
 
             // 9. معالجة التوافق البرمجي إذا لم يُمرّر or_fee (تخصيص المتبقي لصالة العمليات) أو معالجة فوارق التقريب الطفيفة

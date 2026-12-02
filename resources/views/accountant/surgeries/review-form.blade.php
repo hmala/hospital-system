@@ -78,24 +78,42 @@
     </div>
 
     @if($surgery->additionalOperations->isNotEmpty())
-    <!-- 🔀 شريط التبديل بين العمليات الجراحية المستقلة داخل نفس الحجز -->
+    <!-- 🔀 شريط التبديل والدمج بين العمليات الجراحية داخل نفس الحجز -->
     <div class="card border-primary border-opacity-25 shadow-sm rounded-3 mb-3 bg-light">
         <div class="card-body p-2">
-            <div class="small fw-bold text-muted mb-2 px-1">
-                <i class="fas fa-layer-group text-primary me-1"></i> يحتوي هذا الحجز على عدة عمليات مستقلة — اختر العملية المطلوب تقسيمها وترحيلها:
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+                <div class="small fw-bold text-muted">
+                    <i class="fas fa-layer-group text-primary me-1"></i> يحتوي هذا الحجز على {{ $surgery->additionalOperations->count() + 1 }} عمليات (الإجمالي: <span class="text-primary">{{ number_format($combinedSurgeriesFee, 0) }} د.ع</span>) — اختر أسلوب التقسيم:
+                </div>
+                @if(!$activeAdditionalOp && !$isLocked)
+                    <div class="d-flex gap-2">
+                        @if($combineOps)
+                            <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'combine_ops' => 0]) }}" class="btn btn-xs btn-outline-secondary fw-bold">
+                                <i class="fas fa-code-branch me-1"></i> فصل كل عملية بشيت مستقل
+                            </a>
+                        @else
+                            <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'combine_ops' => 1]) }}" class="btn btn-xs btn-success fw-bold shadow-xs">
+                                <i class="fas fa-object-group me-1"></i> توحيد وجمع أجرة العمليتين في شيت واحد ({{ number_format($combinedSurgeriesFee, 0) }} د.ع)
+                            </a>
+                        @endif
+                    </div>
+                @endif
             </div>
             <div class="row g-2">
                 <div class="col-md-6">
                     <a href="{{ route('accountant.surgeries.review', $surgery->id) }}"
                        class="btn w-100 text-start p-2 border {{ ! $activeAdditionalOp ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold"><i class="fas fa-procedures me-1"></i> العملية الأولى (الأساسية): {{ $surgery->surgery_type }}</span>
+                            <span class="fw-bold"><i class="fas fa-procedures me-1"></i> {{ $combineOps ? 'شيت موحد (الأساسية + الإضافية):' : 'العملية الأولى (الأساسية):' }} {{ $surgery->surgery_type }}</span>
                             <span class="badge {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : 'bg-warning text-dark' }}">
                                 {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
                             </span>
                         </div>
                         <div class="small mt-1 {{ ! $activeAdditionalOp ? 'text-white-50' : 'text-muted' }}">
                             التسعيرة: {{ number_format((float) $surgery->surgery_fee, 0) }} د.ع
+                            @if($combineOps)
+                                | المدمج بالشيت: {{ number_format($registeredSurgeryFee, 0) }} د.ع
+                            @endif
                         </div>
                     </a>
                 </div>
@@ -103,6 +121,7 @@
                     @php
                         $isThisActive = $activeAdditionalOp && (int) $activeAdditionalOp->id === (int) $addOpItem->id;
                         $addOpSettled = $addOpItem->settlement;
+                        $isIncludedInPrimary = in_array((int) $addOpItem->id, $primaryIncludedOpIds ?? [], true) || ($combineOps && in_array((int) $addOpItem->id, $includedAdditionalOpIds ?? [], true));
                         $isAddCash = ($addOpItem->coverage_type === 'cash');
                     @endphp
                     <div class="col-md-6">
@@ -110,11 +129,11 @@
                            class="btn w-100 text-start p-2 border {{ $isThisActive ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="fw-bold"><i class="fas fa-plus-circle me-1"></i> العملية الإضافية #{{ $idx + 2 }}: {{ $addOpItem->surgicalOperation?->name ?? 'عملية إضافية' }}</span>
-                                <span class="badge {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : 'bg-warning text-dark' }}">
-                                    {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
+                                <span class="badge {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : ($isIncludedInPrimary ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning text-dark') }}">
+                                    {{ $addOpSettled ? ($addOpSettled->status === 'posted' ? 'مرحلة' : 'مقسمة') : ($isIncludedInPrimary ? 'مدمجة بالشيت الموحد' : 'بانتظار التقسيم') }}
                                 </span>
                             </div>
-                            <div class="small mt-1 {{ $isThisActive ? 'text-white-50' : 'text-muted' }}">
+                            <div class="small mt-1 {{ ! $isThisActive ? 'text-muted' : 'text-white-50' }}">
                                 التسعيرة: {{ number_format((float) $addOpItem->fee, 0) }} د.ع | المسار: {{ $isAddCash ? 'كاش 100%' : 'تأمين/داخلية' }}
                             </div>
                         </a>
@@ -125,17 +144,82 @@
     </div>
     @endif
 
-    <!-- 🌟 HERO SURGERY & INSURANCE BANNER (تكبير نوع العملية ونوع الضمان) -->
+    <!-- 🌟 HERO SURGERY & INSURANCE BANNER (تكبير نوع العملية، سجل التبديل، العمليتين، الأجهزة، والصالة) -->
     <div class="card hero-surgery-banner shadow-sm rounded-3 mb-3">
         <div class="card-body p-3">
             <div class="row align-items-center g-3">
                 <div class="col-lg-7">
-                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 fs-7 mb-1">
-                        <i class="fas fa-scalpel me-1"></i> {{ $activeAdditionalOp ? 'العملية الإضافية المستقلة بالشيت' : 'العملية الجراحية المسجلة' }}
-                    </span>
-                    <h2 class="fw-bold text-primary mb-1 font-monospace" style="font-size: 1.85rem; letter-spacing: -0.5px;">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 fs-7">
+                            <i class="fas fa-scalpel me-1"></i> {{ $activeAdditionalOp ? 'العملية الإضافية المستقلة بالشيت' : ($combineOps ? 'شيت موحد للعمليتين معاً' : 'العملية الجراحية المسجلة') }}
+                        </span>
+                        @if($surgery->location || $surgery->operationTheater)
+                            <span class="badge bg-dark bg-opacity-10 text-dark border px-2 py-1 fs-7">
+                                <i class="fas fa-door-open text-danger me-1"></i>
+                                {{ $surgery->location?->name ?? $surgery->operationTheater?->name }}
+                                @if($resolvedOrCostCenter)
+                                    — مركز كلفة: <strong class="font-monospace">[{{ $resolvedOrCostCenter->code }}] {{ $resolvedOrCostCenter->name }}</strong>
+                                @endif
+                            </span>
+                        @endif
+                    </div>
+                    <h2 class="fw-bold text-primary mb-1 font-monospace" style="font-size: 1.75rem; letter-spacing: -0.5px;">
                         {{ $activeOperationTitle ?? $surgery->surgery_type }}
+                        @if($combineOps && $surgery->additionalOperations->isNotEmpty())
+                            <span class="fs-5 text-dark">+ {{ $surgery->additionalOperations->pluck('surgicalOperation.name')->filter()->join(' + ') }}</span>
+                        @endif
                     </h2>
+
+                    @if($surgery->previous_surgery_type || $surgery->surgeryTypeChanges->isNotEmpty())
+                        <div class="mt-2 p-2 rounded-2 bg-warning bg-opacity-10 border border-warning border-opacity-50 small">
+                            <div class="fw-bold text-dark">
+                                <i class="fas fa-exchange-alt text-warning me-1"></i> سجل تبديل / تغيير نوع العملية:
+                                @if($surgery->previous_surgery_type)
+                                    <span class="text-muted text-decoration-line-through">{{ $surgery->previous_surgery_type }}</span>
+                                    <i class="fas fa-arrow-left mx-1 text-warning"></i>
+                                    <span class="text-primary">{{ $surgery->surgery_type }}</span>
+                                @endif
+                            </div>
+                            @if($surgery->surgeryTypeChanges->isNotEmpty())
+                                @foreach($surgery->surgeryTypeChanges->take(3) as $tc)
+                                    <div class="text-muted fs-7 mt-1">
+                                        • من <strong>{{ $tc->old_type }}</strong> إلى <strong class="text-dark">{{ $tc->new_type }}</strong>
+                                        ({{ $tc->changedBy?->name ?? 'مستخدم' }} — {{ $tc->created_at?->format('Y-m-d H:i') }})
+                                    </div>
+                                @endforeach
+                            @endif
+                        </div>
+                    @endif
+
+                    @if($surgery->additionalOperations->isNotEmpty())
+                        <div class="mt-2 d-flex flex-wrap gap-2 small">
+                            <span class="badge bg-white text-dark border px-2 py-1">
+                                العملية 1: <strong>{{ $surgery->surgery_type }}</strong> ({{ number_format((float) $surgery->surgery_fee, 0) }} د.ع)
+                            </span>
+                            @foreach($surgery->additionalOperations as $idx => $addOpItem)
+                                <span class="badge bg-white text-dark border px-2 py-1">
+                                    العملية {{ $idx + 2 }}: <strong>{{ $addOpItem->surgicalOperation?->name ?? 'إضافية' }}</strong> ({{ number_format((float) $addOpItem->fee, 0) }} د.ع)
+                                </span>
+                            @endforeach
+                            <span class="badge bg-primary text-white px-2 py-1">
+                                مجموع العمليتين: {{ number_format($combinedSurgeriesFee, 0) }} د.ع
+                            </span>
+                        </div>
+                    @endif
+
+                    @if($surgery->medicalDevices->isNotEmpty())
+                        <div class="mt-2 d-flex flex-wrap align-items-center gap-1 small">
+                            <span class="fw-bold text-dark me-1"><i class="fas fa-microscope text-warning me-1"></i>الأجهزة المستخدمة ({{ $surgery->medicalDevices->count() }}):</span>
+                            @foreach($surgery->medicalDevices as $dev)
+                                @php $devFeeTop = (float) ($dev->pivot->price ?? $dev->usage_price ?? 0); @endphp
+                                <span class="badge bg-warning bg-opacity-25 text-dark border border-warning border-opacity-50">
+                                    {{ $dev->name ?? $dev->device_name }}: <strong>{{ number_format($devFeeTop, 0) }} د.ع</strong>
+                                </span>
+                            @endforeach
+                            <span class="badge bg-dark text-white font-monospace">المجموع: {{ number_format($devicesTotal, 0) }} د.ع</span>
+                        </div>
+                    @endif
+
                     <div class="text-muted small d-flex flex-wrap gap-3 align-items-center mt-2">
                         <span><i class="fas fa-user text-secondary me-1"></i> المريض: <strong class="text-dark fs-6">{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'غير محدد' }}</strong></span>
                         <span><i class="fas fa-id-card text-secondary me-1"></i> الإضبارة / الهوية: <strong class="text-dark">{{ $surgery->patient?->medical_number ?? $surgery->patient?->national_id ?? '-' }}</strong></span>
@@ -227,6 +311,66 @@
         </div>
     @endif
 
+    @if(isset($otherPatientSurgeries) && $otherPatientSurgeries->isNotEmpty())
+        <div class="alert alert-info border-0 shadow-sm mb-3 py-2">
+            <div class="fw-bold small mb-1">
+                <i class="fas fa-procedures me-1"></i> تنبيه: توجد حجوزات عمليات أخرى مسجلة لنفس المريض:
+            </div>
+            <div class="d-flex flex-wrap gap-2 small">
+                @foreach($otherPatientSurgeries as $otherSurg)
+                    <a href="{{ route('accountant.surgeries.review', $otherSurg->id) }}" class="badge bg-white text-dark border text-decoration-none py-1 px-2">
+                        #{{ $otherSurg->id }}: {{ $otherSurg->surgery_type }} ({{ number_format((float) $otherSurg->getTotalSurgeryPatientFee(), 0) }} د.ع) — {{ $otherSurg->scheduled_date ? \Carbon\Carbon::parse($otherSurg->scheduled_date)->format('Y-m-d') : '-' }}
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    @if(($surgery->billing_status === 'pending_review' || $surgery->devices_billing_status === 'pending_review') && !$isLocked)
+        <div class="card border-warning shadow-sm rounded-3 mb-3">
+            <div class="card-header bg-warning bg-opacity-25 py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-dark small">
+                    <i class="fas fa-exclamation-circle text-warning me-1"></i>
+                    يوجد تعديل بنوع العملية أو الأجهزة بانتظار اعتماد التسعيرة النهائية (Confirm Prices)
+                </span>
+                @if($surgery->surgicalOperation)
+                    <span class="badge bg-dark">السعر القياسي للعملية الحالية: {{ number_format((float) $surgery->surgicalOperation->fee, 0) }} د.ع</span>
+                @endif
+            </div>
+            <div class="card-body p-3">
+                <form method="POST" action="{{ route('accountant.surgeries.confirm', $surgery->id) }}">
+                    @csrf
+                    <input type="hidden" name="redirect_to" value="review">
+                    <div class="row g-2 align-items-end">
+                        @if($surgery->billing_status === 'pending_review')
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold mb-1">تسعيرة العملية الأساسية (د.ع)</label>
+                                <input type="number" step="any" min="0" name="surgery_fee" class="form-control form-control-sm fw-bold" value="{{ (float) ($surgery->surgery_fee ?: ($surgery->surgicalOperation?->fee ?? 0)) }}" required>
+                            </div>
+                            @foreach($surgery->additionalOperations as $addOpItem)
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold mb-1">تسعيرة: {{ $addOpItem->surgicalOperation?->name ?? 'عملية إضافية' }}</label>
+                                    <input type="number" step="any" min="0" name="additional_ops[{{ $addOpItem->id }}]" class="form-control form-control-sm" value="{{ (float) $addOpItem->fee }}" required>
+                                </div>
+                            @endforeach
+                        @endif
+                        @foreach($surgery->medicalDevices as $dev)
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">أجرة جهاز: {{ $dev->name }}</label>
+                                <input type="number" step="any" min="0" name="device_prices[{{ $dev->id }}]" class="form-control form-control-sm" value="{{ (float) ($dev->pivot->price ?? $dev->usage_price ?? 0) }}" required>
+                            </div>
+                        @endforeach
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-warning btn-sm fw-bold w-100">
+                                <i class="fas fa-check-circle me-1"></i> اعتماد الأسعار وإرسالها للشيت
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <!-- Top Summary Banner (مطابق لترويسة نظام الـ ERP) -->
     <div class="card border-0 shadow-sm rounded-3 mb-3 bg-white">
         <div class="card-body p-3">
@@ -236,6 +380,9 @@
                         <small class="text-muted d-block fw-bold">أجور العملية المسجلة (المستهدفة بالشيت)</small>
                         <span class="fs-4 fw-bold text-primary font-monospace" id="header_registered_display">{{ number_format($registeredSurgeryFee) }}</span>
                         <small class="text-muted">د.ع</small>
+                        @if($surgery->additionalOperations->isNotEmpty())
+                            <div class="small text-muted mt-1">إجمالي العمليتين: <strong>{{ number_format($combinedSurgeriesFee, 0) }} د.ع</strong></div>
+                        @endif
                     </div>
                 </div>
                 <div class="col-md-3">
@@ -271,6 +418,11 @@
         @csrf
         <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
         <input type="hidden" name="total_duration_minutes" value="{{ $durationMinutes }}">
+        @if($combineOps && ! empty($includedAdditionalOpIds))
+            @foreach($includedAdditionalOpIds as $incOpId)
+                <input type="hidden" name="included_additional_op_ids[]" value="{{ $incOpId }}">
+            @endforeach
+        @endif
 
         <!-- 1. Operative Header Card (بيانات الكادر، التخدير، المساعدين مع البحث اللحظي) -->
         <div class="card border-0 shadow-sm rounded-3 mb-3">
@@ -594,6 +746,8 @@
                 $valHiMisc = (float) $dist['hi_misc_revenue'];
                 $valMoiFee = (float) $dist['moi_fee_amount'];
                 $savedCompanyCreditors = $dist['company_creditors'] ?? [];
+                $savedExtraStaff = $dist['extra_staff'] ?? [];
+                $savedExtraLineItems = $dist['extra_line_items'] ?? [];
                 $initOrFee = (float) $dist['or_fee'];
                 $initHospitalShare = (float) $dist['hospital_share'];
             } else {
@@ -613,9 +767,17 @@
                 $valHiMisc = $hiMiscRevenue;
                 $valMoiFee = $moiFeeAmount;
                 $savedCompanyCreditors = [];
+                $savedExtraStaff = [];
+                $savedExtraLineItems = [];
                 $initOrFee = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.20) : 0;
                 $initHospitalShare = 0;
             }
+
+            $orCostCenterText = $resolvedOrCostCenter
+                ? ($resolvedOrCostCenter->code.' ('.$resolvedOrCostCenter->name.')')
+                : '111 (صالة العمليات)';
+            $extraStaffIdxCounter = 0;
+            $extraLineIdxCounter = 0;
         @endphp
 
         <div class="card border-0 shadow-sm rounded-3 mb-4 border-top border-primary border-3">
@@ -663,13 +825,20 @@
                             <tr class="table-primary bg-opacity-10">
                                 <td class="fw-bold">1</td>
                                 <td class="text-start ps-3 fw-bold text-primary">
-                                    <i class="fas fa-user-md me-1"></i> حصة الطبيب الجراح
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-user-md me-1"></i> حصة الطبيب الجراح</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" onclick="addExtraStaffRow('surgeon')" title="إضافة جراح ثانٍ / مشارك">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2" id="surgeon_account_display">
                                     {{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? 'الجراح' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">صافي أتعاب الجراح</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="surgeon_share" id="surgeon_share"
@@ -677,18 +846,30 @@
                                            value="{{ $initSurgeonShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraStaff)->where('role', 'surgeon') as $sRow)
+                                @php $sIdx = $extraStaffIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-staff-row', ['idx' => $sIdx, 'row' => $sRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_staff_surgeon" class="d-none"></tr>
 
                             <!-- 2. حصة المخدر -->
                             <tr>
                                 <td class="fw-bold">2</td>
                                 <td class="text-start ps-3 fw-bold text-info">
-                                    <i class="fas fa-syringe me-1"></i> حصة طبيب التخدير
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-syringe me-1"></i> حصة طبيب التخدير</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-info rounded-pill px-2 py-0" onclick="addExtraStaffRow('anesthesiologist')" title="إضافة طبيب تخدير ثانٍ">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2" id="anesthesia_account_display">
                                     {{ $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name ?? 'طبيب التخدير' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">صافي أتعاب التخدير</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="anesthesiologist_share" id="anesthesiologist_share"
@@ -696,16 +877,30 @@
                                            value="{{ $initAnesthesiaShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraStaff)->where('role', 'anesthesiologist') as $sRow)
+                                @php $sIdx = $extraStaffIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-staff-row', ['idx' => $sIdx, 'row' => $sRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_staff_anesthesiologist" class="d-none"></tr>
 
                             <!-- 3. حصة مساعد الجراح -->
                             <tr>
                                 <td class="fw-bold">3</td>
-                                <td class="text-start ps-3">حصة مساعد الجراح</td>
+                                <td class="text-start ps-3">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span>حصة مساعد الجراح</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraStaffRow('surgical_assistant')" title="إضافة مساعد جراح ثانٍ">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
                                 <td class="text-start ps-2" id="surg_asst_display">
                                     {{ $surgery->surgical_assistant_name ?: 'سلة مساعد الجراح' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">مساعد الصالة</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="surgical_assistant_share" id="surgical_assistant_share"
@@ -713,16 +908,30 @@
                                            value="{{ $initAssistantShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraStaff)->where('role', 'surgical_assistant') as $sRow)
+                                @php $sIdx = $extraStaffIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-staff-row', ['idx' => $sIdx, 'row' => $sRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_staff_surgical_assistant" class="d-none"></tr>
 
                             <!-- 4. حصة مساعد التخدير -->
                             <tr>
                                 <td class="fw-bold">4</td>
-                                <td class="text-start ps-3">حصة مساعد التخدير</td>
+                                <td class="text-start ps-3">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span>حصة مساعد التخدير</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraStaffRow('anesthesia_assistant')" title="إضافة مساعد تخدير ثانٍ">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
                                 <td class="text-start ps-2" id="anes_asst_display">
                                     {{ $surgery->anesthesia_assistant_name ?: 'سلة مساعد التخدير' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">مساعد تخدير</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="anesthesia_assistant_share" id="anesthesia_assistant_share"
@@ -730,16 +939,30 @@
                                            value="{{ $initAnesAssistantShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraStaff)->where('role', 'anesthesia_assistant') as $sRow)
+                                @php $sIdx = $extraStaffIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-staff-row', ['idx' => $sIdx, 'row' => $sRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_staff_anesthesia_assistant" class="d-none"></tr>
 
                             <!-- 5. حصة معين الصالة / القابلة -->
                             <tr>
                                 <td class="fw-bold">5</td>
-                                <td class="text-start ps-3">معين الصالة / القابلة المأذونة</td>
+                                <td class="text-start ps-3">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span>معين الصالة / القابلة المأذونة</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraStaffRow('theater_attendant')" title="إضافة معين صالة / قابلة إضافية">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
                                 <td class="text-start ps-2" id="attendant_display">
                                     {{ $surgery->theater_attendant_name ?: 'سلة معين الصالة / القابلات' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">تمريض الصالة</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="theater_attendant_share" id="theater_attendant_share"
@@ -747,16 +970,28 @@
                                            value="{{ $initAttendantShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraStaff)->where('role', 'theater_attendant') as $sRow)
+                                @php $sIdx = $extraStaffIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-staff-row', ['idx' => $sIdx, 'row' => $sRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_staff_theater_attendant" class="d-none"></tr>
 
                             <!-- 6. الناظور الجراحي، التاب بلوك والأجهزة التخصصية (قابلة للتعديل والتقسيم) -->
                             <tr class="table-warning bg-opacity-10">
                                 <td class="fw-bold">6</td>
                                 <td class="text-start ps-3 fw-bold text-dark">
-                                    <i class="fas fa-microscope text-warning me-1"></i> الأجهزة والتقنيات التخصصية (ناظور / TAP Block / PCA)
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-microscope text-warning me-1"></i> الأجهزة والتقنيات التخصصية (ناظور / TAP Block / PCA)</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2 py-0" onclick="addExtraLineItemRow('devices')" title="إضافة جهاز أو تقنية إضافية">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">إيراد استخدام أجهزة العمليات</td>
                                 <td><span class="badge bg-secondary font-monospace">4312112</span></td>
-                                <td>641 (قسم العمليات)</td>
+                                <td>113 (قسم النواظير)</td>
                                 <td>
                                     @if($surgery->medicalDevices->isNotEmpty())
                                         <button class="btn btn-xs btn-outline-warning text-dark py-0 px-2 fs-7" type="button" data-bs-toggle="collapse" data-bs-target="#devicesCollapse">
@@ -772,6 +1007,11 @@
                                            value="{{ $initDevicesCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'devices') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_devices" class="d-none"></tr>
                             @if($surgery->medicalDevices->isNotEmpty())
                                 <tr class="collapse" id="devicesCollapse">
                                     <td colspan="7" class="p-2 bg-warning bg-opacity-10">
@@ -808,11 +1048,18 @@
                             <tr>
                                 <td class="fw-bold">7</td>
                                 <td class="text-start ps-3 fw-bold text-danger">
-                                    <i class="fas fa-vial text-danger me-1"></i> التحاليل والفحوصات المخبرية
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-vial text-danger me-1"></i> التحاليل والفحوصات المخبرية</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0" onclick="addExtraLineItemRow('lab')" title="إضافة بند مختبر إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">إيراد قسم المختبر المركزي</td>
-                                <td><span class="badge bg-secondary font-monospace">431212</span></td>
-                                <td>642 (المختبر)</td>
+                                <td><span class="badge bg-secondary font-monospace">4312121</span></td>
+                                <td>21 (المختبر)</td>
                                 <td>
                                     @if($surgery->labTests->isNotEmpty())
                                         <button class="btn btn-xs btn-outline-danger py-0 px-2 fs-7" type="button" data-bs-toggle="collapse" data-bs-target="#labCollapse">
@@ -829,6 +1076,11 @@
                                            value="{{ $initLabCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'lab') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_lab" class="d-none"></tr>
                             @if($surgery->labTests->isNotEmpty())
                                 <tr class="collapse" id="labCollapse">
                                     <td colspan="7" class="p-2 bg-light">
@@ -873,26 +1125,42 @@
                             @endif
 
                             <!-- 8. الفحوصات الإشعاعية والسونار (مجموع مدمج مع Collapse) -->
-                            @if($surgery->radiologyTests->isNotEmpty() || $initRadCost > 0)
-                                <tr>
-                                    <td class="fw-bold">8</td>
-                                    <td class="text-start ps-3 fw-bold text-primary">
-                                        <i class="fas fa-x-ray text-primary me-1"></i> الفحوصات الإشعاعية والسونار (الأشعة)
-                                    </td>
-                                    <td class="text-start ps-2">إيراد قسم الأشعة والتصوير</td>
-                                    <td><span class="badge bg-secondary font-monospace">431213</span></td>
-                                    <td>644 (الأشعة)</td>
-                                    <td>
+                            <tr>
+                                <td class="fw-bold">8</td>
+                                <td class="text-start ps-3 fw-bold text-primary">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-x-ray text-primary me-1"></i> الفحوصات الإشعاعية والسونار (الأشعة)</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" onclick="addExtraLineItemRow('radiology')" title="إضافة بند أشعة إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="text-start ps-2">إيراد قسم الأشعة والتصوير</td>
+                                <td><span class="badge bg-secondary font-monospace">4312131</span></td>
+                                <td>22 (الأشعة)</td>
+                                <td>
+                                    @if($surgery->radiologyTests->isNotEmpty())
                                         <button class="btn btn-xs btn-outline-primary py-0 px-2 fs-7" type="button" data-bs-toggle="collapse" data-bs-target="#radCollapse">
                                             <i class="fas fa-list me-1"></i> الأشعة ({{ $surgery->radiologyTests->count() }})
                                         </button>
-                                    </td>
-                                    <td>
-                                        <input type="number" step="any" min="0" name="radiology_cost_share" id="radiology_cost_input"
-                                               class="form-control form-control-sm text-center sheet-input"
-                                               value="{{ $initRadCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
-                                    </td>
-                                </tr>
+                                    @else
+                                        <span class="text-muted fs-7">لا توجد أشعة</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <input type="number" step="any" min="0" name="radiology_cost_share" id="radiology_cost_input"
+                                           class="form-control form-control-sm text-center sheet-input"
+                                           value="{{ $initRadCost }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
+                                </td>
+                            </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'radiology') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_radiology" class="d-none"></tr>
+                            @if($surgery->radiologyTests->isNotEmpty())
                                 <tr class="collapse" id="radCollapse">
                                     <td colspan="7" class="p-2 bg-light">
                                         <div class="table-responsive">
@@ -935,11 +1203,18 @@
                             <tr>
                                 <td class="fw-bold">9</td>
                                 <td class="text-start ps-3">
-                                    <i class="fas fa-boxes-stacked text-secondary me-1"></i> كلفة المواد والمستلزمات المستخدمة (الصالة والردهة)
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-boxes-stacked text-secondary me-1"></i> كلفة المواد والمستلزمات المستخدمة (الصالة والردهة)</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraLineItemRow('consumables')" title="إضافة بند مستلزمات إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">استرداد كلفة مواد العمليات</td>
-                                <td><span class="badge bg-secondary font-monospace">3263 / 4312111</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td><span class="badge bg-secondary font-monospace">3263</span></td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td>
                                     @php
                                         $totalConsCount = $orConsumables->count() + $wardConsumables->count();
@@ -958,6 +1233,11 @@
                                            value="{{ $initOrConsumables }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'consumables') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_consumables" class="d-none"></tr>
                             @if($totalConsCount > 0)
                                 <tr class="collapse" id="consumablesCollapse">
                                     <td colspan="7" class="p-2 bg-light">
@@ -997,11 +1277,18 @@
                             <tr class="table-info bg-opacity-10">
                                 <td class="fw-bold">10</td>
                                 <td class="text-start ps-3 fw-bold text-dark">
-                                    <i class="fas fa-receipt text-info me-1"></i> متفرقات الكاشير وإضافات المستشفى (فتح طبلة / خدمات)
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-receipt text-info me-1"></i> متفرقات الكاشير وإضافات المستشفى (فتح طبلة / خدمات)</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-info text-dark rounded-pill px-2 py-0" onclick="addExtraLineItemRow('other_fees')" title="إضافة بند متفرقات إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">إيرادات وخدمات طبية أخرى</td>
                                 <td><span class="badge bg-secondary font-monospace">431218</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td>
                                     @if($surgery->extraServices->isNotEmpty())
                                         <button class="btn btn-xs btn-outline-info text-dark py-0 px-2 fs-7" type="button" data-bs-toggle="collapse" data-bs-target="#extraServicesCollapse">
@@ -1019,6 +1306,11 @@
                                            oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'other_fees') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_other_fees" class="d-none"></tr>
                             @if($surgery->extraServices->isNotEmpty())
                                 <tr class="collapse" id="extraServicesCollapse">
                                     <td colspan="7" class="p-2 bg-info bg-opacity-10">
@@ -1066,11 +1358,18 @@
                             <tr>
                                 <td class="fw-bold">11</td>
                                 <td class="text-start ps-3">
-                                    <i class="fas fa-door-open text-secondary me-1"></i> سعر الغرفة والإقامة الفندقية
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-door-open text-secondary me-1"></i> سعر الغرفة والإقامة الفندقية</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraLineItemRow('room')" title="إضافة بند إقامة إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">إيرادات الرقود والإقامة</td>
-                                <td><span class="badge bg-secondary font-monospace">431214</span></td>
-                                <td>651 (أجنحة الرقود)</td>
+                                <td><span class="badge bg-secondary font-monospace">4312141</span></td>
+                                <td>12 (أجنحة الرقود)</td>
                                 <td class="text-muted fs-7">
                                     غرفة: {{ $surgery->room?->room_number ?? '-' }} ({{ $roomDays }} يوم)
                                 </td>
@@ -1080,6 +1379,11 @@
                                            value="{{ $initRoomFee }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'room') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_room" class="d-none"></tr>
 
                             <!-- استقطاعات الضمان الصحي المؤسسية (15% ثابتة غير قابلة للتعديل) -->
                             @if($isHealthInsurance || $valHiBank > 0 || $valHiProfit > 0 || $valHiMisc > 0)
@@ -1234,11 +1538,18 @@
                             <tr class="table-success bg-opacity-10">
                                 <td class="fw-bold">12</td>
                                 <td class="text-start ps-3 fw-bold text-success">
-                                    <i class="fas fa-hospital me-1"></i> صالة العمليات الجراحية (حصة المستشفى)
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span><i class="fas fa-hospital me-1"></i> صالة العمليات الجراحية (حصة المستشفى)</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0" onclick="addExtraLineItemRow('or_fee')" title="إضافة تفصيل حصة صالة إضافية">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="text-start ps-2">إيراد أجور صالات العمليات الجراحية</td>
                                 <td><span class="badge bg-secondary font-monospace">4312111</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-success fs-7 fw-bold">إيراد الصالة</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="or_fee" id="or_fee"
@@ -1246,14 +1557,28 @@
                                            value="{{ $initOrFee }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'or_fee') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_or_fee" class="d-none"></tr>
 
                             <!-- 13. أخرى للمستشفى / تسويات متنوعة -->
                             <tr>
                                 <td class="fw-bold">13</td>
-                                <td class="text-start ps-3">أخرى للمستشفى / إيرادات إضافية متنوعة</td>
+                                <td class="text-start ps-3">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span>أخرى للمستشفى / إيرادات إضافية متنوعة</span>
+                                        @if(!$isLocked)
+                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="addExtraLineItemRow('hospital_share')" title="إضافة بند مستشفى إضافي">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
                                 <td class="text-start ps-2">إيرادات وخدمات طبية أخرى</td>
                                 <td><span class="badge bg-secondary font-monospace">431218</span></td>
-                                <td>641 (صالة العمليات)</td>
+                                <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">تسوية إضافية</td>
                                 <td>
                                     <input type="number" step="any" min="0" name="hospital_share" id="hospital_share"
@@ -1261,6 +1586,11 @@
                                            value="{{ $initHospitalShare }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                 </td>
                             </tr>
+                            @foreach(collect($savedExtraLineItems)->where('category', 'hospital_share') as $lRow)
+                                @php $lIdx = $extraLineIdxCounter++; @endphp
+                                @include('accountant.surgeries.partials.extra-line-row', ['idx' => $lIdx, 'row' => $lRow, 'isLocked' => $isLocked, 'orCostCenterText' => $orCostCenterText])
+                            @endforeach
+                            <tr id="anchor_line_hospital_share" class="d-none"></tr>
                         </tbody>
 
                         <!-- شريط المطابقة والمتبقي (Footer المطابق للصورة) -->
@@ -1315,6 +1645,8 @@
     document.addEventListener('DOMContentLoaded', function () {
         setupDoctorSearch('surgeon_search_input', 'surgeon_dropdown', 'surgeon_id', 'surgeon_account_display', 'header_surgeon_display');
         setupDoctorSearch('anesthesia_search_input', 'anesthesia_dropdown', 'anesthesiologist_id', 'anesthesia_account_display', null);
+        document.querySelectorAll('.extra-staff-search-input').forEach(initExtraStaffInput);
+        document.querySelectorAll('.extra-device-search-input').forEach(initExtraDeviceInput);
         recalcSheet();
     });
 
@@ -1440,7 +1772,17 @@
             companyCreditorsTotal += parseFloat(input.value) || 0;
         });
 
-        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant + hiBank + hiProfit + hiMisc + moiFee + companyCreditorsTotal;
+        let extraStaffTotal = 0;
+        document.querySelectorAll('.extra-staff-amount').forEach(input => {
+            extraStaffTotal += parseFloat(input.value) || 0;
+        });
+
+        let extraLinesTotal = 0;
+        document.querySelectorAll('.extra-line-amount').forEach(input => {
+            extraLinesTotal += parseFloat(input.value) || 0;
+        });
+
+        const subtotalOther = devices + lab + rad + consumables + extra + room + surgeon + anesthesia + surgAsst + anesAsst + attendant + hiBank + hiProfit + hiMisc + moiFee + companyCreditorsTotal + extraStaffTotal + extraLinesTotal;
         const remainingForOr = Math.max(0, totalPaid - subtotalOther);
 
         document.getElementById('surgeon_share').value = surgeon;
@@ -1581,5 +1923,248 @@
             }
         });
     })();
+
+    const doctorsDataset = @json($doctorsData ?? [], JSON_UNESCAPED_UNICODE);
+    const assistantsDataset = @json($assistantsData ?? [], JSON_UNESCAPED_UNICODE);
+    const medicalDevicesDataset = @json($medicalDevicesData ?? [], JSON_UNESCAPED_UNICODE);
+    const orCostCenterTextJs = @json($orCostCenterText ?? '111 (صالة العمليات)', JSON_UNESCAPED_UNICODE);
+
+    let nextExtraStaffIdx = {{ $extraStaffIdxCounter ?? 0 }};
+    let nextExtraLineIdx = {{ $extraLineIdxCounter ?? 0 }};
+
+    const staffRoleLabelsJs = {
+        surgeon: 'جراح إضافي',
+        anesthesiologist: 'طبيب تخدير إضافي',
+        surgical_assistant: 'مساعد جراح إضافي',
+        anesthesia_assistant: 'مساعد تخدير إضافي',
+        theater_attendant: 'معين صالة / قابلة إضافية'
+    };
+
+    const extraLineMetaJs = {
+        devices: { code: '4312112', cc: '113 (قسم النواظير)', title: 'جهاز / تقنية إضافية' },
+        lab: { code: '4312121', cc: '21 (المختبر الطبي)', title: 'تحليل مختبري إضافي' },
+        radiology: { code: '4312131', cc: '22 (الأشعة والسونار)', title: 'فحص أشعة / سونار إضافي' },
+        consumables: { code: '3263', cc: orCostCenterTextJs, title: 'مواد مستهلكة إضافية' },
+        other_fees: { code: '431218', cc: orCostCenterTextJs, title: 'متفرقات / خدمة إضافية' },
+        room: { code: '4312141', cc: '12 (الردهات)', title: 'أجور إقامة إضافية' },
+        or_fee: { code: '4312111', cc: orCostCenterTextJs, title: 'حصة صالة إضافية' },
+        hospital_share: { code: '431218', cc: orCostCenterTextJs, title: 'تسوية مستشفى إضافية' }
+    };
+
+    function addExtraStaffRow(role) {
+        const anchor = document.getElementById('anchor_staff_' + role);
+        if (!anchor) return;
+        const idx = nextExtraStaffIdx++;
+        const roleLabel = staffRoleLabelsJs[role] || 'كادر طبي إضافي';
+
+        const tr = document.createElement('tr');
+        tr.className = 'dynamic-extra-staff-row bg-primary bg-opacity-10';
+        tr.innerHTML = `
+            <td class="fw-bold text-primary">+</td>
+            <td class="text-start ps-3">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">${escapeHtmlCompany(roleLabel)}</span>
+                <input type="hidden" name="extra_staff[${idx}][role]" value="${escapeHtmlCompany(role)}">
+                <input type="text" name="extra_staff[${idx}][note]" class="form-control form-control-sm" placeholder="صفة / ملاحظة (اختياري)...">
+            </td>
+            <td class="text-start ps-2 position-relative">
+                <input type="hidden" name="extra_staff[${idx}][doctor_id]" class="extra-staff-doc-id" value="">
+                <input type="hidden" name="extra_staff[${idx}][assistant_id]" class="extra-staff-asst-id" value="">
+                <input type="text" name="extra_staff[${idx}][name]" class="form-control form-control-sm fw-bold extra-staff-search-input"
+                       data-role="${escapeHtmlCompany(role)}" placeholder="ابحث بالاسم..." autocomplete="off">
+                <div class="list-group position-absolute w-100 shadow border mt-1 d-none extra-staff-dropdown" style="z-index: 1060; max-height: 200px; overflow-y: auto;"></div>
+            </td>
+            <td><span class="badge bg-secondary font-monospace">232141</span></td>
+            <td>${escapeHtmlCompany(orCostCenterTextJs)}</td>
+            <td>
+                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="removeDynamicSubRow(this)">
+                    <i class="fas fa-trash-alt me-1"></i> حذف
+                </button>
+            </td>
+            <td>
+                <input type="number" step="any" min="0" name="extra_staff[${idx}][amount]"
+                       class="form-control form-control-sm text-center fw-bold text-primary sheet-input extra-staff-amount"
+                       value="0" oninput="recalcSheet()">
+            </td>
+        `;
+        anchor.parentNode.insertBefore(tr, anchor);
+        const searchInput = tr.querySelector('.extra-staff-search-input');
+        if (searchInput) {
+            initExtraStaffInput(searchInput);
+            searchInput.focus();
+        }
+        recalcSheet();
+    }
+
+    function initExtraStaffInput(input) {
+        if (!input || input.readOnly) return;
+        const cell = input.closest('td');
+        const dropdown = cell?.querySelector('.extra-staff-dropdown');
+        const docHidden = cell?.querySelector('.extra-staff-doc-id');
+        const asstHidden = cell?.querySelector('.extra-staff-asst-id');
+        const role = input.dataset.role || 'surgeon';
+        if (!dropdown) return;
+
+        const isDoctorRole = (role === 'surgeon' || role === 'anesthesiologist');
+        const sourceList = isDoctorRole
+            ? doctorsDataset
+            : assistantsDataset.filter(a => {
+                if (role === 'surgical_assistant') return a.type === 'surgical' || !a.type;
+                if (role === 'anesthesia_assistant') return a.type === 'anesthesia' || !a.type;
+                if (role === 'theater_attendant') return a.type === 'theater_attendant' || !a.type;
+                return true;
+            });
+
+        function render(query) {
+            const q = (query || '').trim().toLowerCase();
+            const matches = sourceList.filter(item => {
+                if (!q) return true;
+                return (item.name || '').toLowerCase().includes(q) || (item.spec || '').toLowerCase().includes(q);
+            }).slice(0, 15);
+
+            if (matches.length === 0) {
+                dropdown.innerHTML = '<div class="list-group-item text-muted small">لا توجد نتائج مطابقة (يمكنك كتابة الاسم مباشرة)</div>';
+                dropdown.classList.remove('d-none');
+                return;
+            }
+
+            dropdown.innerHTML = matches.map(item => `
+                <button type="button" class="list-group-item list-group-item-action py-1 px-2 small extra-staff-pick"
+                        data-id="${item.id}" data-name="${escapeHtmlCompany(item.name)}">
+                    <div class="fw-bold text-dark">${escapeHtmlCompany(item.name)}</div>
+                    ${item.spec ? `<small class="text-muted">${escapeHtmlCompany(item.spec)}</small>` : ''}
+                </button>
+            `).join('');
+
+            dropdown.classList.remove('d-none');
+            dropdown.querySelectorAll('.extra-staff-pick').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const id = this.dataset.id;
+                    const name = this.dataset.name;
+                    input.value = name;
+                    if (isDoctorRole && docHidden) docHidden.value = id;
+                    if (!isDoctorRole && asstHidden) asstHidden.value = id;
+                    dropdown.classList.add('d-none');
+                    const amt = input.closest('tr')?.querySelector('.extra-staff-amount');
+                    if (amt) { amt.focus(); amt.select(); }
+                });
+            });
+        }
+
+        input.addEventListener('focus', () => render(input.value));
+        input.addEventListener('input', () => {
+            if (docHidden) docHidden.value = '';
+            if (asstHidden) asstHidden.value = '';
+            render(input.value);
+        });
+        document.addEventListener('click', (e) => {
+            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                dropdown.classList.add('d-none');
+            }
+        });
+    }
+
+    function addExtraLineItemRow(category) {
+        const anchor = document.getElementById('anchor_line_' + category);
+        if (!anchor) return;
+        const idx = nextExtraLineIdx++;
+        const meta = extraLineMetaJs[category] || extraLineMetaJs.other_fees;
+        const isDevice = (category === 'devices');
+
+        const tr = document.createElement('tr');
+        tr.className = 'dynamic-extra-line-row bg-light';
+        tr.innerHTML = `
+            <td class="fw-bold text-secondary">+</td>
+            <td class="text-start ps-3 position-relative">
+                <span class="badge bg-secondary-subtle text-dark border mb-1">${escapeHtmlCompany(meta.title)}</span>
+                <input type="hidden" name="extra_line_items[${idx}][category]" value="${escapeHtmlCompany(category)}">
+                <input type="hidden" name="extra_line_items[${idx}][device_id]" class="extra-line-device-id" value="">
+                <input type="text" name="extra_line_items[${idx}][label]"
+                       class="form-control form-control-sm ${isDevice ? 'extra-device-search-input' : ''}"
+                       placeholder="${isDevice ? 'ابحث باسم الجهاز أو اكتب البيان...' : 'اكتب البيان / التفصيل...'}" autocomplete="off">
+                ${isDevice ? '<div class="list-group position-absolute w-100 shadow border mt-1 d-none extra-device-dropdown" style="z-index: 1060; max-height: 200px; overflow-y: auto;"></div>' : ''}
+            </td>
+            <td class="text-start ps-2 text-muted fs-7">${escapeHtmlCompany(meta.title)}</td>
+            <td><span class="badge bg-secondary font-monospace">${escapeHtmlCompany(meta.code)}</span></td>
+            <td>${escapeHtmlCompany(meta.cc)}</td>
+            <td>
+                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="removeDynamicSubRow(this)">
+                    <i class="fas fa-trash-alt me-1"></i> حذف
+                </button>
+            </td>
+            <td>
+                <input type="number" step="any" min="0" name="extra_line_items[${idx}][amount]"
+                       class="form-control form-control-sm text-center fw-bold sheet-input extra-line-amount"
+                       value="0" oninput="recalcSheet()">
+            </td>
+        `;
+        anchor.parentNode.insertBefore(tr, anchor);
+        if (isDevice) {
+            const devInput = tr.querySelector('.extra-device-search-input');
+            if (devInput) {
+                initExtraDeviceInput(devInput);
+                devInput.focus();
+            }
+        } else {
+            const labelInput = tr.querySelector('input[type="text"]');
+            if (labelInput) labelInput.focus();
+        }
+        recalcSheet();
+    }
+
+    function initExtraDeviceInput(input) {
+        if (!input || input.readOnly) return;
+        const cell = input.closest('td');
+        const dropdown = cell?.querySelector('.extra-device-dropdown');
+        const devHidden = cell?.querySelector('.extra-line-device-id');
+        if (!dropdown) return;
+
+        function render(query) {
+            const q = (query || '').trim().toLowerCase();
+            const matches = medicalDevicesDataset.filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.type || '').toLowerCase().includes(q)).slice(0, 15);
+            if (matches.length === 0) {
+                dropdown.classList.add('d-none');
+                return;
+            }
+            dropdown.innerHTML = matches.map(d => `
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1 px-2 small extra-device-pick"
+                        data-id="${d.id}" data-name="${escapeHtmlCompany(d.name)}" data-price="${d.usage_price}">
+                    <span>${escapeHtmlCompany(d.name)}</span>
+                    <span class="badge bg-warning text-dark font-monospace">${new Intl.NumberFormat().format(d.usage_price)} د.ع</span>
+                </button>
+            `).join('');
+            dropdown.classList.remove('d-none');
+            dropdown.querySelectorAll('.extra-device-pick').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    input.value = this.dataset.name;
+                    if (devHidden) devHidden.value = this.dataset.id;
+                    const amt = input.closest('tr')?.querySelector('.extra-line-amount');
+                    if (amt && (parseFloat(amt.value) || 0) <= 0) {
+                        amt.value = parseFloat(this.dataset.price) || 0;
+                    }
+                    dropdown.classList.add('d-none');
+                    recalcSheet();
+                });
+            });
+        }
+
+        input.addEventListener('focus', () => render(input.value));
+        input.addEventListener('input', () => {
+            if (devHidden) devHidden.value = '';
+            render(input.value);
+        });
+        document.addEventListener('click', (e) => {
+            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                dropdown.classList.add('d-none');
+            }
+        });
+    }
+
+    function removeDynamicSubRow(btn) {
+        const row = btn.closest('tr');
+        if (row) {
+            row.remove();
+            recalcSheet();
+        }
+    }
 </script>
 @endsection

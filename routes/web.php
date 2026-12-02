@@ -171,13 +171,25 @@ Route::withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    // إدارة العيادات (استثناء index لأنه متاح للجميع)
+    // إدارة العيادات والأقسام وصالات العمليات (استثناء index لأنه متاح للجميع)
     Route::get('/departments/admin', [DepartmentController::class, 'index'])
         ->name('departments.admin');
     Route::get('/departments/list', [DepartmentController::class, 'index'])
         ->name('departments.index');
     Route::get('/departments/managers/search', [DepartmentController::class, 'searchManagers'])
         ->name('departments.managers.search');
+    Route::post('/departments/or-locations', [DepartmentController::class, 'storeOrLocation'])
+        ->name('departments.or-locations.store');
+    Route::patch('/departments/or-locations/{location}', [DepartmentController::class, 'updateOrLocation'])
+        ->name('departments.or-locations.update');
+    Route::delete('/departments/or-locations/{location}', [DepartmentController::class, 'destroyOrLocation'])
+        ->name('departments.or-locations.destroy');
+    Route::post('/departments/theaters', [DepartmentController::class, 'storeTheater'])
+        ->name('departments.theaters.store');
+    Route::patch('/departments/theaters/{theater}', [DepartmentController::class, 'updateTheater'])
+        ->name('departments.theaters.update');
+    Route::delete('/departments/theaters/{theater}', [DepartmentController::class, 'destroyTheater'])
+        ->name('departments.theaters.destroy');
     Route::resource('departments', DepartmentController::class)->except(['index']);
 
     // إدارة الأطباء

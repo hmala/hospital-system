@@ -203,7 +203,7 @@
                         <i class="fas fa-exclamation-triangle text-warning fa-lg"></i>
                         <span style="font-size: 11.5px;">
                             <strong>{{ __('قاعدة مالية ثابتة:') }}</strong>
-                            {{ __('استدعاء الطبيب الزائر الخارجي والخدمات الفندقية الإضافية تُحسب دائماً نقداً (كاش 100%) على ذمة المريض ولا تدخل ضمن تغطية أو مطالبات هيئة الضمان الصحي.') }}
+                            {{ __('استدعاء الطبيب الزائر الخارجي والخدمات الفندقية الإضافية تُحسب دائماً نقداً (كاش 100%) على ذمة المريض ولا تدخل ضمن تغطية الضمان الصحي أو ضمان قوى الأمن الداخلي.') }}
                         </span>
                     </div>
                 </div>
@@ -248,7 +248,7 @@ function openConvertInsuranceModal(data) {
     document.getElementById('convertModalBabyTitle').textContent = `حالة: ${data.baby_title || 'طفل خديج'} (حجز #${data.id})`;
 
     // تعيين نوع التأمين
-    const currentType = data.insurance_type || (data.is_insured ? 'hi' : 'none');
+    const currentType = data.target_type || data.insurance_type || (data.is_insured ? 'hi' : 'none');
     const radioHi = document.getElementById('ins_type_hi');
     const radioMoi = document.getElementById('ins_type_moi');
     const radioNone = document.getElementById('ins_type_none');
@@ -271,7 +271,7 @@ function openConvertInsuranceModal(data) {
     document.getElementById('convert_insurance_card_no').value = data.insurance_card_no || '';
     document.getElementById('convert_encounter_number').value = data.encounter_number || '';
     document.getElementById('convert_custom_copay_percentage').value = (data.custom_copay_percentage !== null && data.custom_copay_percentage !== undefined) ? data.custom_copay_percentage : '';
-    if (data.moi_copay_percentage == 15) {
+    if (Number(data.moi_copay_percentage) === 15) {
         document.getElementById('convert_moi_copay_15').checked = true;
     } else {
         document.getElementById('convert_moi_copay_0').checked = true;
@@ -280,7 +280,7 @@ function openConvertInsuranceModal(data) {
     document.getElementById('convert_notes').value = '';
 
     // فتح المودال
-    const modal = new bootstrap.Modal(modalEl);
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     modal.show();
 }
 

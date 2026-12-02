@@ -87,7 +87,30 @@
         <div class="col-4">
             <span class="text-muted">نوع العملية:</span>
             <strong class="text-primary">{{ $surgery->surgery_type }}</strong>
+            @php
+                $printIncludedOps = $surgery->settlement ? ($surgery->settlement->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
+                $printCombinedAddOps = !empty($printIncludedOps)
+                    ? $surgery->additionalOperations->whereIn('id', $printIncludedOps)
+                    : collect();
+            @endphp
+            @if($printCombinedAddOps->isNotEmpty())
+                <div class="small text-dark">+ {{ $printCombinedAddOps->pluck('surgicalOperation.name')->filter()->join(' + ') }}</div>
+            @endif
         </div>
+        @if($surgery->location || $surgery->operationTheater)
+            @php $printOrCc = $surgery->resolveOrCostCenter(); @endphp
+            <div class="col-12">
+                <span class="text-muted">صالة العمليات ومركز الكلفة:</span>
+                <strong>{{ $surgery->location?->name ?? $surgery->operationTheater?->name }}</strong>
+                @if($printOrCc)
+                    — <span class="badge bg-secondary font-monospace">[{{ $printOrCc->code }}] {{ $printOrCc->name }}</span>
+                @endif
+                @if($surgery->medicalDevices->isNotEmpty())
+                    | <span class="text-muted">الأجهزة:</span>
+                    <strong>{{ $surgery->medicalDevices->pluck('name')->join('، ') }}</strong>
+                @endif
+            </div>
+        @endif
         <div class="col-4">
             <span class="text-muted">الطبيب الجراح:</span>
             <strong>{{ $surgery->settlement?->surgeon?->name ?? $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}</strong>
@@ -118,6 +141,8 @@
     @php
         $st = $surgery->settlement;
         $dist = $st ? $st->getNormalizedDistribution() : [];
+        $printCc = $surgery->resolveOrCostCenter();
+        $printCcLabel = $printCc ? ('مركز كلفة '.$printCc->code.' ('.$printCc->name.')') : 'مركز كلفة 111 (صالة العمليات)';
         $rowIndex = 1;
     @endphp
     <h6 class="fw-bold mb-2">جدول توزيع وتصفية المستحقات المالية (بالدينار العراقي):</h6>
@@ -169,6 +194,31 @@
                     <td>{{ number_format($dist['theater_attendant_share']) }}</td>
                 </tr>
             @endif
+            @php
+                $printRoleLabels = [
+                    'surgeon' => 'جراح إضافي',
+                    'anesthesiologist' => 'طبيب تخدير إضافي',
+                    'surgical_assistant' => 'مساعد جراح إضافي',
+                    'anesthesia_assistant' => 'مساعد تخدير إضافي',
+                    'theater_attendant' => 'معين صالة / قابلة إضافية',
+                ];
+            @endphp
+            @foreach($dist['extra_staff'] ?? [] as $staffItem)
+                @if(($staffItem['amount'] ?? 0) > 0)
+                    <tr>
+                        <td>{{ $rowIndex++ }}</td>
+                        <td class="text-start ps-3 fw-bold">
+                            {{ $printRoleLabels[$staffItem['role'] ?? 'surgeon'] ?? 'كادر إضافي' }}
+                            @if(!empty($staffItem['note']))
+                                <small class="text-muted">({{ $staffItem['note'] }})</small>
+                            @endif
+                        </td>
+                        <td><span class="font-monospace">232141</span></td>
+                        <td>{{ $staffItem['name'] }}</td>
+                        <td class="fw-bold">{{ number_format($staffItem['amount']) }}</td>
+                    </tr>
+                @endif
+            @endforeach
             <tr>
                 <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3">أجور الناظور والأجهزة التخصصية</td>
@@ -273,7 +323,7 @@
                 <td>{{ $rowIndex++ }}</td>
                 <td class="text-start ps-3 fw-bold">أجور صالة العمليات (حصة المستشفى)</td>
                 <td><span class="font-monospace">4312111</span></td>
-                <td>مركز كلفة 111 (صالة العمليات)</td>
+                <td>{{ $printCcLabel }}</td>
                 <td class="fw-bold">{{ number_format($dist['or_fee'] ?? 0) }}</td>
             </tr>
             @if(($dist['hospital_share'] ?? 0) > 0)
@@ -281,10 +331,34 @@
                     <td>{{ $rowIndex++ }}</td>
                     <td class="text-start ps-3">أخرى للمستشفى / إيرادات إضافية متنوعة</td>
                     <td><span class="font-monospace">431218</span></td>
-                    <td>مركز كلفة 111</td>
+                    <td>{{ $printCcLabel }}</td>
                     <td>{{ number_format($dist['hospital_share']) }}</td>
                 </tr>
             @endif
+            @php
+                $printLineMeta = [
+                    'devices' => ['code' => '4312112', 'cc' => 'مركز كلفة 113 (قسم النواظير)', 'title' => 'أجهزة تخصصية إضافية'],
+                    'lab' => ['code' => '4312121', 'cc' => 'مركز كلفة 21 (المختبر الطبي)', 'title' => 'تحاليل مخبرية إضافية'],
+                    'radiology' => ['code' => '4312131', 'cc' => 'مركز كلفة 22 (الأشعة والسونار)', 'title' => 'أشعة إضافية'],
+                    'consumables' => ['code' => '3263', 'cc' => $printCcLabel, 'title' => 'مواد مستهلكة إضافية'],
+                    'room' => ['code' => '4312141', 'cc' => 'مركز كلفة 12 (الردهات)', 'title' => 'إقامة إضافية'],
+                    'or_fee' => ['code' => '4312111', 'cc' => $printCcLabel, 'title' => 'حصة صالة إضافية'],
+                    'other_fees' => ['code' => '431218', 'cc' => $printCcLabel, 'title' => 'متفرقات إضافية'],
+                    'hospital_share' => ['code' => '431218', 'cc' => $printCcLabel, 'title' => 'تسوية مستشفى إضافية'],
+                ];
+            @endphp
+            @foreach($dist['extra_line_items'] ?? [] as $lItem)
+                @if(($lItem['amount'] ?? 0) > 0)
+                    @php $lMeta = $printLineMeta[$lItem['category'] ?? 'other_fees'] ?? $printLineMeta['other_fees']; @endphp
+                    <tr>
+                        <td>{{ $rowIndex++ }}</td>
+                        <td class="text-start ps-3">{{ $lItem['label'] !== '' ? $lItem['label'] : $lMeta['title'] }}</td>
+                        <td><span class="font-monospace">{{ $lMeta['code'] }}</span></td>
+                        <td>{{ $lMeta['cc'] }}</td>
+                        <td>{{ number_format($lItem['amount']) }}</td>
+                    </tr>
+                @endif
+            @endforeach
         </tbody>
         <tfoot class="table-light fs-6">
             <tr class="fw-bold border-top border-2">

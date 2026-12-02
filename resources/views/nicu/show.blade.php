@@ -110,39 +110,50 @@
                         </button>
                     @endif
 
-                    @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
+                    @if(auth()->check() && (auth()->user()->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('convert nicu insurance')))
                         @if(!$isDischarged)
+                            @php
+                                $nicuConvertPayload = [
+                                    'id' => $reservation->id,
+                                    'baby_title' => $reservation->baby_title,
+                                    'insurance_type' => $reservation->insurance_type,
+                                    'policy_category' => $reservation->policy_category ?: 'E',
+                                    'insurance_card_no' => $reservation->insurance_card_no,
+                                    'moi_insurance_card_no' => $reservation->insurance_card_no,
+                                    'encounter_number' => $reservation->encounter_number,
+                                    'moi_copay_percentage' => $reservation->moi_copay_percentage ?? 0,
+                                    'custom_copay_percentage' => $reservation->custom_copay_percentage,
+                                    'is_insured' => $reservation->is_insured,
+                                ];
+                            @endphp
                             @if($reservation->is_insured)
-                                <button type="button" 
-                                        class="btn btn-sm btn-success shadow-sm fw-bold" 
-                                        onclick="openConvertInsuranceModal({{ json_encode([
-                                            'id' => $reservation->id,
-                                            'baby_title' => $reservation->baby_title,
-                                            'insurance_type' => $reservation->insurance_type,
-                                            'policy_category' => $reservation->policy_category ?: 'E',
-                                            'insurance_card_no' => $reservation->insurance_card_no,
-                                            'encounter_number' => $reservation->encounter_number,
-                                            'is_insured' => true,
-                                        ]) }})">
-                                    <i class="fas fa-shield-alt me-1"></i> {{ __('تعديل بيانات الضمان') }} ({{ $reservation->policy_category ?: 'E' }})
-                                </button>
+                                @if($reservation->insurance_type === 'moi')
+                                    <button type="button"
+                                            class="btn btn-sm btn-info text-white shadow-sm fw-bold"
+                                            onclick="openConvertInsuranceModal({{ json_encode($nicuConvertPayload) }})">
+                                        <i class="fas fa-id-badge me-1"></i> {{ __('تعديل ضمان الداخلية') }} ({{ (int)($reservation->moi_copay_percentage ?? 0) }}%)
+                                    </button>
+                                @else
+                                    <button type="button"
+                                            class="btn btn-sm btn-success shadow-sm fw-bold"
+                                            onclick="openConvertInsuranceModal({{ json_encode($nicuConvertPayload) }})">
+                                        <i class="fas fa-shield-alt me-1"></i> {{ __('تعديل بيانات الضمان') }} ({{ $reservation->policy_category ?: 'E' }})
+                                    </button>
+                                @endif
                             @else
-                                <button type="button" 
-                                        class="btn btn-sm btn-warning text-dark shadow-sm fw-bold" 
-                                        onclick="openConvertInsuranceModal({{ json_encode([
-                                            'id' => $reservation->id,
-                                            'baby_title' => $reservation->baby_title,
-                                            'insurance_type' => 'hi',
-                                            'policy_category' => $reservation->policy_category ?: 'E',
-                                            'insurance_card_no' => $reservation->insurance_card_no,
-                                            'encounter_number' => $reservation->encounter_number,
-                                            'is_insured' => false,
-                                        ]) }})">
+                                <button type="button"
+                                        class="btn btn-sm btn-warning text-dark shadow-sm fw-bold"
+                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($nicuConvertPayload, ['target_type' => 'hi'])) }})">
                                     <i class="fas fa-shield-alt me-1"></i> {{ __('تحويل إلى الضمان الصحي') }}
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-info text-white shadow-sm fw-bold"
+                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($nicuConvertPayload, ['target_type' => 'moi'])) }})">
+                                    <i class="fas fa-id-badge me-1"></i> {{ __('تحويل إلى ضمان الداخلية') }}
                                 </button>
                             @endif
                         @endif
-                    @endcanany
+                    @endif
                 </div>
                 <div>
                     @if($reservation->status === 'admitted')
@@ -455,32 +466,43 @@
                                     </div>
                                 </div>
 
+                                @php
+                                    $stripConvertPayload = [
+                                        'id' => $reservation->id,
+                                        'baby_title' => $reservation->baby_title,
+                                        'insurance_type' => $reservation->insurance_type,
+                                        'policy_category' => $reservation->policy_category ?: 'E',
+                                        'insurance_card_no' => $reservation->insurance_card_no,
+                                        'moi_insurance_card_no' => $reservation->insurance_card_no,
+                                        'encounter_number' => $reservation->encounter_number,
+                                        'moi_copay_percentage' => $reservation->moi_copay_percentage ?? 0,
+                                        'custom_copay_percentage' => $reservation->custom_copay_percentage,
+                                        'is_insured' => $reservation->is_insured,
+                                    ];
+                                    $canConvertNicuInsurance = auth()->check() && (auth()->user()->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('convert nicu insurance'));
+                                @endphp
                                 @if($reservation->is_insured)
                                     <div class="mt-2 p-2 bg-info bg-opacity-10 rounded border border-info small text-info-emphasis d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div class="d-flex align-items-center gap-2">
-                                            <i class="fas fa-shield-alt text-primary fa-lg"></i>
+                                            <i class="fas {{ $reservation->insurance_type === 'moi' ? 'fa-id-badge text-info' : 'fa-shield-alt text-primary' }} fa-lg"></i>
                                             <div>
-                                                <strong>{{ __('تغطية الضمان الصحي:') }}</strong>
-                                                <span>{{ __('الفئة') }} ({{ $reservation->policy_category ?: 'E' }}) - {{ $reservation->insurance_card_no ? __('بطاقة رقم: ') . $reservation->insurance_card_no : __('بطاقة قيد التوثيق') }}</span>
-                                                <small class="text-muted d-block">{{ $reservation->gestational_weeks ? __('مربوط آلياً بمصفوفة الضمان لعمر: ') . $reservation->gestational_weeks . __(' أسبوعاً') : __('يرجى توثيق عمر الحمل لتفعيل شرائح التحمل') }}</small>
+                                                @if($reservation->insurance_type === 'moi')
+                                                    <strong>{{ __('تغطية ضمان قوى الأمن الداخلي (الداخلية):') }}</strong>
+                                                    <span>{{ __('نسبة تحمل المريض') }} ({{ (int)($reservation->moi_copay_percentage ?? 0) }}%) - {{ $reservation->insurance_card_no ? __('هوية رقم: ') . $reservation->insurance_card_no : __('هوية قيد التوثيق') }}</span>
+                                                    <small class="text-muted d-block">{{ __('يتم احتساب الإقامة والأوامر الطبية حسب تسعيرة الداخلية ونسبة التحمل المعتمدة.') }}</small>
+                                                @else
+                                                    <strong>{{ __('تغطية الضمان الصحي:') }}</strong>
+                                                    <span>{{ __('الفئة') }} ({{ $reservation->policy_category ?: 'E' }}) - {{ $reservation->insurance_card_no ? __('بطاقة رقم: ') . $reservation->insurance_card_no : __('بطاقة قيد التوثيق') }}</span>
+                                                    <small class="text-muted d-block">{{ $reservation->gestational_weeks ? __('مربوط آلياً بمصفوفة الضمان لعمر: ') . $reservation->gestational_weeks . __(' أسبوعاً') : __('يرجى توثيق عمر الحمل لتفعيل شرائح التحمل') }}</small>
+                                                @endif
                                             </div>
                                         </div>
-                                        @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
-                                            @if(!$isDischarged)
-                                                <button type="button" class="btn btn-sm btn-outline-primary px-3 shadow-xs" 
-                                                        onclick="openConvertInsuranceModal({{ json_encode([
-                                                            'id' => $reservation->id,
-                                                            'baby_title' => $reservation->baby_title,
-                                                            'insurance_type' => $reservation->insurance_type,
-                                                            'policy_category' => $reservation->policy_category ?: 'E',
-                                                            'insurance_card_no' => $reservation->insurance_card_no,
-                                                            'encounter_number' => $reservation->encounter_number,
-                                                            'is_insured' => true,
-                                                        ]) }})">
-                                                    <i class="fas fa-edit me-1"></i> {{ __('تعديل بيانات الضمان') }}
-                                                </button>
-                                            @endif
-                                        @endcanany
+                                        @if($canConvertNicuInsurance && !$isDischarged)
+                                            <button type="button" class="btn btn-sm {{ $reservation->insurance_type === 'moi' ? 'btn-outline-info' : 'btn-outline-primary' }} px-3 shadow-xs"
+                                                    onclick="openConvertInsuranceModal({{ json_encode($stripConvertPayload) }})">
+                                                <i class="fas fa-edit me-1"></i> {{ $reservation->insurance_type === 'moi' ? __('تعديل ضمان الداخلية') : __('تعديل بيانات الضمان') }}
+                                            </button>
+                                        @endif
                                     </div>
                                 @else
                                     <div class="mt-2 p-2 bg-light rounded border small text-muted d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -491,22 +513,18 @@
                                                 <span>{{ __('نقدي كامل (كاش) - الحساب على نفقة الأهل 100%') }}</span>
                                             </div>
                                         </div>
-                                        @canany(['convert nicu insurance', 'manage incubator reservations', 'manage nicu clinical'])
-                                            @if(!$isDischarged)
-                                                <button type="button" class="btn btn-sm btn-outline-primary px-3 shadow-xs fw-bold" 
-                                                        onclick="openConvertInsuranceModal({{ json_encode([
-                                                            'id' => $reservation->id,
-                                                            'baby_title' => $reservation->baby_title,
-                                                            'insurance_type' => 'hi',
-                                                            'policy_category' => $reservation->policy_category ?: 'E',
-                                                            'insurance_card_no' => $reservation->insurance_card_no,
-                                                            'encounter_number' => $reservation->encounter_number,
-                                                            'is_insured' => false,
-                                                        ]) }})">
+                                        @if($canConvertNicuInsurance && !$isDischarged)
+                                            <div class="d-flex gap-2 flex-wrap">
+                                                <button type="button" class="btn btn-sm btn-outline-primary px-3 shadow-xs fw-bold"
+                                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($stripConvertPayload, ['target_type' => 'hi'])) }})">
                                                     <i class="fas fa-shield-alt me-1"></i> {{ __('تحويل إلى الضمان الصحي') }}
                                                 </button>
-                                            @endif
-                                        @endcanany
+                                                <button type="button" class="btn btn-sm btn-outline-info px-3 shadow-xs fw-bold"
+                                                        onclick="openConvertInsuranceModal({{ json_encode(array_merge($stripConvertPayload, ['target_type' => 'moi'])) }})">
+                                                    <i class="fas fa-id-badge me-1"></i> {{ __('تحويل إلى ضمان الداخلية') }}
+                                                </button>
+                                            </div>
+                                        @endif
                                     </div>
                                 @endif
                             </div>
