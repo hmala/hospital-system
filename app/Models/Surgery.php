@@ -808,12 +808,6 @@ class Surgery extends Model
                 'name' => 'اجور فتح طبلة',
                 'default_price' => 10000,
             ],
-            [
-                'match' => fn ($q) => $q->where(fn ($sub) => $sub->where('name', 'like', '%فندق%')->orWhere('name', 'like', '%إقامة%')),
-                'fallback_id' => 5,
-                'name' => 'خدمات فندقية',
-                'default_price' => 30000,
-            ],
         ];
 
         foreach ($servicesConfig as $cfg) {

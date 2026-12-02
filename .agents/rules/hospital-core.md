@@ -34,3 +34,4 @@ Avoid running broad file scans (`grep_search` or `list_dir`). Target these files
    - Exact file paths and code locations (تحديد أماكن الأكواد والملفات المعنية بدقة).
    - Schema and logic flow (الجداول والبيانات المتأثرة).
    - Discuss and wait for explicit user alignment before writing or executing code.
+7. **ICD-10 Searchable Dropdown Standard (معيار القوائم المنسدلة الذكية)**: Always build dropdown selectors in the system using the ICD-10-style instant searchable autocomplete pattern (`input-group` + instant filter + clear `×` button + toggle `▼` button + floating `list-group` + hidden ID input) instead of plain static `<select>` elements.

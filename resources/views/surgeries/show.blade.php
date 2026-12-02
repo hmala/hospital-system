@@ -1418,18 +1418,24 @@
                                     </div>
 
                                     @if($canManageExtraServices)
-                                        <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border">
+                                        <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
                                             @csrf
                                             <div class="col-md-4">
-                                                <label for="surgery_extra_service_id" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
-                                                <select name="service_id" id="surgery_extra_service_id" class="form-select form-select-sm" required onchange="const opt = this.options[this.selectedIndex]; const p = opt ? opt.getAttribute('data-price') : ''; if (p !== null && p !== '') { document.getElementById('surgery_extra_service_price').value = p; }">
-                                                    <option value="">{{ __('-- اختر خدمة إضافية --') }}</option>
-                                                    @foreach($availableExtraServices as $svc)
-                                                        <option value="{{ $svc->id }}" data-price="{{ (float) $svc->default_price }}">
-                                                            {{ $svc->name }} ({{ number_format((float) $svc->default_price, 0) }} {{ __('د.ع') }})
-                                                        </option>
-                                                    @endforeach
-                                                </select>
+                                                <label for="extra_service_search" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
+                                                <div class="position-relative" id="extraServiceAutocompleteWrapper">
+                                                    <input type="hidden" name="service_id" id="surgery_extra_service_id" value="">
+                                                    <div class="input-group input-group-sm">
+                                                        <span class="input-group-text bg-white text-warning"><i class="fas fa-concierge-bell"></i></span>
+                                                        <input type="text" id="extra_service_search" class="form-control form-control-sm border-warning" autocomplete="off" placeholder="{{ __('ابحث أو اختر خدمة إضافية...') }}">
+                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearExtraServiceBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-warning text-dark" id="toggleExtraServiceMenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="extraServicesMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                                </div>
                                             </div>
                                             <div class="col-md-2">
                                                 <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
@@ -3771,6 +3777,94 @@
     window.openSwapRoomModal = openSwapRoomModal;
 
     // ================= منظومة القائمة المنسدلة الذكية لمساعد الجراح (مثل التصنيف الدولي للأمراض) =================
+    window.availableExtraServicesData = {!! json_encode(collect($availableExtraServices ?? [])->map(function($svc) {
+        return [
+            'id' => $svc->id,
+            'name' => $svc->name,
+            'price' => (float) $svc->default_price,
+            'category_label' => $svc->category_label ?? '',
+        ];
+    })->values(), JSON_UNESCAPED_UNICODE) !!};
+
+    (function setupExtraServiceAutocomplete() {
+        const searchInput = document.getElementById('extra_service_search');
+        const hiddenIdInput = document.getElementById('surgery_extra_service_id');
+        const priceInput = document.getElementById('surgery_extra_service_price');
+        const menu = document.getElementById('extraServicesMenu');
+        const clearBtn = document.getElementById('clearExtraServiceBtn');
+        const toggleBtn = document.getElementById('toggleExtraServiceMenuBtn');
+        const wrapper = document.getElementById('extraServiceAutocompleteWrapper');
+
+        if (!searchInput || !hiddenIdInput || !menu) return;
+
+        function renderExtraServiceOptions(filterText = '') {
+            const query = (filterText || '').trim().toLowerCase();
+            const list = window.availableExtraServicesData || [];
+            const matched = list.filter(item => {
+                const name = (item.name || '').toLowerCase();
+                const cat = (item.category_label || '').toLowerCase();
+                return !query || name.includes(query) || cat.includes(query);
+            });
+
+            if (matched.length === 0) {
+                menu.innerHTML = `<div class="p-2.5 text-center text-muted small">{{ __('لا توجد خدمة مطابقة') }}</div>`;
+                menu.style.display = 'block';
+                return;
+            }
+
+            menu.innerHTML = matched.map(item => `
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1.5 px-2.5 extra-svc-opt" data-id="${item.id}" data-name="${String(item.name).replace(/"/g, '&quot;')}" data-price="${item.price}">
+                    <span class="fw-semibold text-dark text-truncate">${item.name}</span>
+                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-2">${Number(item.price).toLocaleString('en-US')} {{ __('د.ع') }}</span>
+                </button>
+            `).join('');
+
+            menu.querySelectorAll('.extra-svc-opt').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    hiddenIdInput.value = this.getAttribute('data-id');
+                    searchInput.value = this.getAttribute('data-name');
+                    if (priceInput) priceInput.value = this.getAttribute('data-price');
+                    if (clearBtn) clearBtn.classList.remove('d-none');
+                    menu.style.display = 'none';
+                });
+            });
+            menu.style.display = 'block';
+        }
+
+        searchInput.addEventListener('focus', () => renderExtraServiceOptions(searchInput.value));
+        searchInput.addEventListener('input', () => {
+            hiddenIdInput.value = '';
+            if (clearBtn) clearBtn.classList.toggle('d-none', !searchInput.value.trim());
+            renderExtraServiceOptions(searchInput.value);
+        });
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (menu.style.display === 'block') {
+                    menu.style.display = 'none';
+                } else {
+                    renderExtraServiceOptions('');
+                    searchInput.focus();
+                }
+            });
+        }
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                hiddenIdInput.value = '';
+                searchInput.value = '';
+                if (priceInput) priceInput.value = '';
+                clearBtn.classList.add('d-none');
+                renderExtraServiceOptions('');
+                searchInput.focus();
+            });
+        }
+        document.addEventListener('click', (e) => {
+            if (wrapper && !wrapper.contains(e.target)) {
+                menu.style.display = 'none';
+            }
+        });
+    })();
+
     window.surgicalAssistantsData = {!! json_encode($surgicalAssistants ?? [], JSON_UNESCAPED_UNICODE) !!};
     window.anesthesiaAssistantsData = {!! json_encode($anesthesiaAssistants ?? [], JSON_UNESCAPED_UNICODE) !!};
     window.theaterAttendantsData = {!! json_encode($theaterAttendants ?? [], JSON_UNESCAPED_UNICODE) !!};
