@@ -864,6 +864,30 @@
                                     </button>
                                 @endif
 
+                                @php
+                                    $extraServicesCount = $surgery->extraServices->count();
+                                    $canManageExtraServices = ($user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
+                                        || ($user && ($user->can('edit surgeries') || $user->can('process surgery payments')))
+                                        || (isset($visibleTabs['detail_type']) && $visibleTabs['detail_type']['can_write'])
+                                        || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write'])
+                                        || (isset($visibleTabs['detail_supplies']) && $visibleTabs['detail_supplies']['can_write'])
+                                        || (isset($visibleTabs['detail_anesthesia']) && $visibleTabs['detail_anesthesia']['can_write']);
+                                @endphp
+                                {{-- Button: الخدمات الإضافية --}}
+                                <button class="btn btn-outline-warning text-dark fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs"
+                                        type="button"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target="#collapseExtraServicesSection"
+                                        aria-expanded="{{ ($extraServicesCount > 0 || str_contains((string) session('success'), 'الخدمة الإضافية')) ? 'true' : 'false' }}"
+                                        aria-controls="collapseExtraServicesSection"
+                                        id="btnToggleExtraServices"
+                                        style="font-size: 0.92rem; transition: all 0.2s ease;">
+                                    <i class="fas fa-concierge-bell text-warning"></i>
+                                    <span>{{ __('الخدمات الإضافية') }}</span>
+                                    <span class="badge rounded-pill {{ $extraServicesCount > 0 ? 'bg-warning text-dark' : 'bg-light text-muted border' }} px-2 py-1">{{ $extraServicesCount }}</span>
+                                    <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
+                                </button>
+
                                 {{-- Button 4: حالة المريض في الصالة (قائمة منسدلة موحدة) --}}
                                 @php
                                     $otStation = $surgery->operationTheaterStation;
@@ -1379,6 +1403,113 @@
                                     </div>
                                 </div>
                             @endif
+
+                            {{-- Collapsible Container: الخدمات الإضافية (تظهر للكاشير والعكس) --}}
+                            <div class="collapse {{ ($extraServicesCount > 0 || str_contains((string) session('success'), 'الخدمة الإضافية') || str_contains((string) session('error'), 'خدمة')) ? 'show' : '' }} mt-3" id="collapseExtraServicesSection">
+                                <div class="p-3 rounded-3 bg-white border" style="border-color: #fde68a !important;">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
+                                        <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                            <i class="fas fa-concierge-bell text-warning"></i>
+                                            <span>{{ __('الخدمات الإضافية للعملية (مرتبطة تلقائياً بالكاشير)') }}</span>
+                                        </h6>
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                            {{ $extraServicesCount }} {{ __('خدمة مسجلة') }}
+                                        </span>
+                                    </div>
+
+                                    @if($canManageExtraServices)
+                                        <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border">
+                                            @csrf
+                                            <div class="col-md-4">
+                                                <label for="surgery_extra_service_id" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
+                                                <select name="service_id" id="surgery_extra_service_id" class="form-select form-select-sm" required onchange="const opt = this.options[this.selectedIndex]; const p = opt ? opt.getAttribute('data-price') : ''; if (p !== null && p !== '') { document.getElementById('surgery_extra_service_price').value = p; }">
+                                                    <option value="">{{ __('-- اختر خدمة إضافية --') }}</option>
+                                                    @foreach($availableExtraServices as $svc)
+                                                        <option value="{{ $svc->id }}" data-price="{{ (float) $svc->default_price }}">
+                                                            {{ $svc->name }} ({{ number_format((float) $svc->default_price, 0) }} {{ __('د.ع') }})
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
+                                                <input type="number" name="quantity" id="surgery_extra_service_qty" class="form-control form-control-sm" value="1" min="1" required>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label for="surgery_extra_service_price" class="form-label small fw-bold text-dark mb-1">{{ __('السعر (د.ع)') }}</label>
+                                                <input type="number" name="service_price" id="surgery_extra_service_price" class="form-control form-control-sm" min="0" step="250" placeholder="{{ __('تلقائي') }}">
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label for="surgery_extra_service_notes" class="form-label small fw-bold text-dark mb-1">{{ __('ملاحظات') }}</label>
+                                                <input type="text" name="notes" id="surgery_extra_service_notes" class="form-control form-control-sm" maxlength="500" placeholder="{{ __('اختياري...') }}">
+                                            </div>
+                                            <div class="col-md-2 d-grid">
+                                                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark">
+                                                    <i class="fas fa-plus me-1"></i>{{ __('إضافة للكاشير') }}
+                                                </button>
+                                            </div>
+                                        </form>
+                                    @endif
+
+                                    <div class="table-responsive rounded-3 border bg-white">
+                                        <table class="table table-hover align-middle mb-0" style="font-size: 0.875rem;">
+                                            <thead style="background: linear-gradient(135deg, #fffbeb, #fef3c7);">
+                                                <tr>
+                                                    <th class="px-3 py-2 text-dark fw-bold border-0">{{ __('الخدمة') }}</th>
+                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الكمية') }}</th>
+                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('السعر') }}</th>
+                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الإجمالي') }}</th>
+                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الحالة') }}</th>
+                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('أضيف بواسطة') }}</th>
+                                                    <th class="py-2 border-0 text-end pe-3">{{ __('إجراء') }}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @forelse($surgery->extraServices as $extraService)
+                                                    <tr>
+                                                        <td class="px-3">
+                                                            <div class="fw-semibold text-dark">{{ $extraService->name }}</div>
+                                                            @if($extraService->notes)
+                                                                <small class="text-muted d-block">{{ $extraService->notes }}</small>
+                                                            @endif
+                                                        </td>
+                                                        <td class="text-center">{{ $extraService->quantity }}</td>
+                                                        <td class="text-center">{{ number_format((float) $extraService->price, 0) }} {{ __('د.ع') }}</td>
+                                                        <td class="text-center fw-bold text-dark">{{ number_format((float) $extraService->total_amount, 0) }} {{ __('د.ع') }}</td>
+                                                        <td class="text-center">
+                                                            @if($extraService->payment_status === 'paid')
+                                                                <span class="badge bg-success">{{ __('مدفوعة') }}</span>
+                                                            @elseif($extraService->is_package_included)
+                                                                <span class="badge bg-info text-dark">{{ __('مشمولة بالباقة') }}</span>
+                                                            @else
+                                                                <span class="badge bg-warning text-dark">{{ __('بانتظار الدفع بالكاشير') }}</span>
+                                                            @endif
+                                                        </td>
+                                                        <td class="text-center small text-muted">{{ $extraService->createdBy?->name ?? '—' }}</td>
+                                                        <td class="text-end pe-3">
+                                                            @if($canManageExtraServices && $extraService->payment_status !== 'paid')
+                                                                <form action="{{ route('surgeries.extra-services.remove', [$surgery, $extraService]) }}" method="POST" class="d-inline" onsubmit="return confirm(@js(__('تأكيد حذف الخدمة الإضافية؟')))">
+                                                                    @csrf
+                                                                    @method('DELETE')
+                                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="{{ __('حذف') }}">
+                                                                        <i class="fas fa-trash-alt"></i>
+                                                                    </button>
+                                                                </form>
+                                                            @else
+                                                                <span class="text-muted small">—</span>
+                                                            @endif
+                                                        </td>
+                                                    </tr>
+                                                @empty
+                                                    <tr>
+                                                        <td colspan="7" class="text-center text-muted py-3">{{ __('لا توجد خدمات إضافية مسجلة لهذه العملية') }}</td>
+                                                    </tr>
+                                                @endforelse
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
 
                             @if($hasTypeTab)
                                 {{-- Collapsible Container 3: Surgery Type, Additional Operations & Notes --}}

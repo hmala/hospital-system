@@ -186,6 +186,18 @@
                         <span class="badge bg-secondary text-white rounded-pill px-2 py-0.5">{{ isset($voidedLogs) ? $voidedLogs->total() : 0 }}</span>
                     </button>
                 </li>
+                @php
+                    $hospitalityInRoomCount = isset($hospitalityServices)
+                        ? $hospitalityServices->filter(fn ($hs) => $hs->surgery && $hs->surgery->room_id && is_null($hs->surgery->discharged_at))->count()
+                        : 0;
+                @endphp
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link {{ $activeTabKey === 'hospitality' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-hospitality-btn" data-bs-toggle="pill" data-bs-target="#tab-hospitality-pane" type="button" role="tab">
+                        <i class="fas fa-utensils text-warning"></i>
+                        <span>{{ __('الخدمات الفندقية (الوجبات)') }}</span>
+                        <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5">{{ $hospitalityInRoomCount }}</span>
+                    </button>
+                </li>
             </ul>
 
             <div class="text-muted small">
@@ -938,6 +950,103 @@
             @endif
         </div>
         {{-- نهاية تبويب الملغاة والمسترجعة --}}
+
+        {{-- تبويب 5: الخدمات الفندقية (وجبات الغرف) --}}
+        <div class="tab-pane fade {{ $activeTabKey === 'hospitality' ? 'show active' : '' }}" id="tab-hospitality-pane" role="tabpanel">
+            <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                        <i class="fas fa-utensils text-warning"></i>
+                        <span>{{ __('المرضى المسددون للخدمات الفندقية (تجهيز وجبات الغرف)') }}</span>
+                    </h6>
+                    <small class="text-muted">{{ __('المقيمون فعلاً بالغرف حالياً:') }} <strong>{{ $hospitalityInRoomCount }}</strong></small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="{{ route('cashier.surgeries.hospitality-report') }}" target="_blank" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-xs">
+                        <i class="fas fa-print me-1"></i>{{ __('طباعة كشف المقيمين بالغرف') }}
+                    </a>
+                </div>
+            </div>
+
+            @if(isset($hospitalityServices) && $hospitalityServices->count() > 0)
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 cashier-apple-table">
+                        <thead>
+                            <tr>
+                                <th class="px-3">#</th>
+                                <th>{{ __('المريض') }}</th>
+                                <th>{{ __('الغرفة والطابق') }}</th>
+                                <th>{{ __('العملية') }}</th>
+                                <th>{{ __('الخدمة الفندقية') }}</th>
+                                <th class="text-center">{{ __('الكمية') }}</th>
+                                <th class="text-end">{{ __('المبلغ') }}</th>
+                                <th class="text-center">{{ __('حالة التواجد') }}</th>
+                                <th>{{ __('رقم الوصل / الدفع') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($hospitalityServices as $idx => $hs)
+                                @php
+                                    $hsSurgery = $hs->surgery;
+                                    $hsRoom = $hsSurgery?->room;
+                                    $isInRoomNow = $hsSurgery && $hsSurgery->room_id && is_null($hsSurgery->discharged_at);
+                                @endphp
+                                <tr class="{{ $isInRoomNow ? '' : 'opacity-75' }}">
+                                    <td class="px-3 text-muted small">{{ $idx + 1 }}</td>
+                                    <td class="fw-bold text-dark">{{ $hsSurgery?->patient?->user?->name ?? __('مريض') }}</td>
+                                    <td>
+                                        @if($hsRoom)
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1">
+                                                <i class="fas fa-bed me-1"></i>{{ __('غرفة') }} {{ $hsRoom->room_number }}
+                                            </span>
+                                            @if($hsRoom->floor)
+                                                <small class="text-muted d-block mt-0.5">{{ $hsRoom->floor }}</small>
+                                            @endif
+                                        @else
+                                            <span class="text-muted small">{{ __('غير محدد') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="small">{{ $hsSurgery?->surgery_type ?? '—' }}</td>
+                                    <td>
+                                        <span class="fw-semibold text-dark">{{ $hs->name }}</span>
+                                        @if($hs->notes)
+                                            <small class="text-muted d-block">{{ $hs->notes }}</small>
+                                        @endif
+                                    </td>
+                                    <td class="text-center fw-bold">{{ $hs->quantity }}</td>
+                                    <td class="text-end fw-bold text-success">{{ number_format((float) $hs->total_amount, 0) }} <small class="text-muted fw-normal">IQD</small></td>
+                                    <td class="text-center">
+                                        @if($isInRoomNow)
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5">{{ __('مقيم بالغرفة') }}</span>
+                                        @elseif($hsSurgery?->discharged_at)
+                                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5">{{ __('مُخرّج') }}</span>
+                                        @else
+                                            <span class="badge bg-light text-muted border rounded-pill px-2.5">{{ __('بدون غرفة') }}</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if($hs->payment)
+                                            <a href="{{ route('cashier.receipt', $hs->payment->id) }}" target="_blank" class="font-monospace small text-decoration-none fw-bold">
+                                                {{ $hs->payment->receipt_number }}
+                                            </a>
+                                            <div class="text-muted font-monospace" style="font-size: 0.72rem;" dir="ltr">{{ $hs->payment->paid_at?->format('Y-m-d H:i') ?? $hs->updated_at?->format('Y-m-d H:i') }}</div>
+                                        @else
+                                            <span class="text-muted small">—</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-center py-5 px-3">
+                    <i class="fas fa-utensils fa-2x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد خدمات فندقية مدفوعة ضمن هذه الفترة') }}</h6>
+                </div>
+            @endif
+        </div>
+        {{-- نهاية تبويب الخدمات الفندقية --}}
     </div>
         </div>
     </div>

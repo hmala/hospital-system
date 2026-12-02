@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\SurgeryUpdated;
 use App\Models\Department;
 use App\Models\Doctor;
+use App\Models\HospitalExtraService;
 use App\Models\LabTest;
 use App\Models\Location;
 use App\Models\OperationTheater;
@@ -17,6 +18,7 @@ use App\Models\StockMovement;
 use App\Models\Surgery;
 use App\Models\SurgeryDocument;
 use App\Models\SurgeryDocumentType;
+use App\Models\SurgeryExtraService;
 use App\Models\SurgeryTabPermission;
 use App\Models\SurgeryTreatment;
 use App\Models\SurgicalAssistant;
@@ -401,12 +403,32 @@ class SurgeryController extends Controller
             $reportDate = now()->format('Y-m-d');
         }
 
-        $surgeries = Surgery::with(['doctor.user', 'anesthesiologist.user', 'anesthesiologist2.user', 'anesthesiaStation', 'operationTheaterStation'])
+        $surgeries = Surgery::with(['patient.user', 'doctor.user', 'anesthesiologist.user', 'anesthesiologist2.user', 'anesthesiaStation', 'operationTheaterStation', 'operationTheater', 'surgicalOperation'])
             ->whereDate('scheduled_date', $reportDate)
             ->where('status', '!=', 'cancelled')
+            ->where(function ($q) {
+                $q->where('is_inpatient', false)->orWhereNull('is_inpatient');
+            })
+            ->where(function ($q) {
+                $q->whereNull('surgery_type')
+                    ->orWhere(function ($sq) {
+                        $sq->where('surgery_type', 'not like', '%رقود%')
+                            ->where('surgery_type', 'not like', '%متابعة%')
+                            ->where('surgery_type', 'not like', '%ناظور%')
+                            ->where('surgery_type', 'not like', '%نواظير%')
+                            ->where('surgery_type', 'not like', '%منظار%');
+                    });
+            })
+            ->whereDoesntHave('surgicalOperation', function ($oq) {
+                $oq->where('name', 'like', '%ناظور%')
+                    ->orWhere('name', 'like', '%نواظير%')
+                    ->orWhere('name', 'like', '%منظار%');
+            })
             ->orderBy('scheduled_time')
             ->orderBy('id')
             ->get();
+
+        $hospital = \App\Models\Hospital::first();
 
         $morningAnesthesiologists = collect();
         $eveningAnesthesiologists = collect();
@@ -450,6 +472,7 @@ class SurgeryController extends Controller
 
         return view('surgeries.daily-staff-report', compact(
             'surgeries',
+            'hospital',
             'reportDate',
             'carbonDate',
             'dayName',
@@ -854,6 +877,8 @@ class SurgeryController extends Controller
             'consultations.doctor.user',
             'consultations.requestedBy',
             'consultations.respondedBy',
+            'extraServices.service',
+            'extraServices.createdBy',
         ]);
         $patients = $surgery->patient ? collect([$surgery->patient]) : collect();
         $anesthesiaDoctors = Doctor::with('user')
@@ -950,6 +975,15 @@ class SurgeryController extends Controller
             ->where('id', '!=', $surgery->id)
             ->get();
 
+        $availableExtraServices = HospitalExtraService::active()
+            ->where(function ($q) {
+                $q->whereIn('department', ['general', 'all'])
+                    ->orWhereNull('department');
+            })
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
         return view('surgeries.show', compact(
             'surgery',
             'patients',
@@ -971,7 +1005,8 @@ class SurgeryController extends Controller
             'surgicalAssistants',
             'anesthesiaAssistants',
             'theaterAttendants',
-            'occupiedSurgeriesForSwap'
+            'occupiedSurgeriesForSwap',
+            'availableExtraServices'
         ));
     }
 
@@ -3453,5 +3488,102 @@ class SurgeryController extends Controller
         }
 
         return Storage::disk('public')->response($document->file_path, $document->file_name ?? basename($document->file_path));
+    }
+
+    /**
+     * إضافة خدمة إضافية للعملية من شاشة تفاصيل العملية (تظهر تلقائياً في الكاشير)
+     */
+    public function addExtraService(Request $request, Surgery $surgery)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        $canWriteSurgery = $user && (
+            $user->can('edit surgeries')
+            || $user->can('process surgery payments')
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_type') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_team_timing') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_supplies') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_anesthesia') === SurgeryTabPermission::ACCESS_WRITE
+        );
+
+        if (! $isAdmin && ! $canWriteSurgery) {
+            abort(403, 'غير مصرح لك بإضافة خدمات إضافية للعملية');
+        }
+
+        $validated = $request->validate([
+            'service_id' => 'required|exists:hospital_extra_services,id',
+            'quantity' => 'nullable|integer|min:1',
+            'service_price' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $catalogService = HospitalExtraService::findOrFail($validated['service_id']);
+        $qty = max(1, (int) ($validated['quantity'] ?? 1));
+        $price = array_key_exists('service_price', $validated) && $validated['service_price'] !== null
+            ? (float) $validated['service_price']
+            : (float) $catalogService->default_price;
+
+        $surgery->extraServices()->create([
+            'service_id' => $catalogService->id,
+            'name' => $catalogService->name,
+            'price' => $price,
+            'quantity' => $qty,
+            'total_amount' => $price * $qty,
+            'notes' => $validated['notes'] ?? null,
+            'payment_status' => 'pending',
+            'created_by' => $user->id,
+        ]);
+
+        $surgery->syncPaymentStatus();
+
+        try {
+            broadcast(new SurgeryUpdated($surgery->id, 'updated'))->toOthers();
+        } catch (\Throwable $e) {
+        }
+
+        return redirect()->back()
+            ->with('success', 'تمت إضافة الخدمة الإضافية "'.$catalogService->name.'" بنجاح وإرسالها إلى الكاشير.');
+    }
+
+    /**
+     * حذف خدمة إضافية غير مدفوعة من شاشة تفاصيل العملية
+     */
+    public function removeExtraService(Surgery $surgery, SurgeryExtraService $extraService)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        $canWriteSurgery = $user && (
+            $user->can('edit surgeries')
+            || $user->can('process surgery payments')
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_type') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_team_timing') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_supplies') === SurgeryTabPermission::ACCESS_WRITE
+            || SurgeryTabPermission::getDetailAccessForUser($user, 'detail_anesthesia') === SurgeryTabPermission::ACCESS_WRITE
+        );
+
+        if (! $isAdmin && ! $canWriteSurgery) {
+            abort(403, 'غير مصرح لك بحذف الخدمات الإضافية للعملية');
+        }
+
+        if ($extraService->surgery_id !== $surgery->id) {
+            abort(404, 'الخدمة غير مرتبطة بهذه العملية');
+        }
+
+        if ($extraService->payment_status === 'paid') {
+            return redirect()->back()
+                ->with('error', 'لا يمكن حذف خدمة تم دفعها في الكاشير مسبقاً.');
+        }
+
+        $serviceName = $extraService->name;
+        $extraService->delete();
+        $surgery->syncPaymentStatus();
+
+        try {
+            broadcast(new SurgeryUpdated($surgery->id, 'updated'))->toOthers();
+        } catch (\Throwable $e) {
+        }
+
+        return redirect()->back()
+            ->with('success', 'تم حذف الخدمة الإضافية "'.$serviceName.'" بنجاح.');
     }
 }

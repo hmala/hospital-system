@@ -267,6 +267,10 @@ class SurgeryCashierController extends Controller
 
         $dischargedSurgeries = $dischargedQuery->limit(50)->get();
 
+        $hospitalityServices = $this->buildHospitalityMealsQuery()
+            ->whereHas('surgery', fn ($q) => $q->whereNotNull('room_id')->whereNull('discharged_at'))
+            ->get();
+
         return view('cashier.surgeries.index', compact(
             'pendingSurgeries',
             'cashierSurgeries',
@@ -283,7 +287,8 @@ class SurgeryCashierController extends Controller
             'selectedDate',
             'selectedMonth',
             'selectedYear',
-            'totalAllActiveCount'
+            'totalAllActiveCount',
+            'hospitalityServices'
         ));
     }
 
@@ -1243,8 +1248,8 @@ class SurgeryCashierController extends Controller
                     : max(0, ($surgery->room_fee ?? 0) - ($surgery->room_fee_paid_amount ?? 0));
 
                 if ($remainingRoomFee > 0 || $isStayIns) {
-                    $roomFeePaidThisTime = $remainingRoomFee;
                     if ($isRoomPackageIncluded) {
+                        $roomFeePaidThisTime = 0;
                         $roomApproved = (float) $remainingRoomFee;
                         $roomPatientShare = 0.0;
                         $roomInsuranceShare = (float) ($isStayIns ? ($stayDetails['insurance_stay_share'] ?? 0) : 0);
@@ -1262,6 +1267,7 @@ class SurgeryCashierController extends Controller
                         ];
                         $paidItems[] = 'أجور الغرفة والإقامة (مشمولة بالكامل ضمن باقة العملية - 0 د.ع)'.(! $isInsurance && $roomDeductPrice > 0 ? ' [استقطاع جراح: '.number_format($roomDeductPrice, 0).' د.ع]' : '');
                     } else {
+                        $roomFeePaidThisTime = $remainingRoomFee;
                         $actualAmount += $roomFeePaidThisTime;
                         if ($isInsurance) {
                             if ($isStayIns) {
@@ -2190,5 +2196,39 @@ class SurgeryCashierController extends Controller
 
             return redirect()->back()->with('error', 'حدث خطأ أثناء معالجة المرتجع: '.$e->getMessage());
         }
+    }
+
+    /**
+     * بناء استعلام الخدمات الفندقية المدفوعة لتجهيز وجبات المرضى
+     */
+    private function buildHospitalityMealsQuery()
+    {
+        return SurgeryExtraService::with(['surgery.patient.user', 'surgery.room', 'service', 'payment'])
+            ->where('payment_status', 'paid')
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->where(function ($q) {
+                $q->whereHas('service', fn ($sq) => $sq->where('category', 'accommodation'))
+                    ->orWhere('name', 'like', '%فندق%')
+                    ->orWhere('name', 'like', '%وجب%');
+            })
+            ->orderByDesc('updated_at');
+    }
+
+    /**
+     * تقرير الطباعة الرسمي للخدمات الفندقية ووجبات الغرف
+     */
+    public function hospitalityMealsReport(Request $request)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || ! ($user->can('view cashier surgeries') || $user->can('process surgery payments')))) {
+            abort(403, 'غير مصرح لك بعرض كشف الخدمات الفندقية');
+        }
+
+        $hospitalityServices = $this->buildHospitalityMealsQuery()
+            ->whereHas('surgery', fn ($q) => $q->whereNotNull('room_id')->whereNull('discharged_at'))
+            ->get();
+
+        return view('cashier.surgeries.hospitality-report', compact('hospitalityServices'));
     }
 }

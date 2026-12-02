@@ -1409,7 +1409,7 @@
                                                            name="pkg_radio_room" 
                                                            id="rad_inc_room" 
                                                            value="1" 
-                                                           {{ ($remainingRoomFee == 0 || $isStayIns) ? 'checked' : '' }} autocomplete="off">
+                                                           autocomplete="off">
                                                     <label class="segmented-pill-label pill-included" for="rad_inc_room" title="{{ __('مشمول ضمن باقة وتكلفة العملية (0 د.ع)') }}">
                                                         <i class="fas fa-box-open"></i>
                                                         <span>{{ __('مشمول') }}</span>
@@ -1419,7 +1419,7 @@
                                                            name="pkg_radio_room" 
                                                            id="rad_sep_room" 
                                                            value="0" 
-                                                           {{ ($remainingRoomFee > 0 && !$isStayIns) ? 'checked' : '' }} autocomplete="off">
+                                                           checked autocomplete="off">
                                                     <label class="segmented-pill-label pill-unbundled" for="rad_sep_room" title="{{ __('غير مشمول - أجور الإقامة منفصلة') }}">
                                                         <i class="fas fa-coins"></i>
                                                         <span>{{ __('منفصل') }}</span>
@@ -1427,8 +1427,7 @@
                                                     <input type="checkbox" class="package-inclusion-switch d-none" 
                                                            name="package_included[room]" 
                                                            id="pkg_incl_room" 
-                                                           value="1" 
-                                                           {{ ($remainingRoomFee == 0 || $isStayIns) ? 'checked' : '' }}>
+                                                           value="1">
                                                 </div>
                                                 <input type="hidden" name="room_payment_type" value="full">
                                             </td>

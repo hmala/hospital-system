@@ -505,6 +505,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/emergency/payment-status', [\App\Http\Controllers\EmergencyController::class, 'paymentStatus'])->name('emergency.payment.status');
         Route::get('/surgeries', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesIndex'])->name('surgeries.index');
         Route::get('/surgeries/paid', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesPaid'])->name('surgeries.paid');
+        Route::get('/surgeries/hospitality-report', [\App\Http\Controllers\SurgeryCashierController::class, 'hospitalityMealsReport'])->name('surgeries.hospitality-report');
         Route::get('/surgeries/doctor-accounts', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorAccounts'])->name('surgeries.doctor-accounts');
         Route::get('/surgeries/doctor-accounts/{doctor}', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorAccount'])->name('surgeries.doctor-account');
         Route::post('/surgeries/doctor-accounts/{doctor}/payout', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorPayout'])->name('surgeries.doctor-payout');
@@ -862,6 +863,8 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/surgeries/{surgery}/remove-operation/{additionalOp}', [SurgeryController::class, 'removeOperation'])->name('surgeries.removeOperation');
     Route::post('/surgeries/{surgery}/add-device', [SurgeryController::class, 'addDevice'])->name('surgeries.addDevice');
     Route::delete('/surgeries/{surgery}/remove-device/{device}', [SurgeryController::class, 'removeDevice'])->name('surgeries.removeDevice');
+    Route::post('/surgeries/{surgery}/extra-services', [SurgeryController::class, 'addExtraService'])->name('surgeries.extra-services.add');
+    Route::delete('/surgeries/{surgery}/extra-services/{extraService}', [SurgeryController::class, 'removeExtraService'])->name('surgeries.extra-services.remove');
     Route::post('/surgeries/{surgery}/supplies/dispense', [SurgeryController::class, 'dispenseOperationItem'])->name('surgeries.supplies.dispense');
     Route::delete('/surgeries/{surgery}/supplies/dispense/{treatment}', [SurgeryController::class, 'reverseOperationItem'])->name('surgeries.supplies.reverse');
     Route::post('/surgeries/{surgery}/start', [SurgeryController::class, 'start'])->name('surgeries.start');
