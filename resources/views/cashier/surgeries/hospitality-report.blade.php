@@ -21,7 +21,7 @@
     foreach ($logoCandidates as $candidatePath) {
         if ($candidatePath && file_exists($candidatePath) && is_file($candidatePath)) {
             $ext = strtolower(pathinfo($candidatePath, PATHINFO_EXTENSION));
-            $mime = $ext === 'svg' ? 'image/svg+xml' : 'image/'.($ext ?: 'jpeg');
+            $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'png') ? 'image/png' : 'image/jpeg');
             $hospitalLogoSrc = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($candidatePath));
             break;
         }
