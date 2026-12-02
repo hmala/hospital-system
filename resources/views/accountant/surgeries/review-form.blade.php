@@ -1388,23 +1388,22 @@
                             <!-- استقطاعات الضمان الصحي المؤسسية (15% ثابتة غير قابلة للتعديل) -->
                             @if($isHealthInsurance || $valHiBank > 0 || $valHiProfit > 0 || $valHiMisc > 0)
                                 <tr class="table-danger bg-opacity-10 border-top border-danger">
-                                    <td class="fw-bold text-danger"><i class="fas fa-lock"></i></td>
+                                    <td class="fw-bold text-danger"><i class="fas fa-pen-to-square"></i></td>
                                     <td class="text-start ps-3 fw-bold text-danger">
-                                        <i class="fas fa-university me-1"></i> فائدة قرض المصرف (تمويل مستحقات الضمان - 6%)
+                                        <i class="fas fa-university me-1"></i> فائدة قرض المصرف (تمويل مستحقات الضمان)
                                     </td>
-                                    <td class="text-start ps-2">مصروفات وفوائد مصرفية</td>
-                                    <td><span class="badge bg-danger font-monospace">3312</span></td>
+                                    <td class="text-start ps-2">دائنون قطاع خاص تمويلي</td>
+                                    <td><span class="badge bg-danger font-monospace">2321431</span></td>
                                     <td>641 (صالة العمليات)</td>
                                     <td>
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
-                                            <i class="fas fa-lock me-1"></i> 6% استقطاع إلزامي
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                            <i class="fas fa-edit me-1"></i> 6% افتراضي (قابل للتعديل يدوياً)
                                         </span>
                                     </td>
                                     <td>
                                         <input type="number" step="any" min="0" name="distribution_breakdown[hi_bank_loan_interest]" id="hi_bank_loan_interest"
                                                class="form-control form-control-sm text-center fw-bold text-danger sheet-input"
-                                               value="{{ $valHiBank }}" readonly oninput="recalcSheet()">
-                                        <input type="hidden" name="hi_bank_loan_interest" value="{{ $valHiBank }}">
+                                               value="{{ $valHiBank }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                     </td>
                                 </tr>
                                 <tr class="table-danger bg-opacity-10">
@@ -1412,8 +1411,8 @@
                                     <td class="text-start ps-3 fw-bold text-danger">
                                         <i class="fas fa-hand-holding-dollar me-1"></i> ربح هيئة الضمان الصحي (عمولة الضمان - 5%)
                                     </td>
-                                    <td class="text-start ps-2">عمولات ومصروفات خدمات الضمان</td>
-                                    <td><span class="badge bg-danger font-monospace">3361</span></td>
+                                    <td class="text-start ps-2">رسوم عقود هيأة الضمان الصحي</td>
+                                    <td><span class="badge bg-danger font-monospace">384731</span></td>
                                     <td>641 (صالة العمليات)</td>
                                     <td>
                                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
@@ -1428,23 +1427,22 @@
                                     </td>
                                 </tr>
                                 <tr class="table-success bg-opacity-10">
-                                    <td class="fw-bold text-success"><i class="fas fa-lock"></i></td>
+                                    <td class="fw-bold text-success"><i class="fas fa-pen-to-square"></i></td>
                                     <td class="text-start ps-3 fw-bold text-success">
-                                        <i class="fas fa-file-invoice-dollar me-1"></i> إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)
+                                        <i class="fas fa-file-invoice-dollar me-1"></i> ايرادات عرضية خدمات الضمان
                                     </td>
-                                    <td class="text-start ps-2">إيرادات طبية متفرقة</td>
-                                    <td><span class="badge bg-success font-monospace">431218</span></td>
+                                    <td class="text-start ps-2">ايرادات عرضية خدمات الضمان</td>
+                                    <td><span class="badge bg-success font-monospace">49211</span></td>
                                     <td>641 (صالة العمليات)</td>
                                     <td>
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                            <i class="fas fa-lock me-1"></i> 4% إيراد متفرقة
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                            <i class="fas fa-edit me-1"></i> 4% افتراضي (قابل للتعديل يدوياً)
                                         </span>
                                     </td>
                                     <td>
                                         <input type="number" step="any" min="0" name="distribution_breakdown[hi_misc_revenue]" id="hi_misc_revenue"
                                                class="form-control form-control-sm text-center fw-bold text-success sheet-input"
-                                               value="{{ $valHiMisc }}" readonly oninput="recalcSheet()">
-                                        <input type="hidden" name="hi_misc_revenue" value="{{ $valHiMisc }}">
+                                               value="{{ $valHiMisc }}" oninput="recalcSheet()" {{ $isLocked ? 'readonly' : '' }}>
                                     </td>
                                 </tr>
                             @endif
@@ -1456,8 +1454,8 @@
                                     <td class="text-start ps-3 fw-bold text-danger">
                                         <i class="fas fa-shield-halved me-1"></i> رسوم ضمان قوى الأمن الداخلي (الداخلية - 2%)
                                     </td>
-                                    <td class="text-start ps-2">أمانات ورسوم جهات ضامنة</td>
-                                    <td><span class="badge bg-danger font-monospace">2328</span></td>
+                                    <td class="text-start ps-2">رسوم عقود الرعاية الصحية لوزارة الداخلية</td>
+                                    <td><span class="badge bg-danger font-monospace">384732</span></td>
                                     <td>641 (صالة العمليات)</td>
                                     <td>
                                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle">

@@ -474,4 +474,130 @@ class AccountingVoucherAndChartTest extends TestCase
             'credit' => 8000.00,
         ]);
     }
+
+    public function test_delete_unused_sub_account_succeeds_and_restores_parent_postable(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $this->user->assignRole('accountant');
+
+        $origin = Account::where('code', '134111')->firstOrFail();
+        $this->assertTrue($origin->is_postable);
+
+        $this->actingAs($this->user)->post(route('accounting.chart.store'), [
+            'parent_id' => $origin->id,
+            'code' => '1341111',
+            'name' => 'صندوق تجريبي قابل للحذف',
+        ])->assertRedirect(route('accounting.chart.index'));
+
+        $this->assertFalse($origin->fresh()->is_postable);
+        $sub = Account::where('code', '1341111')->firstOrFail();
+
+        $this->actingAs($this->user)
+            ->getJson(route('accounting.chart.details', $sub->id))
+            ->assertOk()
+            ->assertJson(['account' => ['can_delete' => true]]);
+
+        $this->actingAs($this->user)
+            ->delete(route('accounting.chart.destroy', $sub->id))
+            ->assertRedirect(route('accounting.chart.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('acc_accounts', ['id' => $sub->id]);
+        $this->assertTrue($origin->fresh()->is_postable);
+        $this->assertDatabaseHas('acc_audit_logs', [
+            'action' => 'delete_unused_account',
+            'auditable_id' => $sub->id,
+        ]);
+    }
+
+    public function test_delete_blocks_protected_system_accounts_headers_with_children_and_accounts_with_entries(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $this->user->assignRole('accountant');
+
+        // 1. حساب محمي برمجياً حتى لو رصيده 0 (مثل 2326111 وسيط المرضى)
+        $clearing = Account::where('code', '2326111')->firstOrFail();
+        $this->actingAs($this->user)
+            ->delete(route('accounting.chart.destroy', $clearing->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('acc_accounts', ['id' => $clearing->id]);
+
+        // 2. حساب مستوى 1 رئيسي
+        $root = Account::where('code', '1')->firstOrFail();
+        $this->actingAs($this->user)
+            ->delete(route('accounting.chart.destroy', $root->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('acc_accounts', ['id' => $root->id]);
+
+        // 3. حساب فرعي عليه قيد مالي (حتى لو 0 صافي)
+        $parent = Account::where('code', '13411')->firstOrFail();
+        $subWithLines = Account::create([
+            'code' => '1341198',
+            'name' => 'صندوق عليه حركة',
+            'parent_id' => $parent->id,
+            'level' => 7,
+            'account_type' => 'asset',
+            'nature' => 'debit',
+            'is_postable' => true,
+            'is_active' => true,
+            'company_id' => 1,
+        ]);
+        $rev = Account::where('account_type', 'revenue')->where('is_postable', true)->firstOrFail();
+        $entry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => FiscalYear::first()?->id,
+            'description' => 'حركة تمنع الحذف',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->user->id,
+            'company_id' => 1,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $subWithLines->id,
+            'debit' => 10000,
+            'credit' => 0,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $rev->id,
+            'debit' => 0,
+            'credit' => 10000,
+        ]);
+
+        $this->actingAs($this->user)
+            ->delete(route('accounting.chart.destroy', $subWithLines->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('acc_accounts', ['id' => $subWithLines->id]);
+
+        // 4. حساب فرعي متفرّع تحته فروع
+        $subParent = Account::create([
+            'code' => '1341197',
+            'name' => 'فرع له أبناء',
+            'parent_id' => $parent->id,
+            'level' => 7,
+            'account_type' => 'asset',
+            'nature' => 'debit',
+            'is_postable' => false,
+            'is_active' => true,
+            'company_id' => 1,
+        ]);
+        Account::create([
+            'code' => '13411971',
+            'name' => 'فرع ابن',
+            'parent_id' => $subParent->id,
+            'level' => 8,
+            'account_type' => 'asset',
+            'nature' => 'debit',
+            'is_postable' => true,
+            'is_active' => true,
+            'company_id' => 1,
+        ]);
+
+        $this->actingAs($this->user)
+            ->delete(route('accounting.chart.destroy', $subParent->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('acc_accounts', ['id' => $subParent->id]);
+    }
 }

@@ -34,6 +34,183 @@
         </div>
     </div>
 
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3 d-print-none">
+            <i class="fas fa-check-circle me-1"></i> {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3 d-print-none">
+            <i class="fas fa-exclamation-triangle me-1"></i> {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+    @if(session('warning'))
+        <div class="alert alert-warning alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3 d-print-none">
+            <i class="fas fa-info-circle me-1"></i> {{ session('warning') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
+    <!-- لوحة المطابقة المحاسبية اللحظية (الأستاذ العام 132111 / 132112 مقابل أرقام المطالبات) -->
+    @if(isset($reconciliation))
+    <div class="row g-3 mb-4 d-print-none">
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white border-top border-3 border-info h-100">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="fw-bold text-dark">
+                            <i class="fas fa-shield-alt text-info me-1"></i>
+                            مطابقة ذمم هيأة الضمان الصحي الوطنية (<span class="font-monospace text-primary">132111</span>)
+                        </div>
+                        @if(abs($reconciliation['hi_variance']) < 1)
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5">
+                                <i class="fas fa-check-circle me-1"></i> مطابق للأستاذ العام 100%
+                            </span>
+                        @else
+                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2.5 font-monospace">
+                                فارق: {{ number_format($reconciliation['hi_variance']) }} د.ع
+                            </span>
+                        @endif
+                    </div>
+                    <div class="row g-2 text-center small">
+                        <div class="col-6">
+                            <div class="p-2 rounded-3 bg-light">
+                                <div class="text-muted">مجموع المطالبات المفتوحة بالوصولات</div>
+                                <div class="fw-bold fs-6 text-info font-monospace">{{ number_format($reconciliation['hi_open_claims']) }} د.ع</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 rounded-3 bg-light">
+                                <div class="text-muted">رصيد حساب 132111 بالأستاذ العام</div>
+                                <div class="fw-bold fs-6 text-dark font-monospace">{{ number_format($reconciliation['hi_gl_balance']) }} د.ع</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white border-top border-3 border-primary h-100">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="fw-bold text-dark">
+                            <i class="fas fa-shield-halved text-primary me-1"></i>
+                            مطابقة ذمم قوى الأمن الداخلي — MOI (<span class="font-monospace text-primary">132112</span>)
+                        </div>
+                        @if(abs($reconciliation['moi_variance']) < 1)
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5">
+                                <i class="fas fa-check-circle me-1"></i> مطابق للأستاذ العام 100%
+                            </span>
+                        @else
+                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2.5 font-monospace">
+                                فارق: {{ number_format($reconciliation['moi_variance']) }} د.ع
+                            </span>
+                        @endif
+                    </div>
+                    <div class="row g-2 text-center small">
+                        <div class="col-6">
+                            <div class="p-2 rounded-3 bg-light">
+                                <div class="text-muted">مجموع المطالبات المفتوحة بالوصولات</div>
+                                <div class="fw-bold fs-6 text-primary font-monospace">{{ number_format($reconciliation['moi_open_claims']) }} د.ع</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 rounded-3 bg-light">
+                                <div class="text-muted">رصيد حساب 132112 بالأستاذ العام</div>
+                                <div class="fw-bold fs-6 text-dark font-monospace">{{ number_format($reconciliation['moi_gl_balance']) }} د.ع</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    <!-- الوجبات الشهرية التلقائية للمطالبات والتحصيل المحاسبي -->
+    @if(isset($batches) && $batches->isNotEmpty())
+    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white d-print-none">
+        <div class="card-header bg-white border-bottom py-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h6 class="fw-bold mb-0 text-dark">
+                    <i class="fas fa-layer-group text-primary me-1"></i>
+                    الوجبات الشهرية التلقائية للمطالبات (Batches) والتحصيل المالي
+                </h6>
+                <small class="text-muted">كل وصل ضمان أو داخلية يأخذ رقم مطالبة تلقائياً ويُجمّع هنا حسب الشهر للرفع والتحصيل وإقفال ذمم 132111 / 132112.</small>
+            </div>
+            <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="collapse" data-bs-target="#claimBatchesCollapse">
+                <i class="fas fa-chevron-down me-1"></i> عرض / إخفاء الوجبات ({{ $batches->count() }})
+            </button>
+        </div>
+        <div class="collapse show" id="claimBatchesCollapse">
+            <div class="table-responsive" style="max-height: 290px;">
+                <table class="table table-sm table-hover align-middle mb-0 text-center small">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>رقم الوجبة</th>
+                            <th>الجهة الضامنة</th>
+                            <th>الشهر</th>
+                            <th>عدد الوصولات</th>
+                            <th class="text-end">إجمالي المطالبة (د.ع)</th>
+                            <th class="text-end">المحصّل (د.ع)</th>
+                            <th>الحالة</th>
+                            <th>إجراءات التحصيل والفلترة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($batches as $batch)
+                            @php
+                                $batchTotal = (float) ($batch->total_claim_amount ?? 0);
+                                $batchBadge = match($batch->status) {
+                                    'collected' => 'bg-success-subtle text-success border-success-subtle',
+                                    'submitted' => 'bg-primary-subtle text-primary border-primary-subtle',
+                                    default => 'bg-warning-subtle text-dark border-warning-subtle',
+                                };
+                            @endphp
+                            <tr>
+                                <td><span class="badge bg-dark font-monospace">{{ $batch->batch_number }}</span></td>
+                                <td>
+                                    <span class="badge {{ $batch->insurance_type === 'moi' ? 'bg-primary-subtle text-primary' : 'bg-info-subtle text-info' }} border">
+                                        {{ $batch->insurance_type === 'moi' ? 'قوى الأمن الداخلي (132112)' : 'الضمان الصحي (132111)' }}
+                                    </span>
+                                </td>
+                                <td class="font-monospace fw-semibold">{{ $batch->period_month }}</td>
+                                <td class="fw-bold">{{ number_format($batch->claims_count ?? 0) }}</td>
+                                <td class="text-end font-monospace fw-bold text-primary">{{ number_format($batchTotal) }} د.ع</td>
+                                <td class="text-end font-monospace fw-bold text-success">{{ number_format($batch->collected_amount ?? 0) }} د.ع</td>
+                                <td><span class="badge border {{ $batchBadge }}">{{ $batch->status_label }}</span></td>
+                                <td class="text-nowrap">
+                                    <a href="{{ route('insurance.claims.index', ['batch_id' => $batch->id, 'view_mode' => 'receipt']) }}" class="btn btn-xs btn-outline-secondary rounded-pill px-2">
+                                        <i class="fas fa-filter me-1"></i> عرض الوصولات
+                                    </a>
+                                    @if($batch->status === 'open' && $batchTotal > 0)
+                                        <form action="{{ route('insurance.claims.batches.submit', $batch->id) }}" method="POST" class="d-inline" onsubmit="return confirm('تثبيت وإرسال هذه الوجبة للجهة الضامنة؟ سيتم فتح وجبة جديدة تلقائياً لأي وصولات لاحقة في نفس الشهر.');">
+                                            @csrf
+                                            <button type="submit" class="btn btn-xs btn-outline-primary rounded-pill px-2">
+                                                <i class="fas fa-paper-plane me-1"></i> إرسال للجهة
+                                            </button>
+                                        </form>
+                                    @endif
+                                    @if($batch->status !== 'collected' && $batchTotal > 0)
+                                        <button type="button" class="btn btn-xs btn-success rounded-pill px-2"
+                                                onclick="openCollectBatchModal({{ $batch->id }}, '{{ $batch->batch_number }}', '{{ addslashes($batch->insurance_label) }}', {{ $batchTotal }})">
+                                            <i class="fas fa-hand-holding-usd me-1"></i> تحصيل وسند قبض
+                                        </button>
+                                    @elseif($batch->collectionJournalEntry)
+                                        <span class="badge bg-light text-dark border font-monospace">قيد: {{ $batch->collectionJournalEntry->entry_number }}</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    @endif
+
     <!-- بطاقات المؤشرات المالية للضمان (KPI Cards) -->
     <div class="row g-3 mb-4">
         <!-- 1. إجمالي مطالبات الضمان -->
@@ -250,11 +427,45 @@
                     <div class="col-12 col-sm-6 col-md-2">
                         <label class="form-label small text-muted mb-1 fw-semibold">بحث سريع</label>
                         <div class="input-group input-group-sm">
-                            <input type="text" name="search" class="form-control rounded-start-3" placeholder="المريض، البطاقة، الإيصال..." value="{{ request('search') }}">
+                            <input type="text" name="search" class="form-control rounded-start-3" placeholder="المريض، المطالبة، الإيصال..." value="{{ request('search') }}">
                             <button type="submit" class="btn btn-primary rounded-end-3" title="بحث">
                                 <i class="fas fa-search"></i>
                             </button>
                         </div>
+                    </div>
+
+                    <!-- الجهة الضامنة -->
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="form-label small text-muted mb-1 fw-semibold">الجهة الضامنة</label>
+                        <select name="insurance_type" class="form-select form-select-sm rounded-3">
+                            <option value="">الكل (الضمان الصحي + قوى الأمن الداخلي)</option>
+                            <option value="hi" {{ request('insurance_type') === 'hi' ? 'selected' : '' }}>الضمان الصحي الوطني (132111)</option>
+                            <option value="moi" {{ request('insurance_type') === 'moi' ? 'selected' : '' }}>وزارة الداخلية / قوى الأمن (132112)</option>
+                        </select>
+                    </div>
+
+                    <!-- الوجبة الشهرية -->
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="form-label small text-muted mb-1 fw-semibold">رقم الوجبة الشهرية</label>
+                        <select name="batch_id" class="form-select form-select-sm rounded-3">
+                            <option value="">جميع الوجبات الشهرية</option>
+                            @foreach($allBatchesForFilter ?? [] as $bFilter)
+                                <option value="{{ $bFilter->id }}" {{ (string) request('batch_id') === (string) $bFilter->id ? 'selected' : '' }}>
+                                    {{ $bFilter->batch_number }} ({{ $bFilter->status_label }})
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <!-- حالة المطالبة -->
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="form-label small text-muted mb-1 fw-semibold">حالة المطالبة</label>
+                        <select name="claim_status" class="form-select form-select-sm rounded-3">
+                            <option value="">جميع الحالات</option>
+                            <option value="pending" {{ request('claim_status') === 'pending' ? 'selected' : '' }}>مفتوحة / قيد التجميع</option>
+                            <option value="claimed" {{ request('claim_status') === 'claimed' ? 'selected' : '' }}>مرسلة للجهة الضامنة</option>
+                            <option value="settled" {{ request('claim_status') === 'settled' ? 'selected' : '' }}>محصّلة ومغلقة</option>
+                        </select>
                     </div>
                 </div>
 
@@ -319,7 +530,7 @@
                     <thead class="table-light border-top border-bottom" style="font-size: 0.8rem;">
                         <tr>
                             <th class="ps-3 py-3" style="width: 50px;">#</th>
-                            <th>رقم الإيصال</th>
+                            <th>رقم الإيصال والمطالبة</th>
                             <th>التاريخ والوقت</th>
                             <th>القسم / نوع الخدمة</th>
                             <th>الطبيب المعالج / الاستشاري</th>
@@ -424,6 +635,18 @@
                                     <span class="badge bg-light text-dark border font-monospace fw-bold">
                                         {{ $payment->receipt_number ?: '#' . $payment->id }}
                                     </span>
+                                    @if($payment->claim_number)
+                                        <div class="mt-1">
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.7rem;">
+                                                {{ $payment->claim_number }}
+                                            </span>
+                                        </div>
+                                    @endif
+                                    @if($payment->claimBatch)
+                                        <div class="text-muted font-monospace" style="font-size: 0.68rem;">
+                                            {{ $payment->claimBatch->batch_number }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="text-dark fw-semibold" style="font-size: 0.8rem;">{{ $payment->paid_at ? $payment->paid_at->format('Y-m-d') : '—' }}</div>
@@ -566,7 +789,7 @@
                     <thead class="table-light border-top border-bottom" style="font-size: 0.8rem;">
                         <tr>
                             <th class="ps-3 py-3" style="width: 50px;">#</th>
-                            <th>رقم الإيصال</th>
+                            <th>رقم الإيصال والمطالبة</th>
                             <th>التاريخ والوقت</th>
                             <th>اسم المريض</th>
                             <th>فئة الضمان</th>
@@ -619,6 +842,18 @@
                                 <span class="badge bg-light text-dark border font-monospace fw-bold">
                                     {{ $payment->receipt_number ?: '#' . $payment->id }}
                                 </span>
+                                @if($payment->claim_number)
+                                    <div class="mt-1">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.7rem;">
+                                            {{ $payment->claim_number }}
+                                        </span>
+                                    </div>
+                                @endif
+                                @if($payment->claimBatch)
+                                    <div class="text-muted font-monospace" style="font-size: 0.68rem;">
+                                        {{ $payment->claimBatch->batch_number }}
+                                    </div>
+                                @endif
                             </td>
                             <td>
                                 <div class="text-dark fw-semibold">{{ $payment->paid_at ? $payment->paid_at->format('Y-m-d') : '—' }}</div>
@@ -857,6 +1092,53 @@
 }
 </style>
 
+<!-- Modal تحصيل وجبة مطالبات الضمان / الداخلية -->
+<div class="modal fade" id="collectBatchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="collectBatchForm" method="POST" action="">
+            @csrf
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-hand-holding-usd me-1"></i> تحصيل وجبة مطالبات وإقفال الذمة
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-light border mb-3 small">
+                        <div><strong>رقم الوجبة:</strong> <span id="collectBatchNumberDisplay" class="font-monospace text-primary fw-bold"></span></div>
+                        <div><strong>الجهة الضامنة:</strong> <span id="collectBatchEntityDisplay" class="fw-semibold"></span></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">حساب الإيداع (البنك أو الصندوق المستلم)</label>
+                        <select name="deposit_account_id" class="form-select" required>
+                            @foreach($depositAccounts ?? [] as $depAcc)
+                                <option value="{{ $depAcc->id }}">[{{ $depAcc->code }}] {{ $depAcc->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">المبلغ المحصّل فعلياً (د.ع)</label>
+                        <input type="number" step="0.01" min="1" name="collected_amount" id="collectBatchAmountInput" class="form-control font-monospace fw-bold" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">رقم الصك / الحوالة / المرجع</label>
+                        <input type="text" name="reference_no" class="form-control" placeholder="مثال: CHK-99812 أو إشعار مصرفي">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label fw-bold small">ملاحظات</label>
+                        <textarea name="notes" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">اعتماد التحصيل وتوليد القيد</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 function applyQuickPeriod(period) {
     document.getElementById('quickPeriodInput').value = period;
@@ -864,6 +1146,16 @@ function applyQuickPeriod(period) {
     document.querySelector('input[name="from_date"]').value = '';
     document.querySelector('input[name="to_date"]').value = '';
     document.getElementById('insuranceClaimsFilterForm').submit();
+}
+
+function openCollectBatchModal(batchId, batchNumber, entityLabel, amount) {
+    const baseUrl = "{{ url('insurance-claims/batches') }}";
+    document.getElementById('collectBatchForm').action = baseUrl + '/' + batchId + '/collect';
+    document.getElementById('collectBatchNumberDisplay').textContent = batchNumber;
+    document.getElementById('collectBatchEntityDisplay').textContent = entityLabel;
+    document.getElementById('collectBatchAmountInput').value = amount;
+    const modal = new bootstrap.Modal(document.getElementById('collectBatchModal'));
+    modal.show();
 }
 </script>
 @endsection

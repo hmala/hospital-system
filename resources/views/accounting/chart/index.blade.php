@@ -363,6 +363,18 @@
                 <i class="fas fa-project-diagram"></i>
                 <span>عرض في المخطط الكامل</span>
             </button>
+            <form id="deleteAccountForm" method="POST" action="" class="d-inline d-none" onsubmit="return confirm('هل أنت متأكد من حذف هذا الحساب الفرعي نهائياً من شجرة الحسابات؟');">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="btn btn-sm btn-outline-danger rounded-3 d-flex align-items-center gap-1" id="btnDeleteAccount">
+                    <i class="fas fa-trash-alt"></i>
+                    <span>حذف الفرع</span>
+                </button>
+            </form>
+        </div>
+        <div id="detailDeleteBlockNote" class="small text-muted mb-2 d-none">
+            <i class="fas fa-shield-alt me-1 text-secondary"></i>
+            <span id="detailDeleteBlockText"></span>
         </div>
 
         <div id="detailBranchBlockAlert" class="alert alert-warning py-2 px-3 rounded-3 small d-none mb-3">
@@ -647,6 +659,7 @@
     const SUGGEST_CODE_URL = "{{ route('accounting.chart.suggest-code') }}";
     const SPLIT_URL_TEMPLATE = "{{ route('accounting.chart.split', ':id') }}";
     const RECLASSIFY_LINE_URL_TEMPLATE = "{{ route('accounting.chart.reclassify-line', ':id') }}";
+    const DESTROY_URL_TEMPLATE = "{{ route('accounting.chart.destroy', ':id') }}";
     const CSRF_TOKEN = "{{ csrf_token() }}";
 
     // Build fast in-memory indexes
@@ -746,7 +759,10 @@
                 acc.code.toLowerCase().includes(term) || acc.name.toLowerCase().includes(term)
             );
         } else {
-            itemsToShow = childrenByParent.get(focusedParentId ?? 'ROOT') || [];
+            itemsToShow = [...(childrenByParent.get(focusedParentId ?? 'ROOT') || [])];
+            if (focusedParentId !== null) {
+                itemsToShow.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+            }
         }
 
         if (itemsToShow.length === 0) {
@@ -810,6 +826,10 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 py-1 px-2" disabled title="مغلق عن التفريع لوجود قيود مسجلة">
                                     <i class="fas fa-lock"></i>
                                 </button>`}
+                                ${acc.can_delete ? `
+                                <button type="button" class="btn btn-sm btn-outline-danger rounded-3 py-1 px-2" title="حذف الفرع غير المستخدم" onclick="event.stopPropagation(); deleteAccountFromCard(${acc.id}, '${escapeHtml(acc.code)} - ${escapeHtml(acc.name)}')">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>` : ''}
                             </div>
                         </div>
                     </div>
@@ -995,6 +1015,26 @@
                     openFullscreenAt(acc.id);
                 };
 
+                const deleteForm = document.getElementById('deleteAccountForm');
+                const deleteBlockNote = document.getElementById('detailDeleteBlockNote');
+                const deleteBlockText = document.getElementById('detailDeleteBlockText');
+                if (deleteForm) {
+                    if (acc.can_delete) {
+                        deleteForm.action = DESTROY_URL_TEMPLATE.replace(':id', acc.id);
+                        deleteForm.classList.remove('d-none');
+                        if (deleteBlockNote) deleteBlockNote.classList.add('d-none');
+                    } else {
+                        deleteForm.action = '';
+                        deleteForm.classList.add('d-none');
+                        if (deleteBlockNote && deleteBlockText && acc.delete_block_reason && acc.level >= 5 && !acc.has_children) {
+                            deleteBlockText.textContent = acc.delete_block_reason;
+                            deleteBlockNote.classList.remove('d-none');
+                        } else if (deleteBlockNote) {
+                            deleteBlockNote.classList.add('d-none');
+                        }
+                    }
+                }
+
                 document.getElementById('detailBalance').textContent =
                     new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(acc.balance) + ' د.ع';
 
@@ -1048,6 +1088,18 @@
 
                 openDrawer();
             });
+    }
+
+    function deleteAccountFromCard(accountId, accountLabel) {
+        if (!confirm(`هل أنت متأكد من حذف الحساب الفرعي (${accountLabel}) نهائياً من شجرة الحسابات؟`)) {
+            return;
+        }
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = DESTROY_URL_TEMPLATE.replace(':id', accountId);
+        form.innerHTML = `<input type="hidden" name="_token" value="${CSRF_TOKEN}"><input type="hidden" name="_method" value="DELETE">`;
+        document.body.appendChild(form);
+        form.submit();
     }
 
     function openSplitWizardModal(acc) {

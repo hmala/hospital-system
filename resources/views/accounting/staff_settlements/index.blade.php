@@ -247,6 +247,27 @@
                 </div>
             </div>
 
+            @if(isset($pendingUnpostedSurgeries) && $pendingUnpostedSurgeries->isNotEmpty())
+                <div class="alert alert-warning border-warning-subtle rounded-4 shadow-sm mb-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div class="fw-bold text-dark">
+                            <i class="fas fa-lock text-warning me-1"></i>
+                            عمليات موقوفة عن المحاسبة ({{ $pendingUnpostedSurgeries->count() }}) — لا يمكن صرفها إلا بعد التقسيم والترحيل المحاسبي:
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach($pendingUnpostedSurgeries as $pSurg)
+                            <div class="bg-white border rounded-3 px-3 py-2 small d-flex align-items-center gap-2">
+                                <span class="badge bg-dark font-monospace">#{{ $pSurg['surgery_id'] }}</span>
+                                <span class="fw-semibold">{{ $pSurg['patient_name'] }} — {{ $pSurg['surgery_type'] }}</span>
+                                <span class="badge bg-warning-subtle text-dark">{{ $pSurg['status_label'] }}</span>
+                                <a href="{{ $pSurg['action_url'] }}" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0">{{ $pSurg['action_label'] }}</a>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             <!-- Items Table -->
             <div class="table-responsive border rounded-4 mb-5 shadow-sm">
                 <table class="table table-hover align-middle mb-0 text-center small">

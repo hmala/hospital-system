@@ -228,18 +228,18 @@ class CreditorCompaniesAndSurgerySettlementTest extends TestCase
         $this->assertFalse((bool) $parent232142->is_postable);
         $this->assertEquals(0, $parent232142->lines()->count());
 
-        $generalChild = Account::where('code', '232142000')->first();
+        $generalChild = Account::where('code', '2321420')->first();
         $this->assertNotNull($generalChild);
         $this->assertEquals(50000.0, $generalChild->getBalance());
 
         $comp1 = CreditorCompany::with('account')->where('name', 'شركة النخبة للأجهزة الطبية')->firstOrFail();
         $comp2 = CreditorCompany::with('account')->where('name', 'مذخر الرافدين للمستلزمات')->firstOrFail();
 
-        $this->assertEquals('232142001', $comp1->account->code);
+        $this->assertEquals('2321421', $comp1->account->code);
         $this->assertEquals($parent232142->id, $comp1->account->parent_id);
         $this->assertTrue((bool) $comp1->account->is_postable);
 
-        $this->assertEquals('232142002', $comp2->account->code);
+        $this->assertEquals('2321422', $comp2->account->code);
         $this->assertEquals($parent232142->id, $comp2->account->parent_id);
 
         // تعديل اسم الشركة يحدّث اسم الحساب في الشجرة
@@ -295,7 +295,7 @@ class CreditorCompaniesAndSurgerySettlementTest extends TestCase
         $postingRes->assertOk();
         $postingRes->assertSee('القيد متوازن تماماً (0 د.ع فارق)');
         $postingRes->assertSee('شركة الأفق للمناظير');
-        $postingRes->assertSee('232142001');
+        $postingRes->assertSee('2321421');
         $postingRes->assertSee('150,000');
 
         $this->actingAs($this->accountant)
@@ -322,7 +322,7 @@ class CreditorCompaniesAndSurgerySettlementTest extends TestCase
             ->get(route('accounting.companies.index'))
             ->assertOk()
             ->assertSee('شركة الأفق للمناظير')
-            ->assertSee('232142001')
+            ->assertSee('2321421')
             ->assertSee('150,000');
 
         $this->actingAs($this->accountant)
@@ -335,12 +335,206 @@ class CreditorCompaniesAndSurgerySettlementTest extends TestCase
             ->get(route('accountant.surgeries.print_sheet', $this->surgery->id))
             ->assertOk()
             ->assertSee('شركة الأفق للمناظير')
-            ->assertSee('232142001');
+            ->assertSee('2321421');
 
         $this->actingAs($this->accountant)
             ->get(route('accounting.vouchers.create', 'payment'))
             ->assertOk()
             ->assertSee('شركة الأفق للمناظير')
-            ->assertSee('232142001');
+            ->assertSee('2321421');
+    }
+
+    public function test_company_delete_allowed_only_when_empty_and_blocked_when_entries_or_settlement_exist(): void
+    {
+        $parent232142 = Account::where('code', '232142')->firstOrFail();
+
+        // 1. شركة فارغة بدون أي قيود: تقبل الحذف النهائي وتعيد الأب إلى postable إذا لم يبق فروع
+        $this->actingAs($this->accountant)
+            ->post(route('accounting.companies.store'), [
+                'name' => 'شركة مؤقتة للحذف',
+            ])
+            ->assertRedirect(route('accounting.companies.index'));
+
+        $emptyComp = CreditorCompany::with('account')->where('name', 'شركة مؤقتة للحذف')->firstOrFail();
+        $emptyAccId = $emptyComp->account_id;
+        $this->assertEquals('2321421', $emptyComp->account->code);
+        $this->assertFalse((bool) $parent232142->fresh()->is_postable);
+
+        $this->actingAs($this->accountant)
+            ->delete(route('accounting.companies.destroy', $emptyComp->id))
+            ->assertRedirect(route('accounting.companies.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('creditor_companies', ['id' => $emptyComp->id]);
+        $this->assertDatabaseMissing('acc_accounts', ['id' => $emptyAccId]);
+        $this->assertTrue((bool) $parent232142->fresh()->is_postable);
+
+        // 2. شركة عليها حركة مالية (حتى لو تصفّر رصيدها إلى 0!): يمنع حذفها ويسمح بإيقافها فقط
+        $this->actingAs($this->accountant)
+            ->post(route('accounting.companies.store'), [
+                'name' => 'شركة ذات حركات مسددة',
+            ])
+            ->assertRedirect(route('accounting.companies.index'));
+
+        $busyComp = CreditorCompany::with('account')->where('name', 'شركة ذات حركات مسددة')->firstOrFail();
+        $cashAcc = Account::where('code', '134111')->firstOrFail();
+
+        $entry = JournalEntry::create([
+            'entry_number' => 'JV-COMP-ZERO-BAL',
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => 1,
+            'fiscal_period_id' => 1,
+            'description' => 'استحقاق وتسديد كامل',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'company_id' => 1,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $busyComp->account_id,
+            'debit' => 250000,
+            'credit' => 250000,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $cashAcc->id,
+            'debit' => 0,
+            'credit' => 0,
+        ]);
+
+        $this->assertEquals(0.0, $busyComp->account->getBalance());
+
+        $this->actingAs($this->accountant)
+            ->delete(route('accounting.companies.destroy', $busyComp->id))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('creditor_companies', ['id' => $busyComp->id]);
+        $this->assertDatabaseHas('acc_accounts', ['id' => $busyComp->account_id]);
+
+        // يمكن إيقافها بدلاً من الحذف
+        $this->actingAs($this->accountant)
+            ->patch(route('accounting.companies.toggle', $busyComp->id))
+            ->assertRedirect(route('accounting.companies.index'));
+
+        $this->assertFalse((bool) $busyComp->fresh()->is_active);
+        $this->assertFalse((bool) $busyComp->account->fresh()->is_active);
+
+        // 3. شركة مرتبطة بشيت تصفية عملية غير مرحّل: يمنع حذفها أيضاً
+        $this->actingAs($this->accountant)
+            ->post(route('accounting.companies.store'), [
+                'name' => 'شركة محجوزة بشيت تصفية',
+            ])
+            ->assertRedirect(route('accounting.companies.index'));
+
+        $pendingComp = CreditorCompany::with('account')->where('name', 'شركة محجوزة بشيت تصفية')->firstOrFail();
+
+        $this->actingAs($this->accountant)
+            ->post(route('accountant.surgeries.settle', $this->surgery->id), [
+                'surgeon_id' => $this->surgeon->id,
+                'total_patient_fee' => 1000000,
+                'total_paid_amount' => 1000000,
+                'surgeon_share' => 500000,
+                'anesthesiologist_share' => 0,
+                'or_fee' => 400000,
+                'company_creditors' => [
+                    [
+                        'company_id' => $pendingComp->id,
+                        'amount' => 100000,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($this->accountant)
+            ->delete(route('accounting.companies.destroy', $pendingComp->id))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('creditor_companies', ['id' => $pendingComp->id]);
+    }
+
+    public function test_10_companies_sequence_uses_2321421_to_23214210_without_prefix_collision(): void
+    {
+        $parent232142 = Account::where('code', '232142')->firstOrFail();
+
+        // وجود فرع قديم بصيغة 001 لا يمنع الترقيم الشجري الجديد من البدء بـ 2321421
+        Account::create([
+            'code' => '232142001',
+            'name' => 'تيست قديم',
+            'parent_id' => $parent232142->id,
+            'level' => 7,
+            'account_type' => 'liability',
+            'nature' => 'credit',
+            'is_postable' => true,
+            'is_active' => true,
+            'company_id' => 1,
+        ]);
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->actingAs($this->accountant)
+                ->post(route('accounting.companies.store'), [
+                    'name' => "شركة رقم {$i}",
+                ])
+                ->assertRedirect(route('accounting.companies.index'));
+
+            $comp = CreditorCompany::with('account')->where('name', "شركة رقم {$i}")->firstOrFail();
+            $this->assertEquals('232142'.$i, $comp->account->code);
+        }
+
+        // اقتراح الكود التالي يجب أن يكون 23214211 وليس 23214210 (حل مشكلة الترتيب النصي 9 > 10)
+        $this->actingAs($this->accountant)
+            ->getJson(route('accounting.chart.suggest-code', ['parent_id' => $parent232142->id]))
+            ->assertOk()
+            ->assertJson(['suggested_code' => '23214211']);
+
+        // التأكد من عدم تداخل رصيد 23214210 داخل 2321421 إذا تفرّع 2321421
+        $acc1 = Account::where('code', '2321421')->firstOrFail();
+        $acc10 = Account::where('code', '23214210')->firstOrFail();
+        $cashAcc = Account::where('code', '134111')->firstOrFail();
+
+        $sub1 = Account::create([
+            'code' => '23214211',
+            'name' => 'فرع شركة 1',
+            'parent_id' => $acc1->id,
+            'level' => 8,
+            'account_type' => 'liability',
+            'nature' => 'credit',
+            'is_postable' => true,
+            'is_active' => true,
+            'company_id' => 1,
+        ]);
+        $acc1->update(['is_postable' => false]);
+
+        $entry = JournalEntry::create([
+            'entry_number' => 'JV-PREFIX-TEST',
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => 1,
+            'fiscal_period_id' => 1,
+            'description' => 'اختبار عزل الأرصدة',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'company_id' => 1,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $acc10->id,
+            'debit' => 0,
+            'credit' => 700000,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $sub1->id,
+            'debit' => 0,
+            'credit' => 100000,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $cashAcc->id,
+            'debit' => 800000,
+            'credit' => 0,
+        ]);
+
+        $this->assertEquals(100000.0, $acc1->getBalance());
+        $this->assertEquals(700000.0, $acc10->getBalance());
+        $this->assertEquals(800000.0, $parent232142->getBalance());
     }
 }

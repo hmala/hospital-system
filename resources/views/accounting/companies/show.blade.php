@@ -26,6 +26,23 @@
                 <a href="{{ route('accounting.vouchers.create', 'payment') }}" class="btn btn-danger btn-sm px-3 rounded-3">
                     <i class="fas fa-money-bill-wave me-1"></i> سند صرف للشركة
                 </a>
+                @if($canDelete ?? false)
+                    <form method="POST" action="{{ route('accounting.companies.destroy', $company->id) }}" class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف الشركة ({{ $company->name }}) وحسابها الفرعي نهائياً؟');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-outline-danger btn-sm px-3 rounded-3">
+                            <i class="fas fa-trash-alt me-1"></i> حذف الشركة
+                        </button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('accounting.companies.toggle', $company->id) }}" class="d-inline">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="btn {{ $company->is_active ? 'btn-outline-warning' : 'btn-outline-success' }} btn-sm px-3 rounded-3">
+                            <i class="fas {{ $company->is_active ? 'fa-ban' : 'fa-check' }} me-1"></i> {{ $company->is_active ? 'إيقاف الشركة' : 'تفعيل الشركة' }}
+                        </button>
+                    </form>
+                @endif
                 <a href="{{ route('accounting.companies.index') }}" class="btn btn-outline-secondary btn-sm px-3 rounded-3">
                     <i class="fas fa-arrow-right me-1"></i> عودة لواجهة الشركات
                 </a>

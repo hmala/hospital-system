@@ -497,6 +497,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('insurance-claims')->name('insurance.claims.')->group(function () {
         Route::get('/', [\App\Http\Controllers\HealthInsuranceClaimController::class, 'index'])->name('index');
         Route::get('/export', [\App\Http\Controllers\HealthInsuranceClaimController::class, 'export'])->name('export');
+        Route::post('/batches/{batch}/submit', [\App\Http\Controllers\HealthInsuranceClaimController::class, 'submitBatch'])->name('batches.submit');
+        Route::post('/batches/{batch}/collect', [\App\Http\Controllers\HealthInsuranceClaimController::class, 'collectBatch'])->name('batches.collect');
     });
 
     // مسارات الكاشير (Cashier Routes)
@@ -1530,6 +1532,7 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::post('/chart-of-accounts', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'store'])->name('chart.store');
     Route::post('/chart-of-accounts/{account}/split', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'splitWithEntries'])->name('chart.split');
     Route::post('/chart-of-accounts/lines/{line}/reclassify', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'reclassifyLine'])->name('chart.reclassify-line');
+    Route::delete('/chart-of-accounts/{account}', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'destroy'])->name('chart.destroy');
 
     // مراكز التكلفة
     Route::get('/cost-centers', [\App\Http\Controllers\Accounting\CostCenterController::class, 'index'])->name('cost-centers.index');
@@ -1554,6 +1557,7 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::post('/companies', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'store'])->name('companies.store');
     Route::put('/companies/{company}', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'update'])->name('companies.update');
     Route::patch('/companies/{company}/toggle', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'toggle'])->name('companies.toggle');
+    Route::delete('/companies/{company}', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'destroy'])->name('companies.destroy');
     Route::get('/companies/{company}', [\App\Http\Controllers\Accounting\CompanyCreditorController::class, 'show'])->name('companies.show');
 
     // إعدادات المنظومة المالية والعملات وفروق الصرف

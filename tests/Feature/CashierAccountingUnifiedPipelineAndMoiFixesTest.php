@@ -427,6 +427,18 @@ class CashierAccountingUnifiedPipelineAndMoiFixesTest extends TestCase
             'payment_status' => 'paid',
         ]);
 
+        $entry = \App\Models\Accounting\JournalEntry::create([
+            'entry_number' => \App\Models\Accounting\JournalEntry::generateEntryNumber(),
+            'date' => now()->toDateString(),
+            'reference_type' => SurgerySettlement::class,
+            'reference_id' => $surgery->id,
+            'description' => 'قيد تصفية العملية الجراحية الاختبارية',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->accountant->id,
+            'company_id' => 1,
+        ]);
+
         SurgerySettlement::create([
             'surgery_id' => $surgery->id,
             'settled_by' => $this->accountant->id,
@@ -437,7 +449,8 @@ class CashierAccountingUnifiedPipelineAndMoiFixesTest extends TestCase
             'surgeon_share' => 650000,
             'anesthesiologist_share' => 150000,
             'hospital_share' => 400000,
-            'status' => 'distributed',
+            'journal_entry_id' => $entry->id,
+            'status' => 'posted',
         ]);
 
         $payload = [[

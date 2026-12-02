@@ -49,6 +49,7 @@ class StaffSettlementController extends Controller
 
         $selectedStaff = null;
         $items = collect();
+        $pendingUnpostedSurgeries = collect();
         $stats = [
             'total_unsettled_amount' => 0.0,
             'total_unsettled_count' => 0,
@@ -84,8 +85,10 @@ class StaffSettlementController extends Controller
 
                 if ($staffType === 'doctor') {
                     $items = $this->fetchDoctorItems($selectedStaff, $settledMap);
+                    $pendingUnpostedSurgeries = $this->fetchPendingDoctorSurgeries($selectedStaff);
                 } else {
                     $items = $this->fetchAssistantItems($selectedStaff, $settledMap);
+                    $pendingUnpostedSurgeries = $this->fetchPendingAssistantSurgeries($selectedStaff);
                 }
 
                 // تطبيق الفلاتر
@@ -126,6 +129,7 @@ class StaffSettlementController extends Controller
             'assistants',
             'selectedStaff',
             'items',
+            'pendingUnpostedSurgeries',
             'stats',
             'cashAccounts',
             'dateFrom',
@@ -179,7 +183,14 @@ class StaffSettlementController extends Controller
         $totalAmount = 0.0;
 
         foreach ($payload as $item) {
-            $key = ($item['service_type'] ?? '').'_'.($item['reference_id'] ?? '');
+            $serviceType = (string) ($item['service_type'] ?? '');
+            $referenceId = (int) ($item['reference_id'] ?? 0);
+
+            if (! $this->isSurgeryItemPosted($serviceType, $referenceId)) {
+                return back()->with('error', 'لا يمكن محاسبة أو صرف مستحقات أي عملية جراحية إلا بعد تقسيمها في شيت التسوية وترحيل قيدها المحاسبي أولاً.');
+            }
+
+            $key = $serviceType.'_'.$referenceId;
             if (isset($existingKeys[$key])) {
                 continue; // تم صرفه مسبقاً، تجاوزه لمنع التكرار
             }
@@ -301,30 +312,22 @@ class StaffSettlementController extends Controller
     {
         $items = collect();
 
-        // 1. العمليات الجراحية كجراح رئيسي (العملية الأولى الأساسية)
-        $surgeries = Surgery::with(['patient.user', 'settlement', 'payments'])
+        // 1. العمليات الجراحية كجراح رئيسي (مقسمة ومرحلة فقط)
+        $surgeries = Surgery::with(['patient.user', 'settlement'])
             ->where('doctor_id', $doctor->id)
             ->where('status', '!=', 'cancelled')
             ->where('payment_status', '!=', 'refunded')
-            ->where(function ($q) {
-                $q->whereIn('payment_status', ['paid', 'partial'])
-                    ->orWhereHas('payments', fn ($pq) => $pq->whereNull('voided_at')->where('amount', '>', 0));
+            ->whereHas('settlement', function ($q) {
+                $q->whereNull('additional_operation_id')
+                    ->where('status', 'posted')
+                    ->whereNotNull('journal_entry_id')
+                    ->where('surgeon_share', '>', 0);
             })
             ->latest('id')
             ->get();
 
         foreach ($surgeries as $surg) {
-            $share = 0.0;
-            if ($surg->settlement && $surg->settlement->surgeon_share > 0) {
-                $share = (float) $surg->settlement->surgeon_share;
-            } else {
-                $primaryGross = (float) ($surg->surgery_fee ?? 0);
-                $packageDeductions = (float) $surg->payments->where('payment_type', 'surgery')->sum('doctor_deductions_amount');
-                $devicesDeductions = $surg->getDevicesTotalFee();
-                $isInsSurg = in_array($surg->insurance_type, ['hi', 'moi', 'health_insurance'], true);
-                $afterPkg = $isInsSurg ? $primaryGross : max(0.0, $primaryGross - $packageDeductions);
-                $share = max(0.0, $afterPkg - $devicesDeductions);
-            }
+            $share = (float) ($surg->settlement?->surgeon_share ?? 0);
 
             if ($share <= 0) {
                 continue;
@@ -356,11 +359,13 @@ class StaffSettlementController extends Controller
             ]);
         }
 
-        // 1.1 العمليات الإضافية المصفاة كجراح (شيت مستقل لكل عملية إضافية)
+        // 1.1 العمليات الإضافية المصفاة والمرحلة كجراح (شيت مستقل لكل عملية إضافية)
         $additionalSurgeonSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->whereNotNull('additional_operation_id')
             ->where('surgeon_id', $doctor->id)
             ->where('surgeon_share', '>', 0)
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
             ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
             ->latest('id')
             ->get();
@@ -397,10 +402,12 @@ class StaffSettlementController extends Controller
             ]);
         }
 
-        // 2. العمليات الجراحية كطبيب تخدير
+        // 2. العمليات الجراحية كطبيب تخدير (مقسمة ومرحلة فقط)
         $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->where('anesthesiologist_id', $doctor->id)
             ->where('anesthesiologist_share', '>', 0)
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
             ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
             ->latest('id')
             ->get();
@@ -438,9 +445,11 @@ class StaffSettlementController extends Controller
             ]);
         }
 
-        // 2.1 أتعاب الأطباء الإضافيين (جراح ثانٍ / مخدر ثانٍ) من شيت التوزيع (extra_staff)
+        // 2.1 أتعاب الأطباء الإضافيين (جراح ثانٍ / مخدر ثانٍ) من شيت التوزيع المرحّل (extra_staff)
         $extraDocSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->whereNotNull('distribution_breakdown')
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
             ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
             ->latest('id')
             ->get();
@@ -546,6 +555,8 @@ class StaffSettlementController extends Controller
         $items = collect();
 
         $settlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
             ->where(function ($q) use ($assistant) {
                 $q->where('surgical_assistant_name', $assistant->name)
                     ->orWhere('anesthesia_assistant_name', $assistant->name)
@@ -606,9 +617,11 @@ class StaffSettlementController extends Controller
             ]);
         }
 
-        // المساعدون الإضافيون المضافون عبر زر (+) في شيت التوزيع (extra_staff)
+        // المساعدون الإضافيون المضافون عبر زر (+) في شيت التوزيع المرحّل (extra_staff)
         $extraAsstSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
             ->whereNotNull('distribution_breakdown')
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
             ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
             ->latest('id')
             ->get();
@@ -668,5 +681,147 @@ class StaffSettlementController extends Controller
         }
 
         return $items->sortByDesc('service_date')->values();
+    }
+
+    /**
+     * التحقق من أن بند العملية الجراحية مرتبط بتسوية مقسمة ومرحلة بقيد محاسبي
+     */
+    protected function isSurgeryItemPosted(string $serviceType, int $referenceId): bool
+    {
+        if (! str_starts_with($serviceType, 'surgery_')) {
+            return true;
+        }
+
+        if ($referenceId <= 0) {
+            return false;
+        }
+
+        $query = SurgerySettlement::query()
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id');
+
+        if ($serviceType === 'surgery_surgeon' || $serviceType === 'surgery_anesthesia' || $serviceType === 'surgery_assistant') {
+            return (clone $query)
+                ->where('surgery_id', $referenceId)
+                ->whereNull('additional_operation_id')
+                ->exists();
+        }
+
+        if ($serviceType === 'surgery_add_surgeon' || $serviceType === 'surgery_anesthesia_add' || $serviceType === 'surgery_assistant_add') {
+            return (clone $query)
+                ->where('additional_operation_id', $referenceId)
+                ->exists();
+        }
+
+        if (str_starts_with($serviceType, 'surgery_extra_doc_') || str_starts_with($serviceType, 'surgery_extra_asst_')) {
+            return (clone $query)
+                ->where('id', $referenceId)
+                ->exists();
+        }
+
+        return false;
+    }
+
+    /**
+     * جلب العمليات المدفوعة التي تخص الطبيب ولم تُقسم أو لم تُرحّل بعد (للتنبيه فقط)
+     */
+    protected function fetchPendingDoctorSurgeries(Doctor $doctor): Collection
+    {
+        $notices = collect();
+
+        $unsettledPrimary = Surgery::with(['patient.user', 'settlement'])
+            ->where('doctor_id', $doctor->id)
+            ->where('status', '!=', 'cancelled')
+            ->where('payment_status', '!=', 'refunded')
+            ->where(function ($q) {
+                $q->whereIn('payment_status', ['paid', 'partial'])
+                    ->orWhereHas('payments', fn ($pq) => $pq->whereNull('voided_at')->where('amount', '>', 0));
+            })
+            ->whereDoesntHave('settlement', function ($q) {
+                $q->whereNull('additional_operation_id')
+                    ->where('status', 'posted')
+                    ->whereNotNull('journal_entry_id');
+            })
+            ->latest('id')
+            ->limit(15)
+            ->get();
+
+        foreach ($unsettledPrimary as $surg) {
+            $hasSettlement = (bool) $surg->settlement;
+            $notices->push([
+                'surgery_id' => $surg->id,
+                'patient_name' => $surg->patient?->name ?? 'غير محدد',
+                'surgery_type' => $surg->surgery_type ?? 'عملية جراحية',
+                'status_label' => $hasSettlement ? 'مقسمة بانتظار الترحيل المحاسبي' : 'بانتظار التقسيم في شيت التسوية',
+                'action_url' => $hasSettlement
+                    ? route('accountant.surgeries.posting', $surg->id)
+                    : route('accountant.surgeries.review', $surg->id),
+                'action_label' => $hasSettlement ? 'الذهاب للترحيل' : 'فتح شيت التقسيم',
+            ]);
+        }
+
+        $unpostedAnesthOrAdd = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->where(function ($q) use ($doctor) {
+                $q->where('surgeon_id', $doctor->id)
+                    ->orWhere('anesthesiologist_id', $doctor->id);
+            })
+            ->where(function ($q) {
+                $q->where('status', '!=', 'posted')->orWhereNull('journal_entry_id');
+            })
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->limit(15)
+            ->get();
+
+        foreach ($unpostedAnesthOrAdd as $st) {
+            if ($notices->contains('surgery_id', $st->surgery_id)) {
+                continue;
+            }
+            $notices->push([
+                'surgery_id' => $st->surgery_id,
+                'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                'surgery_type' => $st->additionalOperation?->surgicalOperation?->name ?? ($st->surgery?->surgery_type ?? 'عملية جراحية'),
+                'status_label' => 'مقسمة بانتظار الترحيل المحاسبي',
+                'action_url' => route('accountant.surgeries.posting', array_filter([
+                    'surgery' => $st->surgery_id,
+                    'op_id' => $st->additional_operation_id,
+                ])),
+                'action_label' => 'الذهاب للترحيل',
+            ]);
+        }
+
+        return $notices->values();
+    }
+
+    /**
+     * جلب العمليات المقسمة غير المرحلة الخاصة بالمساعد (للتنبيه فقط)
+     */
+    protected function fetchPendingAssistantSurgeries(SurgicalAssistant $assistant): Collection
+    {
+        return SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+            ->where(function ($q) use ($assistant) {
+                $q->where('surgical_assistant_name', $assistant->name)
+                    ->orWhere('anesthesia_assistant_name', $assistant->name)
+                    ->orWhere('theater_attendant_name', $assistant->name);
+            })
+            ->where(function ($q) {
+                $q->where('status', '!=', 'posted')->orWhereNull('journal_entry_id');
+            })
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->map(fn ($st) => [
+                'surgery_id' => $st->surgery_id,
+                'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
+                'surgery_type' => $st->additionalOperation?->surgicalOperation?->name ?? ($st->surgery?->surgery_type ?? 'عملية جراحية'),
+                'status_label' => 'مقسمة بانتظار الترحيل المحاسبي',
+                'action_url' => route('accountant.surgeries.posting', array_filter([
+                    'surgery' => $st->surgery_id,
+                    'op_id' => $st->additional_operation_id,
+                ])),
+                'action_label' => 'الذهاب للترحيل',
+            ])
+            ->values();
     }
 }

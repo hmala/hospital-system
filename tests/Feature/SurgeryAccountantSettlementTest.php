@@ -487,12 +487,15 @@ class SurgeryAccountantSettlementTest extends TestCase
         $response->assertSee('مفرش عمليات جراحي معقم');
         $response->assertSee('مشمولة بالباقة (استقطاع من العملية)');
         $response->assertSee('منفصلة (تُسدد بحساب مستقل)');
-        $response->assertSee('فائدة قرض المصرف (تمويل مستحقات الضمان - 6%)');
+        $response->assertSee('فائدة قرض المصرف (تمويل مستحقات الضمان)');
+        $response->assertSee('2321431');
         $response->assertSee('ربح هيئة الضمان الصحي (عمولة الضمان - 5%)');
-        $response->assertSee('إيرادات متفرقة للمستشفى (حصة إدارية للضمان - 4%)');
+        $response->assertSee('384731');
+        $response->assertSee('ايرادات عرضية خدمات الضمان');
+        $response->assertSee('49211');
         $response->assertSee('الملاحظات الجراحية واستخدام الأجهزة');
 
-        // 4. تسوية العملية وحفظ التوزيع مع الاستقطاعات
+        // 4. تسوية العملية وحفظ التوزيع مع تعديل فائدة القرض وإيرادات الضمان العرضية يدوياً
         $fee = (float) $this->surgery->getTotalSurgeryPatientFee();
         $payload = [
             'surgeon_id' => $this->surgeon->id,
@@ -516,12 +519,14 @@ class SurgeryAccountantSettlementTest extends TestCase
         $this->assertNotNull($settlement);
         $this->assertEquals(round($fee * 0.06), $settlement->distribution_breakdown['hi_bank_loan_interest']);
 
-        // 5. التحقق من ظهور أسطر الاستقطاع في واجهة الترحيل
+        // 5. التحقق من ظهور أسطر الاستقطاع بالحسابات الجديدة في واجهة الترحيل
         $postingRes = $this->actingAs($this->accountant)
             ->get(route('accountant.surgeries.posting', $this->surgery->id));
         $postingRes->assertStatus(200);
-        $postingRes->assertSee('3312');
-        $postingRes->assertSee('3361');
+        $postingRes->assertSee('2321431');
+        $postingRes->assertSee('384731');
+        $postingRes->assertSee('49211');
+        $postingRes->assertSee('ايرادات عرضية خدمات الضمان');
     }
 
     public function test_full_18_item_parity_across_review_posting_journal_and_print_sheet(): void
@@ -536,7 +541,7 @@ class SurgeryAccountantSettlementTest extends TestCase
             ['code' => '4312141', 'name' => 'إيراد الإقامة', 'account_type' => 'revenue', 'nature' => 'credit'],
             ['code' => '431218', 'name' => 'إيرادات أخرى', 'account_type' => 'revenue', 'nature' => 'credit'],
             ['code' => '3263', 'name' => 'مواد طبية مستهلكة', 'account_type' => 'expense', 'nature' => 'debit'],
-            ['code' => '2328', 'name' => 'رسوم ضمان الداخلية', 'account_type' => 'liability', 'nature' => 'credit'],
+            ['code' => '384732', 'name' => 'رسوم عقود الرعاية الصحية لوزارة الداخلية', 'account_type' => 'expense', 'nature' => 'debit'],
         ] as $accData) {
             Account::firstOrCreate(
                 ['code' => $accData['code']],
@@ -600,7 +605,7 @@ class SurgeryAccountantSettlementTest extends TestCase
         $postingRes->assertSee('4312121');
         $postingRes->assertSee('4312131');
         $postingRes->assertSee('3263');
-        $postingRes->assertSee('2328');
+        $postingRes->assertSee('384732');
         $postingRes->assertDontSee('صافي إيراد المستشفى من نسبة قوى الأمن الداخلي (13%)');
         $postingRes->assertSee('250,000'); // إجمالي حصة المستشفى والصالة (230000 + 20000)
 

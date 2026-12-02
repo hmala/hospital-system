@@ -216,13 +216,24 @@
                                                 title="تعديل بيانات الشركة">
                                             <i class="fas fa-edit"></i>
                                         </button>
-                                        <form method="POST" action="{{ route('accounting.companies.toggle', $company->id) }}" class="d-inline">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit" class="btn {{ $company->is_active ? 'btn-outline-warning' : 'btn-outline-success' }}" title="{{ $company->is_active ? 'إيقاف الشركة' : 'تفعيل الشركة' }}">
-                                                <i class="fas {{ $company->is_active ? 'fa-ban' : 'fa-check' }}"></i>
-                                            </button>
-                                        </form>
+                                        @if(!$company->is_active || !$company->can_delete)
+                                            <form method="POST" action="{{ route('accounting.companies.toggle', $company->id) }}" class="d-inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="btn {{ $company->is_active ? 'btn-outline-warning' : 'btn-outline-success' }}" title="{{ $company->is_active ? 'إيقاف الشركة (لوجود مبالغ/قيود مسجلة عليها)' : 'إعادة تفعيل الشركة' }}">
+                                                    <i class="fas {{ $company->is_active ? 'fa-ban' : 'fa-check' }}"></i>
+                                                </button>
+                                            </form>
+                                        @endif
+                                        @if($company->can_delete)
+                                            <form method="POST" action="{{ route('accounting.companies.destroy', $company->id) }}" class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف الشركة ({{ $company->name }}) وحسابها الفرعي ({{ $company->account?->code }}) نهائياً؟');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-outline-danger" title="حذف نهائي (الحساب فارغ بدون أي حركات مالية)">
+                                                    <i class="fas fa-trash-alt"></i>
+                                                </button>
+                                            </form>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

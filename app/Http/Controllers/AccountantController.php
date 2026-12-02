@@ -1101,8 +1101,8 @@ class AccountantController extends Controller
         if ($dist['hi_bank_loan_interest'] > 0) {
             $proposedLines[] = [
                 'type' => 'credit',
-                'code' => '3312',
-                'name' => 'مصروفات وفوائد مصرفية (قرض تمويل مستحقات الضمان 6%)',
+                'code' => '2321431',
+                'name' => 'دائنون قطاع خاص تمويلي (فائدة قرض المصرف - تمويل الضمان)',
                 'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_bank_loan_interest'],
@@ -1113,32 +1113,32 @@ class AccountantController extends Controller
         if ($dist['hi_insurance_profit'] > 0) {
             $proposedLines[] = [
                 'type' => 'credit',
-                'code' => '3361',
-                'name' => 'عمولات وأرباح هيئة الضمان الصحي (5%)',
+                'code' => '384731',
+                'name' => 'رسوم عقود هيأة الضمان الصحي (5%)',
                 'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_insurance_profit'],
-                'note' => 'ربح هيئة الضمان الصحي عن العملية #'.$surgery->id,
+                'note' => 'ربح وعمولة هيئة الضمان الصحي عن العملية #'.$surgery->id,
             ];
         }
 
         if ($dist['hi_misc_revenue'] > 0) {
             $proposedLines[] = [
                 'type' => 'credit',
-                'code' => $otherRevenueCode,
-                'name' => 'إيرادات متفرقة للمستشفى (حصة إدارية من الضمان 4%)',
+                'code' => '49211',
+                'name' => 'ايرادات عرضية خدمات الضمان',
                 'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hi_misc_revenue'],
-                'note' => 'إيرادات متفرقة عن العملية #'.$surgery->id,
+                'note' => 'ايرادات عرضية خدمات الضمان عن العملية #'.$surgery->id,
             ];
         }
 
         if ($dist['moi_fee_amount'] > 0) {
             $proposedLines[] = [
                 'type' => 'credit',
-                'code' => '2328',
-                'name' => 'أمانات ورسوم ضمان قوى الأمن الداخلي (الداخلية 2%)',
+                'code' => '384732',
+                'name' => 'رسوم عقود الرعاية الصحية لوزارة الداخلية (2%)',
                 'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['moi_fee_amount'],

@@ -122,6 +122,20 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
             'payment_status' => 'paid',
         ]);
 
+        $entry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => 1,
+            'fiscal_period_id' => 1,
+            'reference_type' => SurgerySettlement::class,
+            'reference_id' => $surgery->id,
+            'description' => 'قيد تصفية عملية الاختبار 1',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->accountant->id,
+            'company_id' => 1,
+        ]);
+
         SurgerySettlement::create([
             'surgery_id' => $surgery->id,
             'settled_by' => $this->accountant->id,
@@ -131,7 +145,8 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
             'total_paid_amount' => 750000,
             'surgeon_share' => 300000,
             'anesthesiologist_share' => 100000,
-            'status' => 'distributed',
+            'journal_entry_id' => $entry->id,
+            'status' => 'posted',
         ]);
 
         $response = $this->actingAs($this->accountant)->get(route('accounting.staff-settlements.index', [
@@ -162,6 +177,20 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
             'payment_status' => 'paid',
         ]);
 
+        $entry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => 1,
+            'fiscal_period_id' => 1,
+            'reference_type' => SurgerySettlement::class,
+            'reference_id' => $surgery->id,
+            'description' => 'قيد تصفية عملية الاختبار 2',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->accountant->id,
+            'company_id' => 1,
+        ]);
+
         SurgerySettlement::create([
             'surgery_id' => $surgery->id,
             'settled_by' => $this->accountant->id,
@@ -170,7 +199,8 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
             'total_patient_fee' => 800000,
             'total_paid_amount' => 800000,
             'surgeon_share' => 350000,
-            'status' => 'distributed',
+            'journal_entry_id' => $entry->id,
+            'status' => 'posted',
         ]);
 
         $due = DoctorDue::create([
@@ -278,6 +308,32 @@ class StaffSettlementAndAccountingVoucherTest extends TestCase
             'operation_date' => now()->toDateString(),
             'status' => 'completed',
             'payment_status' => 'paid',
+        ]);
+
+        $entry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => now()->toDateString(),
+            'fiscal_year_id' => 1,
+            'fiscal_period_id' => 1,
+            'reference_type' => SurgerySettlement::class,
+            'reference_id' => $surgery->id,
+            'description' => 'قيد تصفية عملية الاختبار 3',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->accountant->id,
+            'company_id' => 1,
+        ]);
+
+        SurgerySettlement::create([
+            'surgery_id' => $surgery->id,
+            'settled_by' => $this->accountant->id,
+            'settled_at' => now(),
+            'surgeon_id' => $this->doctor->id,
+            'total_patient_fee' => 500000,
+            'total_paid_amount' => 500000,
+            'surgeon_share' => 200000,
+            'journal_entry_id' => $entry->id,
+            'status' => 'posted',
         ]);
 
         $selectedPayload = [

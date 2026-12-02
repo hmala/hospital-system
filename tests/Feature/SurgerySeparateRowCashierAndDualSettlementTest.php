@@ -153,8 +153,8 @@ class SurgerySeparateRowCashierAndDualSettlementTest extends TestCase
             ['name' => 'إيراد صالة العمليات', 'level' => 5, 'account_type' => 'revenue', 'nature' => 'credit', 'is_postable' => true, 'is_active' => true, 'company_id' => 1]
         );
         Account::firstOrCreate(
-            ['code' => '2328'],
-            ['name' => 'رسوم ضمان قوى الأمن الداخلي', 'level' => 4, 'account_type' => 'liability', 'nature' => 'credit', 'is_postable' => true, 'is_active' => true, 'company_id' => 1]
+            ['code' => '384732'],
+            ['name' => 'رسوم عقود الرعاية الصحية لوزارة الداخلية', 'level' => 6, 'account_type' => 'expense', 'nature' => 'debit', 'is_postable' => true, 'is_active' => true, 'company_id' => 1]
         );
     }
 

@@ -50,6 +50,9 @@ class HealthInsuranceClaimsExport implements FromCollection, ShouldAutoSize, Wit
         return [
             '#',
             'رقم الإيصال',
+            'رقم المطالبة',
+            'رقم الوجبة الشهرية',
+            'حالة المطالبة',
             'تاريخ الخدمة',
             'اسم المريض',
             'فئة الضمان',
@@ -115,9 +118,19 @@ class HealthInsuranceClaimsExport implements FromCollection, ShouldAutoSize, Wit
         $cardNo = $payment->insurance_card_no ?: ($payment->patient?->insurance_card_no ?: '—');
         $doctorName = $payment->attending_doctor_name ?: '—';
 
+        $claimStatusMap = [
+            'pending' => 'مفتوحة / قيد التجميع',
+            'claimed' => 'مرسلة للجهة الضامنة',
+            'settled' => 'محصّلة ومغلقة',
+            'cancelled' => 'ملغاة',
+        ];
+
         return [
             $payment->id,
             $payment->receipt_number ?: ('#'.$payment->id),
+            $payment->claim_number ?: '—',
+            $payment->claimBatch?->batch_number ?: '—',
+            $claimStatusMap[$payment->claim_status] ?? ($payment->claim_status ?: 'مفتوحة'),
             $payment->paid_at ? $payment->paid_at->format('Y-m-d H:i') : ($payment->created_at ? $payment->created_at->format('Y-m-d H:i') : '—'),
             $payment->patient?->name ?? 'غير محدد',
             $patientCategory,

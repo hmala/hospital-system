@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
+use App\Models\Accounting\AuditLog;
 use App\Models\Accounting\CreditorCompany;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\SurgerySettlement;
 use App\Services\Accounting\FinancialRoutingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class CompanyCreditorController extends Controller
 {
@@ -39,7 +42,10 @@ class CompanyCreditorController extends Controller
         $category = trim((string) $request->query('category', ''));
         $status = $request->query('status', 'all');
 
-        $allCompanies = CreditorCompany::with('account')->orderByDesc('is_active')->orderBy('name')->get();
+        $allCompanies = CreditorCompany::with(['account' => fn ($q) => $q->withCount('children')])
+            ->orderByDesc('is_active')
+            ->orderBy('name')
+            ->get();
 
         $accountIds = $allCompanies->pluck('account_id')->filter()->unique()->values();
         $ledgerAggregates = $accountIds->isEmpty()
@@ -51,14 +57,40 @@ class CompanyCreditorController extends Controller
                 ->get()
                 ->keyBy('account_id');
 
-        $enrichedAll = $allCompanies->map(function (CreditorCompany $company) use ($ledgerAggregates) {
+        $referencedCompanyIds = [];
+        $referencedAccountIds = [];
+        if (Schema::hasTable('surgery_settlements')) {
+            $breakdowns = SurgerySettlement::whereNotNull('distribution_breakdown')
+                ->pluck('distribution_breakdown');
+            foreach ($breakdowns as $bd) {
+                if (! is_array($bd)) {
+                    continue;
+                }
+                foreach ($bd['company_creditors'] ?? [] as $item) {
+                    if (! empty($item['company_id'])) {
+                        $referencedCompanyIds[(int) $item['company_id']] = true;
+                    }
+                    if (! empty($item['account_id'])) {
+                        $referencedAccountIds[(int) $item['account_id']] = true;
+                    }
+                }
+            }
+        }
+
+        $enrichedAll = $allCompanies->map(function (CreditorCompany $company) use ($ledgerAggregates, $referencedCompanyIds, $referencedAccountIds) {
             $agg = $company->account_id ? $ledgerAggregates->get($company->account_id) : null;
             $credit = (float) ($agg->total_credit ?? 0);
             $debit = (float) ($agg->total_debit ?? 0);
+            $entriesCount = (int) ($agg->entries_count ?? 0);
+            $hasChildren = (int) ($company->account?->children_count ?? 0) > 0;
+            $inSettlement = isset($referencedCompanyIds[$company->id])
+                || ($company->account_id && isset($referencedAccountIds[$company->account_id]));
+
             $company->setAttribute('total_credit', $credit);
             $company->setAttribute('total_debit', $debit);
             $company->setAttribute('net_balance', round($credit - $debit, 2));
-            $company->setAttribute('entries_count', (int) ($agg->entries_count ?? 0));
+            $company->setAttribute('entries_count', $entriesCount);
+            $company->setAttribute('can_delete', $entriesCount === 0 && ! $hasChildren && ! $inSettlement);
 
             return $company;
         });
@@ -222,7 +254,7 @@ class CompanyCreditorController extends Controller
             ->with('success', "تم {$label} حساب الشركة ({$company->name}) بنجاح.");
     }
 
-    public function show(Request $request, CreditorCompany $company)
+    public function show(Request $request, CreditorCompany $company, FinancialRoutingService $routingService)
     {
         $this->ensureAuthorized();
         $company->load('account');
@@ -246,6 +278,16 @@ class CompanyCreditorController extends Controller
         $totalDebit = (float) $lines->sum('debit');
         $netBalance = round($totalCredit - $totalDebit, 2);
 
+        $hasAnyLines = $company->account_id
+            ? JournalEntryLine::where('account_id', $company->account_id)->exists()
+            : false;
+        $hasChildren = $company->account ? $company->account->children()->exists() : false;
+        $inSettlement = $routingService->isAccountOrCompanyReferencedInSettlements(
+            (int) ($company->account_id ?? 0),
+            $company->id
+        );
+        $canDelete = ! $hasAnyLines && ! $hasChildren && ! $inSettlement;
+
         return view('accounting.companies.show', compact(
             'company',
             'lines',
@@ -253,7 +295,72 @@ class CompanyCreditorController extends Controller
             'totalDebit',
             'netBalance',
             'dateFrom',
-            'dateTo'
+            'dateTo',
+            'canDelete'
         ));
+    }
+
+    /**
+     * حذف الشركة وحسابها الفرعي نهائياً إذا لم تكن مرتبطة بأي قيود مالية أو شيتات عمليات؛
+     * وفي حال وجود مبالغ/قيود يتم منع الحذف والتوجيه لخيار الإيقاف.
+     */
+    public function destroy(CreditorCompany $company, FinancialRoutingService $routingService)
+    {
+        $this->ensureAuthorized();
+
+        $company->load('account');
+        $account = $company->account;
+
+        if ($account && $account->lines()->exists()) {
+            return back()->with('error', "لا يمكن حذف الشركة ({$company->name}) لوجود قيود أو مبالغ مالية مسجلة على حسابها؛ استخدم خيار (إيقاف) بدلاً من الحذف.");
+        }
+
+        if ($account && $account->children()->exists()) {
+            return back()->with('error', "لا يمكن حذف الشركة ({$company->name}) لوجود حسابات فرعية متفرعة تحت حسابها ({$account->code}).");
+        }
+
+        if ($routingService->isAccountOrCompanyReferencedInSettlements((int) ($account?->id ?? 0), $company->id)) {
+            return back()->with('error', "لا يمكن حذف الشركة ({$company->name}) لارتباطها بشيت تصفية عملية جراحية؛ استخدم خيار (إيقاف) بدلاً من الحذف.");
+        }
+
+        $companyName = $company->name;
+        $accountCode = $account?->code;
+
+        DB::transaction(function () use ($company, $account, $companyName, $accountCode, $routingService) {
+            $company->delete();
+
+            if ($account) {
+                $parent = $account->parent;
+                $accountId = $account->id;
+                $account->delete();
+                $routingService->syncParentPostableAfterChildRemoval($parent);
+
+                AuditLog::create([
+                    'user_id' => Auth::id(),
+                    'action' => 'delete_unused_company',
+                    'auditable_type' => CreditorCompany::class,
+                    'auditable_id' => $company->id,
+                    'old_values' => ['name' => $companyName, 'account_id' => $accountId, 'account_code' => $accountCode],
+                    'new_values' => null,
+                    'reason' => "حذف شركة غير مستخدمة ({$companyName}) وحسابها الفرعي ({$accountCode})",
+                    'ip_address' => request()?->ip(),
+                ]);
+            } else {
+                AuditLog::create([
+                    'user_id' => Auth::id(),
+                    'action' => 'delete_unused_company',
+                    'auditable_type' => CreditorCompany::class,
+                    'auditable_id' => $company->id,
+                    'old_values' => ['name' => $companyName],
+                    'new_values' => null,
+                    'reason' => "حذف شركة غير مستخدمة ({$companyName})",
+                    'ip_address' => request()?->ip(),
+                ]);
+            }
+        });
+
+        return redirect()
+            ->route('accounting.companies.index')
+            ->with('success', "تم حذف الشركة ({$companyName})".($accountCode ? " وحسابها الفرعي ({$accountCode})" : '').' نهائياً بنجاح.');
     }
 }
