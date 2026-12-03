@@ -1434,7 +1434,7 @@
                                     @if($canManageExtraServices)
                                         <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
                                             @csrf
-                                            <div class="col-md-4">
+                                            <div class="col-md-5">
                                                 <label for="extra_service_search" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
                                                 <div class="position-relative" id="extraServiceAutocompleteWrapper">
                                                     <input type="hidden" name="service_id" id="surgery_extra_service_id" value="">
@@ -1455,11 +1455,7 @@
                                                 <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
                                                 <input type="number" name="quantity" id="surgery_extra_service_qty" class="form-control form-control-sm" value="1" min="1" required>
                                             </div>
-                                            <div class="col-md-2">
-                                                <label for="surgery_extra_service_price" class="form-label small fw-bold text-dark mb-1">{{ __('السعر (د.ع)') }}</label>
-                                                <input type="number" name="service_price" id="surgery_extra_service_price" class="form-control form-control-sm" min="0" step="250" placeholder="{{ __('تلقائي') }}">
-                                            </div>
-                                            <div class="col-md-2">
+                                            <div class="col-md-3">
                                                 <label for="surgery_extra_service_notes" class="form-label small fw-bold text-dark mb-1">{{ __('ملاحظات') }}</label>
                                                 <input type="text" name="notes" id="surgery_extra_service_notes" class="form-control form-control-sm" maxlength="500" placeholder="{{ __('اختياري...') }}">
                                             </div>
@@ -1477,8 +1473,6 @@
                                                 <tr>
                                                     <th class="px-3 py-2 text-dark fw-bold border-0">{{ __('الخدمة') }}</th>
                                                     <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الكمية') }}</th>
-                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('السعر') }}</th>
-                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الإجمالي') }}</th>
                                                     <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الحالة') }}</th>
                                                     <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('أضيف بواسطة') }}</th>
                                                     <th class="py-2 border-0 text-end pe-3">{{ __('إجراء') }}</th>
@@ -1501,8 +1495,6 @@
                                                             @endif
                                                         </td>
                                                         <td class="text-center">{{ $extraService->quantity }}</td>
-                                                        <td class="text-center">{{ number_format((float) $extraService->price, 0) }} {{ __('د.ع') }}</td>
-                                                        <td class="text-center fw-bold text-dark">{{ number_format((float) $extraService->total_amount, 0) }} {{ __('د.ع') }}</td>
                                                         <td class="text-center">
                                                             @if($extraService->payment_status === 'paid')
                                                                 <span class="badge bg-success">{{ __('مدفوعة') }}</span>
@@ -1529,7 +1521,7 @@
                                                     </tr>
                                                 @empty
                                                     <tr>
-                                                        <td colspan="7" class="text-center text-muted py-3">{{ __('لا توجد خدمات إضافية مسجلة لهذه العملية') }}</td>
+                                                        <td colspan="5" class="text-center text-muted py-3">{{ __('لا توجد خدمات إضافية مسجلة لهذه العملية') }}</td>
                                                     </tr>
                                                 @endforelse
                                             </tbody>
@@ -3807,7 +3799,6 @@
         return [
             'id' => $svc->id,
             'name' => $svc->name,
-            'price' => (float) $svc->default_price,
             'category_label' => $svc->category_label ?? '',
         ];
     })->values(), JSON_UNESCAPED_UNICODE) !!};
@@ -3839,9 +3830,9 @@
             }
 
             menu.innerHTML = matched.map(item => `
-                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1.5 px-2.5 extra-svc-opt" data-id="${item.id}" data-name="${String(item.name).replace(/"/g, '&quot;')}" data-price="${item.price}">
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1.5 px-2.5 extra-svc-opt" data-id="${item.id}" data-name="${String(item.name).replace(/"/g, '&quot;')}">
                     <span class="fw-semibold text-dark text-truncate">${item.name}</span>
-                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-2">${Number(item.price).toLocaleString('en-US')} {{ __('د.ع') }}</span>
+                    ${item.category_label ? `<span class="badge bg-light text-secondary border ms-2">${item.category_label}</span>` : ''}
                 </button>
             `).join('');
 

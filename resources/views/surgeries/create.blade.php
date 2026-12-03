@@ -803,30 +803,147 @@ body {
                             <i class="fas fa-exclamation-triangle me-1"></i> {{ __('يرجى النقر على إحدى الغرف المتاحة (باللون الأخضر) لاختيارها للمريض قبل الحجز.') }}
                         </div>
 
-                        <!-- تبويبات الطوابق المدمجة لاختيار الغرفة بأقل مساحة -->
-                        @php $roomsByFloor = $rooms->groupBy('floor'); @endphp
+                        <!-- تقويم الغرف بنظام الكالندر (مطابق للاستعلامات) -->
+                        @php
+                            $roomsByFloor = $rooms->groupBy(fn ($r) => $r->floor ?: 'أخرى');
+                            $rcAvailCount = 0;
+                            $rcOccCount = 0;
+                            $rcMaintCount = 0;
+                            foreach ($rooms as $rItem) {
+                                $occ = ($rItem->status === 'occupied') || $rItem->surgeries->isNotEmpty() || $rItem->bedReservations->isNotEmpty();
+                                $maint = ($rItem->status === 'maintenance');
+                                if ($occ) {
+                                    $rcOccCount++;
+                                } elseif ($maint) {
+                                    $rcMaintCount++;
+                                } elseif ($rItem->status === 'available') {
+                                    $rcAvailCount++;
+                                }
+                            }
+                        @endphp
+
+                        <style>
+                            .sg-rc-header {
+                                background: #f8fafc;
+                                border: 1px solid #e2e8f0;
+                                border-radius: 10px;
+                                padding: 6px 8px;
+                                margin-bottom: 8px;
+                            }
+                            .sg-rc-tabs {
+                                display: flex;
+                                flex-wrap: wrap;
+                                gap: 4px;
+                                margin-bottom: 8px;
+                            }
+                            .sg-rc-tabs .nav-link {
+                                border: 1px solid #e2e8f0;
+                                background: #fff;
+                                color: #475569;
+                                border-radius: 999px;
+                                padding: 2px 9px;
+                                font-size: 0.68rem;
+                                font-weight: 600;
+                                transition: all 0.15s ease;
+                            }
+                            .sg-rc-tabs .nav-link.active, .sg-rc-tabs .nav-link:hover {
+                                background: #0d6efd;
+                                color: #fff;
+                                border-color: #0d6efd;
+                            }
+                            .sg-rc-grid {
+                                display: grid;
+                                grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+                                gap: 6px;
+                            }
+                            .sg-rc-cell.room-tile {
+                                width: auto !important;
+                                height: auto !important;
+                                min-height: 54px;
+                                background: #ffffff;
+                                border: 1px solid #e2e8f0;
+                                border-radius: 8px;
+                                padding: 0 !important;
+                                overflow: hidden;
+                                display: flex;
+                                flex-direction: column;
+                                justify-content: flex-start;
+                                align-items: stretch;
+                                transition: transform 0.12s ease, box-shadow 0.12s ease;
+                            }
+                            .sg-rc-cell.room-tile:hover {
+                                transform: translateY(-1px);
+                                box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+                            }
+                            .sg-rc-cell-top {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                padding: 3px 6px;
+                                font-size: 0.68rem;
+                                font-weight: 700;
+                                border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+                            }
+                            .sg-rc-cell-body {
+                                padding: 4px 6px;
+                                flex: 1;
+                                display: flex;
+                                flex-direction: column;
+                                justify-content: center;
+                                font-size: 0.62rem;
+                                line-height: 1.2;
+                                position: relative;
+                            }
+                            .sg-rc-dot {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 50%;
+                                display: inline-block;
+                                flex-shrink: 0;
+                            }
+                        </style>
+
                         @if($roomsByFloor->isNotEmpty())
-                        <div class="d-flex align-items-center justify-content-between mb-1">
-                            <ul class="nav nav-pills gap-1" id="floorPills" role="tablist">
-                                @foreach($roomsByFloor as $floor => $floorRooms)
-                                <li class="nav-item" role="presentation">
-                                    <button class="nav-link {{ $loop->first ? 'active' : '' }}" 
-                                            id="pills-floor-{{ $loop->index }}-tab" 
-                                            data-bs-toggle="pill" 
-                                            data-bs-target="#pills-floor-{{ $loop->index }}" 
-                                            type="button" role="tab">
-                                        <i class="fas fa-layer-group me-1"></i> {{ $floor ?: 'عام' }}
-                                        <span class="badge bg-secondary bg-opacity-75 ms-1" style="font-size:0.65rem;">{{ $floorRooms->count() }}</span>
-                                    </button>
-                                </li>
-                                @endforeach
-                            </ul>
+                        <div class="sg-rc-header">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div class="d-flex align-items-center gap-1.5">
+                                    <span class="badge bg-primary bg-opacity-10 text-primary rounded-2 p-1">
+                                        <i class="fas fa-calendar-alt"></i>
+                                    </span>
+                                    <span class="fw-bold text-dark" style="font-size: 0.76rem;">{{ __('تقويم الغرف') }}</span>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-1.5" style="font-size: 0.64rem;">
+                                    <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-success fw-semibold">
+                                        <span class="sg-rc-dot" style="background: #16a34a;"></span>{{ __('شاغرة') }} {{ $rcAvailCount }}
+                                    </span>
+                                    <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-primary fw-semibold">
+                                        <span class="sg-rc-dot" style="background: #2563eb;"></span>{{ __('مشغولة') }} {{ $rcOccCount }}
+                                    </span>
+                                    <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-secondary fw-semibold">
+                                        <span class="sg-rc-dot" style="background: #64748b;"></span>{{ __('صيانة') }} {{ $rcMaintCount }}
+                                    </span>
+                                </div>
+                            </div>
                         </div>
+
+                        <ul class="nav sg-rc-tabs" id="floorPills" role="tablist">
+                            @foreach($roomsByFloor as $floor => $floorRooms)
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link {{ $loop->first ? 'active' : '' }}"
+                                        id="pills-floor-{{ $loop->index }}-tab"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pills-floor-{{ $loop->index }}"
+                                        type="button" role="tab">
+                                    {{ $floor }} ({{ $floorRooms->count() }})
+                                </button>
+                            </li>
+                            @endforeach
+                        </ul>
 
                         <div class="tab-content" id="floorPillsContent">
                             @foreach($roomsByFloor as $floor => $floorRooms)
                             <div class="tab-pane fade {{ $loop->first ? 'show active' : '' }}" id="pills-floor-{{ $loop->index }}" role="tabpanel">
-                                <div class="d-flex flex-wrap gap-1 p-1 bg-light rounded border">
+                                <div class="sg-rc-grid">
                                     @foreach($floorRooms as $room)
                                     @php
                                         $activeSurgery = $room->surgeries->first();
@@ -835,8 +952,9 @@ body {
                                         $isMaintenance = ($room->status === 'maintenance');
                                         $isAvailable = ! $isOccupied && ! $isMaintenance && ($room->status === 'available');
 
-                                        $borderHex = $isAvailable ? '#16a34a' : ($isMaintenance ? '#d97706' : '#dc2626');
-                                        $typeBg = $room->room_type === 'vvip' ? 'bg-dark bg-opacity-10 border-dark' : ($room->room_type === 'vip' ? 'bg-warning bg-opacity-10' : '');
+                                        $topBg = $isAvailable ? '#dcfce7' : ($isMaintenance ? '#f1f5f9' : '#dbeafe');
+                                        $topColor = $isAvailable ? '#166534' : ($isMaintenance ? '#475569' : '#1e40af');
+                                        $borderHex = $isAvailable ? '#86efac' : ($isMaintenance ? '#cbd5e1' : '#93c5fd');
                                         $occupantName = $activeSurgery?->patient?->user?->name ?? $activeBed?->patient?->user?->name ?? null;
 
                                         $tooltipText = 'غرفة ' . $room->room_number . ' (' . $room->room_type_name . ') - ' . number_format($room->daily_fee) . ' د.ع';
@@ -848,33 +966,40 @@ body {
                                             $tooltipText .= ' | ' . __('متاحة للحجز');
                                         }
                                     @endphp
-                                    <div class="room-tile room-selectable {{ $typeBg }} {{ !$room->is_active ? 'opacity-50' : '' }} {{ !$isAvailable ? 'bg-danger bg-opacity-10' : '' }}"
+                                    <div class="sg-rc-cell room-tile room-selectable {{ !$room->is_active ? 'opacity-50' : '' }}"
                                          data-room-id="{{ $room->id }}"
                                          data-room-fee="{{ $room->daily_fee }}"
                                          data-room-type="{{ $room->room_type }}"
                                          data-room-number="{{ $room->room_number }}"
                                          data-available="{{ $isAvailable ? '1' : '0' }}"
-                                         data-status-color="{{ $borderHex }}"
+                                         data-status-color="{{ $isAvailable ? '#16a34a' : $borderHex }}"
+                                         data-orig-border="{{ $borderHex }}"
+                                         data-orig-width="1px"
                                          data-bs-toggle="tooltip"
                                          title="{{ $tooltipText }}"
-                                         style="border-color: {{ $borderHex }}; {{ !$isAvailable ? 'pointer-events:none; cursor:not-allowed;' : '' }}">
-
-                                        <div class="room-number" style="color: {{ $borderHex }};">{{ $room->room_number }}</div>
-                                        <div class="room-badges">
+                                         style="border-color: {{ $borderHex }}; {{ !$isAvailable ? 'pointer-events:none; cursor:not-allowed;' : 'cursor:pointer;' }}">
+                                        <div class="sg-rc-cell-top" style="background: {{ $topBg }}; color: {{ $topColor }};">
+                                            <span>{{ $room->room_number }}</span>
                                             @if($room->room_type === 'vvip')
-                                                <span class="badge bg-dark text-white" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">VVIP</span>
+                                                <span class="badge bg-white text-dark border px-1 py-0" style="font-size: 0.5rem;">VVIP</span>
                                             @elseif($room->room_type === 'vip')
-                                                <span class="badge bg-warning text-dark" style="font-size: 0.45rem; padding: 1px 2px; line-height:1;">VIP</span>
+                                                <span class="badge bg-white text-dark border px-1 py-0" style="font-size: 0.5rem;">VIP</span>
                                             @endif
                                         </div>
-                                        <div class="room-status">
-                                            <span class="status-dot" style="background-color: {{ $borderHex }};"></span>
+                                        <div class="sg-rc-cell-body">
+                                            @if($occupantName)
+                                                <div class="text-truncate fw-bold text-dark text-center" style="font-size: 0.62rem;">{{ $occupantName }}</div>
+                                            @else
+                                                <div class="text-center fw-semibold {{ $isMaintenance ? 'text-secondary' : ($isOccupied ? 'text-primary' : 'text-success') }}" style="font-size: 0.62rem;">
+                                                    {{ $isMaintenance ? __('صيانة') : ($isOccupied ? __('مشغولة') : __('شاغرة')) }}
+                                                </div>
+                                            @endif
+                                            @if($isAvailable)
+                                                <div class="room-actions text-center mt-0.5" style="display: none;">
+                                                    <i class="fas fa-check-circle text-success" style="font-size: 0.72rem;"></i>
+                                                </div>
+                                            @endif
                                         </div>
-                                        @if($isAvailable)
-                                        <div class="room-actions" style="display: none;">
-                                            <i class="fas fa-check-circle text-success" style="font-size: 0.7rem;"></i>
-                                        </div>
-                                        @endif
                                     </div>
                                     @endforeach
                                 </div>

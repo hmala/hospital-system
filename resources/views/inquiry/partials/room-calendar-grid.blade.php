@@ -272,24 +272,23 @@
                 <div id="rcWaitingListItems" class="d-flex flex-column gap-1.5" style="max-height: 340px; overflow-y: auto; padding-inline-end: 2px;">
                     @foreach($waitingList as $ws)
                         @php $wName = $ws->patient?->user?->name ?? __('مريض'); @endphp
-                        <a href="{{ route('surgeries.show', $ws->id) }}"
-                           class="rc-waiting-item d-flex align-items-center gap-1.5 bg-white text-dark border border-warning rounded-2 px-2 py-1.5 text-decoration-none fw-bold shadow-xs"
-                           style="font-size: 0.73rem; line-height: 1.25;"
-                           data-search-name="{{ mb_strtolower($wName) }}"
-                           @if($canAssignRoom)
-                               draggable="true"
-                               data-surgery-id="{{ $ws->id }}"
-                               data-patient-name="{{ $wName }}"
-                               ondragstart="rcPatientDragStart(event, this)"
-                               ondragend="rcPatientDragEnd(event, this)"
-                           @endif
-                           title="{{ $canAssignRoom ? ($wName . ' — اسحب للغرفة الشاغرة') : $wName }}">
+                        <div class="rc-waiting-item d-flex align-items-center gap-1.5 bg-white text-dark border border-warning rounded-2 px-2 py-1.5 fw-bold shadow-xs"
+                             style="font-size: 0.73rem; line-height: 1.25; user-select: none;"
+                             data-search-name="{{ mb_strtolower($wName) }}"
+                             @if($canAssignRoom)
+                                 draggable="true"
+                                 data-surgery-id="{{ $ws->id }}"
+                                 data-patient-name="{{ $wName }}"
+                                 ondragstart="rcPatientDragStart(event, this)"
+                                 ondragend="rcPatientDragEnd(event, this)"
+                             @endif
+                             title="{{ $canAssignRoom ? ($wName . ' — اسحب للغرفة الشاغرة') : $wName }}">
                             @if($canAssignRoom)
                                 <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.62rem;"></i>
                             @endif
                             <i class="fas fa-user-clock text-warning shrink-0" style="font-size: 0.68rem;"></i>
                             <span class="text-truncate">{{ $wName }}</span>
-                        </a>
+                        </div>
                     @endforeach
                 </div>
                 <div id="rcWaitingNoMatch" class="text-center text-muted py-2" style="display: none; font-size: 0.68rem;">

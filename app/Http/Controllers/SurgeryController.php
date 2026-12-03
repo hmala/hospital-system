@@ -572,9 +572,52 @@ class SurgeryController extends Controller
         ])
             ->where('is_active', true)
             ->where('room_purpose', 'beds')
-            ->orderBy('room_type')
-            ->orderBy('room_number')
-            ->get();
+            ->get()
+            ->sort(function ($a, $b) {
+                $floorRank = static function (?string $floor): array {
+                    $raw = trim((string) $floor);
+                    if ($raw === '') {
+                        return [9999, ''];
+                    }
+                    $normalized = str_replace(['أ', 'إ', 'آ'], 'ا', mb_strtolower($raw));
+                    $ordinals = [
+                        'سرداب' => -1, 'القبو' => -1, 'قبو' => -1,
+                        'ارضي' => 0, 'الارضي' => 0, 'ground' => 0,
+                        'اول' => 1, 'الاول' => 1, 'first' => 1,
+                        'ثاني' => 2, 'الثاني' => 2, 'second' => 2,
+                        'ثالث' => 3, 'الثالث' => 3, 'third' => 3,
+                        'رابع' => 4, 'الرابع' => 4, 'fourth' => 4,
+                        'خامس' => 5, 'الخامس' => 5, 'fifth' => 5,
+                        'سادس' => 6, 'السادس' => 6, 'sixth' => 6,
+                        'سابع' => 7, 'السابع' => 7, 'seventh' => 7,
+                        'ثامن' => 8, 'الثامن' => 8, 'eighth' => 8,
+                        'تاسع' => 9, 'التاسع' => 9, 'ninth' => 9,
+                        'عاشر' => 10, 'العاشر' => 10, 'tenth' => 10,
+                    ];
+                    foreach ($ordinals as $word => $rank) {
+                        if (str_contains($normalized, $word)) {
+                            return [$rank, $raw];
+                        }
+                    }
+                    if (preg_match('/-?\d+/', $normalized, $m)) {
+                        return [(int) $m[0], $raw];
+                    }
+
+                    return [999, $raw];
+                };
+
+                $ra = $floorRank($a->floor);
+                $rb = $floorRank($b->floor);
+                if ($ra[0] !== $rb[0]) {
+                    return $ra[0] <=> $rb[0];
+                }
+                if ($ra[1] !== $rb[1]) {
+                    return strcmp($ra[1], $rb[1]);
+                }
+
+                return strnatcasecmp((string) $a->room_number, (string) $b->room_number);
+            })
+            ->values();
 
         $locations = \App\Models\Location::orderBy('name')->get();
 
@@ -1103,9 +1146,52 @@ class SurgeryController extends Controller
         ])
             ->where('is_active', true)
             ->where('room_purpose', 'beds')
-            ->orderBy('room_type')
-            ->orderBy('room_number')
-            ->get();
+            ->get()
+            ->sort(function ($a, $b) {
+                $floorRank = static function (?string $floor): array {
+                    $raw = trim((string) $floor);
+                    if ($raw === '') {
+                        return [9999, ''];
+                    }
+                    $normalized = str_replace(['أ', 'إ', 'آ'], 'ا', mb_strtolower($raw));
+                    $ordinals = [
+                        'سرداب' => -1, 'القبو' => -1, 'قبو' => -1,
+                        'ارضي' => 0, 'الارضي' => 0, 'ground' => 0,
+                        'اول' => 1, 'الاول' => 1, 'first' => 1,
+                        'ثاني' => 2, 'الثاني' => 2, 'second' => 2,
+                        'ثالث' => 3, 'الثالث' => 3, 'third' => 3,
+                        'رابع' => 4, 'الرابع' => 4, 'fourth' => 4,
+                        'خامس' => 5, 'الخامس' => 5, 'fifth' => 5,
+                        'سادس' => 6, 'السادس' => 6, 'sixth' => 6,
+                        'سابع' => 7, 'السابع' => 7, 'seventh' => 7,
+                        'ثامن' => 8, 'الثامن' => 8, 'eighth' => 8,
+                        'تاسع' => 9, 'التاسع' => 9, 'ninth' => 9,
+                        'عاشر' => 10, 'العاشر' => 10, 'tenth' => 10,
+                    ];
+                    foreach ($ordinals as $word => $rank) {
+                        if (str_contains($normalized, $word)) {
+                            return [$rank, $raw];
+                        }
+                    }
+                    if (preg_match('/-?\d+/', $normalized, $m)) {
+                        return [(int) $m[0], $raw];
+                    }
+
+                    return [999, $raw];
+                };
+
+                $ra = $floorRank($a->floor);
+                $rb = $floorRank($b->floor);
+                if ($ra[0] !== $rb[0]) {
+                    return $ra[0] <=> $rb[0];
+                }
+                if ($ra[1] !== $rb[1]) {
+                    return strcmp($ra[1], $rb[1]);
+                }
+
+                return strnatcasecmp((string) $a->room_number, (string) $b->room_number);
+            })
+            ->values();
 
         return view('surgeries.edit', compact('surgery', 'patients', 'doctors', 'surgicalOperations', 'rooms'));
     }
@@ -3558,7 +3644,8 @@ class SurgeryController extends Controller
             return redirect()->back()->with('error', 'هذه الخدمة غير مفعّلة للإضافة من قسم العمليات.');
         }
         $qty = max(1, (int) ($validated['quantity'] ?? 1));
-        $price = array_key_exists('service_price', $validated) && $validated['service_price'] !== null
+        $canOverridePrice = $isAdmin || ($user && $user->can('process surgery payments'));
+        $price = ($canOverridePrice && array_key_exists('service_price', $validated) && $validated['service_price'] !== null)
             ? (float) $validated['service_price']
             : (float) $catalogService->default_price;
 
