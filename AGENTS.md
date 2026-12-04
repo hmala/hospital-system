@@ -56,6 +56,15 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-04 — المرحلة 367: تقويم الغرف بنظام الكالندر في الاستعلامات والعمليات، السحب والإفلات والبحث الفوري لقائمة الانتظار، ترتيب الطوابق الطبيعي، إخفاء السعر بالخدمات الإضافية، وأرقام الأشهر بشجرة التواريخ Calendar Room Grid, Waiting Drag-Drop & Instant Search, Natural Floor Ordering, Hidden Extra-Service Prices in Surgery Show, and Numeric Month Date Tree)
+
+### Done
+- **إعادة تنظيم واجهة الاستعلامات وتقويم الغرف ([create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/create.blade.php), [room-calendar-grid.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/inquiry/partials/room-calendar-grid.blade.php), [InquiryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/InquiryController.php))**:
+  * تقسيم الشاشة لعمودين (`col-lg-7` يمين للحجز وتفاصيله بعد دمج التحويلات التخصصية داخل نفس كارت الخدمات، و`col-lg-5` يسار ثابت لتقويم الغرف)، تصميم الكالندر بمربعات للغرف وتبويبات طوابق بدون `الكل` وترتيب طبيعي للطوابق والغرف، وعمود انتظار جانبي بـ ~10 صفوف مع سكرول وبحث فوري وسحب وإفلات على الغرف الشاغرة بمودال `#rcAssignConfirmModal` وعناصر `<div>` غير رابطة.
+- **تطبيق تقويم الغرف في العمليات وإخفاء السعر وأرقام الأشهر ([SurgeryController.php](file:///c:/wamp64/www/hospital-system/app/Http/Controllers/SurgeryController.php), [SurgeryBillingService.php](file:///c:/wamp64/www/hospital-system/app/Services/SurgeryBillingService.php), [surgeries/create.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/create.blade.php), [surgeries/edit.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/edit.blade.php), [surgeries/show.blade.php](file:///c:/wamp64/www/hospital-system/resources/views/surgeries/show.blade.php))**:
+  * تطبيق نفس تصميم الكالندر وترتيب الطوابق في `surgeries/create` و`surgeries/edit`، إخفاء حقل وأعمدة السعر في الخدمات الإضافية بشاشة العملية مع تثبيت `default_price` من الكتالوج، وتحويل أشهر شجرة التواريخ إلى أرقام (`شهر 01`–`شهر 12`) في سجل وكاشير العمليات.
+- **ضمان الجودة**: اجتياز `php -l`، `vendor/bin/pint --dirty --test`، و`php artisan view:cache ; php artisan view:clear` (الالتزامات: `e6ba6bb6`, `c8e0cd23` على `main`).
+
 ## Session log (2026-12-02 — المرحلة 366: قصر محاسبة الكوادر بالعمليات المرحلة، رقم المطالبة والوجبات الشهرية التلقائية وتطوير شاشة مطالبات الضمان، وتحديث حسابات وأقفال شيت التسوية Posted-Settlement Staff Payout Gating, Auto Claim Numbers & Monthly Batches with GL Reconciliation, and Updated HI/MOI Settlement Accounts)
 
 ### Done

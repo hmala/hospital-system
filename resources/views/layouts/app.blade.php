@@ -1802,6 +1802,13 @@
                             </a>
                         </li>
                         @endcan
+                        @if(auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('edit surgeries') || auth()->user()->can('view surgeon station') || auth()->user()->can('manage surgical operations'))
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('operative-report-templates.*') ? 'active' : '' }}" href="{{ route('operative-report-templates.index') }}">
+                                <i class="fas fa-file-medical-alt text-primary"></i><span> {{ __('قوالب التشخيص الجراحي') }}</span>
+                            </a>
+                        </li>
+                        @endif
                         @canany(['view surgical assistants', 'manage surgical assistants'])
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('surgical-assistants.*') ? 'active' : '' }}" href="{{ route('surgical-assistants.index') }}">

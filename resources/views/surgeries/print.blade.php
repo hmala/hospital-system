@@ -881,7 +881,7 @@
                                 <div class="clinical-entry-title">
                                     <i class="fas fa-diagnoses"></i> {{ __('التشخيص الطبي (Surgeon Diagnosis):') }}
                                 </div>
-                                <div class="clinical-entry-text" style="font-weight: 800; color: #0369a1;">
+                                <div class="clinical-entry-text" dir="auto" style="font-weight: 800; color: #0369a1; unicode-bidi: plaintext; text-align: start;">
                                     {{ $surgery->diagnosis ?: __('لم يُسجل تشخيص سريري بعد') }}
                                 </div>
                             </div>

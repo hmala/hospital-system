@@ -436,52 +436,148 @@
         }
     </style>
 
-    {{-- Top Breadcrumb & Quick Actions --}}
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="{{ route('surgeries.index') }}" class="text-decoration-none">{{ __('إدارة العمليات') }}</a></li>
-                <li class="breadcrumb-item"><a href="{{ route('surgeries.waiting') }}" class="text-decoration-none">{{ __('قائمة الانتظار اليومية') }}</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{ __('تفاصيل العملية') }} (#{{ $surgery->id }})</li>
-            </ol>
-        </nav>
+    {{-- هدر الصفحة الموحد في صف واحد (Breadcrumb + بيانات المريض + الموعد والغرفة + أزرار الإجراءات) --}}
+    <div class="card border-0 shadow-sm rounded-3 mb-3 bg-white" style="border: 1px solid #e2e8f0 !important; overflow: hidden;">
+        <div style="height: 3px; background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%);"></div>
+        <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            {{-- المسار وبيانات المريض والموعد والغرفة في صف واحد --}}
+            <div class="d-flex flex-wrap align-items-center gap-2 fw-bold" style="font-size: 0.83rem;">
+                <nav aria-label="breadcrumb" class="d-inline-flex align-items-center">
+                    <ol class="breadcrumb mb-0 small fw-bold">
+                        <li class="breadcrumb-item"><a href="{{ route('surgeries.index') }}" class="text-decoration-none">{{ __('إدارة العمليات') }}</a></li>
+                        <li class="breadcrumb-item"><a href="{{ route('surgeries.waiting') }}" class="text-decoration-none">{{ __('قائمة الانتظار اليومية') }}</a></li>
+                        <li class="breadcrumb-item active fw-bold" aria-current="page">{{ __('تفاصيل العملية') }} (#{{ $surgery->id }})</li>
+                    </ol>
+                </nav>
 
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            @can('manage surgery tab permissions')
-                <a href="{{ route('surgery-stations.tab-settings.index') }}" class="btn btn-outline-dark btn-sm rounded-pill px-3">
-                    <i class="fas fa-sliders-h me-1"></i> {{ __('ضبط صلاحيات التبويبات') }}
-                </a>
-            @endcan
+                <div class="vr d-none d-md-block" style="height: 18px; opacity: 0.25;"></div>
 
-            @if($canSaveAny)
-                <button type="button"
-                        class="btn btn-success btn-sm rounded-pill px-3.5 py-1.5 fw-bold shadow-sm d-inline-flex align-items-center gap-1.5"
-                        id="btnUnifiedSaveSurgeryTop"
-                        onclick="submitUnifiedSurgeryForm()"
-                        title="{{ __('حفظ كافة البيانات والتعديلات المدخلة في العملية') }}">
-                    <i class="fas fa-save"></i>
-                    <span>{{ __('حفظ بيانات العملية') }}</span>
-                </button>
-            @endif
+                <span class="fw-bold text-dark fs-6 d-inline-flex align-items-center gap-1" title="{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? __('غير محدد') }}">
+                    <i class="fas fa-user-injured text-primary small"></i>
+                    <span>{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? __('غير محدد') }}</span>
+                </span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold" style="font-size: 0.72rem;">
+                    #{{ $surgery->patient?->patient_id ?? $surgery->patient_id ?? 'N/A' }}
+                </span>
+                @if($surgery->patient?->file_number)
+                    <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.7rem;">
+                        {{ __('ملف:') }} {{ $surgery->patient->file_number }}
+                    </span>
+                @endif
+                <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">
+                    <i class="fas fa-birthday-cake me-1 text-primary"></i>{{ $surgery->patient?->age ? $surgery->patient->age . ' ' . __('سنة') : __('العمر غير مسجل') }}
+                </span>
+                <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">
+                    <i class="fas fa-venus-mars me-1 text-info"></i>{{ $surgery->patient?->gender === 'male' ? __('ذكر') : ($surgery->patient?->gender === 'female' ? __('أنثى') : __('غير محدد')) }}
+                </span>
+                @if($surgery->patient?->blood_group)
+                    <span class="badge bg-danger-subtle text-danger border" style="font-size: 0.72rem;">
+                        <i class="fas fa-tint me-1"></i>{{ $surgery->patient->blood_group }}
+                    </span>
+                @endif
+                @if($surgery->patient?->user?->phone)
+                    <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
+                        <i class="fas fa-phone-alt me-1 text-muted"></i>{{ $surgery->patient->user->phone }}
+                    </span>
+                @endif
 
-            @if($user && ($isAdmin || $user->can('view surgeries') || $user->can('view surgeon station')) && ! ($user->hasRole('doctor') && $user->doctor?->type === 'consultant'))
-                <a href="{{ route('surgeries.print', $surgery) }}" target="_blank" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                    <i class="fas fa-print me-1"></i> {{ __('طباعة التقرير') }}
-                </a>
-            @endif
+                <div class="vr d-none d-md-block" style="height: 18px; opacity: 0.25;"></div>
 
-            @if($surgery->discharged_at && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries')))
-                <form action="{{ route('surgeries.undo-discharge', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('تأكيد التراجع عن تخريج المريض وإعادته لقائمة العمليات النشطة؟') }}');">
-                    @csrf
-                    <button type="submit" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-xs fw-bold">
-                        <i class="fas fa-undo me-1"></i> {{ __('استعادة المريض من التخريج') }}
+                <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                    <i class="fas fa-calendar-alt text-primary"></i>
+                    <span class="text-muted">{{ __('الموعد:') }}</span>
+                    <span>{{ $surgery->scheduled_date ? $surgery->scheduled_date->format('Y-m-d') : __('اليوم') }}</span>
+                    @if($surgery->scheduled_time)
+                        <span class="text-muted font-monospace">({{ is_string($surgery->scheduled_time) ? substr($surgery->scheduled_time, 11, 5) : $surgery->scheduled_time->format('H:i') }})</span>
+                    @endif
+                    @if($surgery->operationTheater)
+                        <span class="badge bg-info-subtle text-info border border-info-subtle py-0 px-1.5 rounded-pill font-sans" style="font-size: 0.68rem;">{{ $surgery->operationTheater->name }}</span>
+                    @endif
+                </span>
+                @if(!$surgery->discharged_at && (auth()->user()->hasRole(['admin', 'surgery_staff', 'receptionist', 'doctor', 'resident', 'surgery_coordinator', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries') || auth()->user()->can('manage surgery waiting list')))
+                    <button type="button"
+                            class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold d-inline-flex align-items-center gap-1"
+                            style="font-size: 0.7rem;"
+                            data-bs-toggle="modal"
+                            data-bs-target="#postponeSurgeryModal"
+                            title="{{ __('تعديل تاريخ موعد العملية') }}">
+                        <i class="fas fa-edit"></i>
+                        <span>{{ __('تعديل الموعد') }}</span>
                     </button>
-                </form>
-            @endif
+                @endif
 
-            <a href="{{ url()->previous() && !str_contains(url()->previous(), 'surgeries/' . $surgery->id) ? url()->previous() : route('surgeries.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-xs">
-                <i class="fas {{ app()->getLocale() === 'en' ? 'fa-arrow-left' : 'fa-arrow-right' }} me-1"></i> {{ __('العودة لجدول العمليات') }}
-            </a>
+                <span class="small text-muted fw-bold">{{ __('الغرفة:') }}</span>
+                @if($surgery->room)
+                    @php $srType = $surgery->room->room_type; @endphp
+                    <span class="badge {{ $srType === 'vvip' ? 'bg-dark text-warning border border-warning' : ($srType === 'vip' ? 'bg-warning text-dark border' : 'bg-primary-subtle text-primary border border-primary-subtle') }}" style="font-size: 0.74rem;">
+                        @if($srType === 'vvip')
+                            <i class="fas fa-gem text-warning me-1"></i>VVIP {{ $surgery->room->room_number }}
+                        @elseif($srType === 'vip')
+                            <i class="fas fa-crown text-warning me-1"></i>VIP {{ $surgery->room->room_number }}
+                        @else
+                            <i class="fas fa-bed me-1"></i>{{ __('غرفة') }} {{ $surgery->room->room_number }}
+                        @endif
+                        @if($surgery->room->floor)
+                            <span class="opacity-75 ms-1">({{ $surgery->room->floor }})</span>
+                        @endif
+                    </span>
+                @else
+                    <span class="badge bg-warning-subtle text-dark border border-warning" style="font-size: 0.74rem;">
+                        <i class="fas fa-hourglass-half text-warning me-1"></i>{{ __('وضع انتظار الغرفة') }}
+                    </span>
+                @endif
+            </div>
+
+            {{-- أزرار الإجراءات السريعة (أيقونات دائرية مع تلميح عند الوقوف) --}}
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if($canSaveAny)
+                    <button type="button"
+                            class="btn btn-success rounded-circle shadow-sm d-inline-flex align-items-center justify-content-center"
+                            style="width: 38px; height: 38px; padding: 0;"
+                            id="btnUnifiedSaveSurgeryTop"
+                            onclick="submitUnifiedSurgeryForm()"
+                            data-bs-toggle="tooltip"
+                            title="{{ __('حفظ بيانات العملية') }}"
+                            aria-label="{{ __('حفظ بيانات العملية') }}">
+                        <i class="fas fa-save" style="font-size: 1rem;"></i>
+                    </button>
+                @endif
+
+                @if($user && ($isAdmin || $user->can('view surgeries') || $user->can('view surgeon station')) && ! ($user->hasRole('doctor') && $user->doctor?->type === 'consultant'))
+                    <a href="{{ route('surgeries.print', $surgery) }}"
+                       target="_blank"
+                       class="btn btn-outline-primary rounded-circle shadow-xs d-inline-flex align-items-center justify-content-center"
+                       style="width: 38px; height: 38px; padding: 0;"
+                       data-bs-toggle="tooltip"
+                       title="{{ __('طباعة التقرير') }}"
+                       aria-label="{{ __('طباعة التقرير') }}">
+                        <i class="fas fa-print" style="font-size: 1rem;"></i>
+                    </a>
+                @endif
+
+                @if($surgery->discharged_at && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries')))
+                    <form action="{{ route('surgeries.undo-discharge', $surgery) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('{{ __('تأكيد التراجع عن تخريج المريض وإعادته لقائمة العمليات النشطة؟') }}');">
+                        @csrf
+                        <button type="submit"
+                                class="btn btn-outline-success rounded-circle shadow-xs d-inline-flex align-items-center justify-content-center"
+                                style="width: 38px; height: 38px; padding: 0;"
+                                data-bs-toggle="tooltip"
+                                title="{{ __('استعادة المريض من التخريج') }}"
+                                aria-label="{{ __('استعادة المريض من التخريج') }}">
+                            <i class="fas fa-undo" style="font-size: 1rem;"></i>
+                        </button>
+                    </form>
+                @endif
+
+                <a href="{{ url()->previous() && !str_contains(url()->previous(), 'surgeries/' . $surgery->id) ? url()->previous() : route('surgeries.index') }}"
+                   class="btn btn-outline-secondary rounded-circle shadow-xs d-inline-flex align-items-center justify-content-center"
+                   style="width: 38px; height: 38px; padding: 0;"
+                   data-bs-toggle="tooltip"
+                   title="{{ __('العودة لجدول العمليات') }}"
+                   aria-label="{{ __('العودة لجدول العمليات') }}">
+                    <i class="fas {{ app()->getLocale() === 'en' ? 'fa-arrow-left' : 'fa-arrow-right' }}" style="font-size: 1rem;"></i>
+                </a>
+            </div>
         </div>
     </div>
 
@@ -520,181 +616,6 @@
         </div>
     @endif
 
-    {{-- كارت معلومات وبيانات المريض (Patient Information Card) --}}
-    <div class="card border-0 shadow-sm rounded-4 mb-3 p-3 p-xl-4 bg-white" style="border: 1px solid #e2e8f0 !important; position: relative; overflow: hidden;">
-        <div style="position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%);"></div>
-
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="avatar-modern-box flex-shrink-0" style="width: 52px; height: 52px; font-size: 1.4rem;">
-                    <i class="fas fa-user-injured text-primary"></i>
-                </div>
-                <div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h4 class="clin-patient-name mb-0" title="{{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? __('غير محدد') }}">
-                            {{ $surgery->patient?->user?->name ?? $surgery->patient?->name ?? __('غير محدد') }}
-                        </h4>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold" style="font-size: 0.76rem;">
-                            #{{ $surgery->patient?->patient_id ?? $surgery->patient_id ?? 'N/A' }}
-                        </span>
-                        @if($surgery->patient?->file_number)
-                            <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
-                                {{ __('ملف:') }} {{ $surgery->patient->file_number }}
-                            </span>
-                        @endif
-                    </div>
-
-                    <div class="d-flex align-items-center gap-2 text-muted small mt-1.5 flex-wrap">
-                        <span class="badge-modern-sub">
-                            <i class="fas fa-birthday-cake me-1 text-primary"></i>{{ $surgery->patient?->age ? $surgery->patient->age . ' ' . __('سنة') : __('العمر غير مسجل') }}
-                        </span>
-                        <span class="badge-modern-sub">
-                            <i class="fas fa-venus-mars me-1 text-info"></i>{{ $surgery->patient?->gender === 'male' ? __('ذكر') : ($surgery->patient?->gender === 'female' ? __('أنثى') : __('غير محدد')) }}
-                        </span>
-                        @if($surgery->patient?->blood_group)
-                            <span class="badge bg-danger-subtle text-danger border" style="font-size: 0.74rem;">
-                                <i class="fas fa-tint me-1"></i>{{ $surgery->patient->blood_group }}
-                            </span>
-                        @endif
-                        @if($surgery->patient?->user?->phone)
-                            <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.74rem;">
-                                <i class="fas fa-phone-alt me-1 text-muted"></i>{{ $surgery->patient->user->phone }}
-                            </span>
-                        @endif
-                    </div>
-                </div>
-            </div>
-
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                {{-- تاريخ ووقت موعد العملية --}}
-                <span class="small text-muted fw-bold">{{ __('الموعد:') }}</span>
-                <span class="badge bg-light text-dark border px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5" style="font-size: 0.8rem;">
-                    <i class="fas fa-calendar-alt text-primary"></i>
-                    <span>{{ $surgery->scheduled_date ? $surgery->scheduled_date->format('Y-m-d') : __('اليوم') }}</span>
-                    @if($surgery->scheduled_time)
-                        <span class="text-muted font-monospace">({{ is_string($surgery->scheduled_time) ? substr($surgery->scheduled_time, 11, 5) : $surgery->scheduled_time->format('H:i') }})</span>
-                    @endif
-                    @if($surgery->operationTheater)
-                        <span class="badge bg-info-subtle text-info border border-info-subtle py-0.5 px-1.5 rounded-pill ms-1 font-sans" style="font-size: 0.72rem;">{{ $surgery->operationTheater->name }}</span>
-                    @endif
-                </span>
-                @if(!$surgery->discharged_at && (auth()->user()->hasRole(['admin', 'surgery_staff', 'receptionist', 'doctor', 'resident', 'surgery_coordinator', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('control surgeries') || auth()->user()->can('edit surgeries') || auth()->user()->can('manage surgery waiting list')))
-                    <button type="button" 
-                            class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs" 
-                            style="font-size: 0.72rem;" 
-                            data-bs-toggle="modal" 
-                            data-bs-target="#postponeSurgeryModal" 
-                            title="{{ __('تعديل تاريخ ووقت وصالة موعد العملية') }}">
-                        <i class="fas fa-edit"></i>
-                        <span>{{ __('تعديل الموعد') }}</span>
-                    </button>
-                @endif
-
-                <div class="vr mx-1 d-none d-md-block" style="height: 22px; opacity: 0.25;"></div>
-
-                <span class="small text-muted fw-bold">{{ __('الحساب:') }}</span>
-                @if($surgery->insurance_type && $surgery->insurance_type !== 'none')
-                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5" style="font-size: 0.8rem;">
-                        <i class="fas fa-shield-alt me-1"></i>{{ $surgery->insurance_type === 'hi' ? __('ضمان صحي') : __('ضمان قوى الأمن') }}
-                    </span>
-                    @if($surgery->patient?->insurance_card_no)
-                        <span class="text-muted small font-monospace">{{ __('بطاقة:') }} {{ $surgery->patient->insurance_card_no }}</span>
-                    @endif
-                @else
-                    <span class="badge bg-secondary-subtle text-secondary border px-2.5 py-1.5" style="font-size: 0.8rem;">
-                        <i class="fas fa-money-bill-wave me-1"></i>{{ __('نقدي (كاش)') }}
-                    </span>
-                @endif
-
-                <div class="vr mx-1 d-none d-md-block" style="height: 22px; opacity: 0.25;"></div>
-
-                {{-- الإقامة والغرفة وإجراءات التبديل والانتظار السريعة --}}
-                <span class="small text-muted fw-bold">{{ __('الغرفة:') }}</span>
-                @if($surgery->room)
-                    @php
-                        $srType = $surgery->room->room_type;
-                    @endphp
-                    <span class="badge {{ $srType === 'vvip' ? 'bg-dark text-warning border border-warning' : ($srType === 'vip' ? 'bg-warning text-dark border' : 'bg-primary-subtle text-primary border border-primary-subtle') }} px-2.5 py-1.5" style="font-size: 0.8rem;">
-                        @if($srType === 'vvip')
-                            <i class="fas fa-gem text-warning me-1"></i>VVIP {{ $surgery->room->room_number }}
-                        @elseif($srType === 'vip')
-                            <i class="fas fa-crown text-warning me-1"></i>VIP {{ $surgery->room->room_number }}
-                        @else
-                            <i class="fas fa-bed me-1"></i>{{ __('غرفة') }} {{ $surgery->room->room_number }}
-                        @endif
-                        @if($surgery->room->floor)
-                            <span class="opacity-75 ms-1">({{ $surgery->room->floor }})</span>
-                        @endif
-                    </span>
-                    @if(!$surgery->discharged_at && $surgery->status !== 'cancelled' && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries')))
-                        <button type="button" 
-                                class="btn btn-xs btn-outline-info rounded-pill px-2 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs" 
-                                style="font-size: 0.72rem;" 
-                                onclick="openSwapRoomModal({{ $surgery->id }}, '{{ addslashes($surgery->patient?->user?->name ?? $surgery->patient?->name ?? 'المريض') }}', '{{ $surgery->room->room_number }}')" 
-                                title="{{ __('تبديل الغرفة مع مريض آخر') }}">
-                            <i class="fas fa-exchange-alt"></i>
-                            <span>{{ __('تبديل') }}</span>
-                        </button>
-                        <form action="{{ route('surgeries.move-to-waiting-zone', $surgery) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('هل أنت متأكد من إخلاء الغرفة (:room) ونقل المريض إلى وضع انتظار الغرفة؟', ['room' => $surgery->room->room_number]) }}');">
-                            @csrf
-                            <button type="submit" 
-                                    class="btn btn-xs btn-outline-warning rounded-pill px-2 py-1 fw-bold text-dark d-inline-flex align-items-center gap-1 shadow-2xs" 
-                                    style="font-size: 0.72rem;" 
-                                    title="{{ __('إخلاء الغرفة ونقل المريض إلى وضع الانتظار') }}">
-                                <i class="fas fa-hourglass-half"></i>
-                                <span>{{ __('إخلاء للانتظار') }}</span>
-                            </button>
-                        </form>
-                    @endif
-                @else
-                    <span class="badge bg-warning-subtle text-dark border border-warning px-2.5 py-1.5" style="font-size: 0.8rem;">
-                        <i class="fas fa-hourglass-half text-warning me-1"></i>{{ __('وضع انتظار الغرفة') }}
-                    </span>
-                    @if($surgery->status !== 'cancelled' && !$surgery->discharged_at && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin']) || auth()->user()->can('assign surgery room')))
-                        <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 shadow-2xs" style="font-size: 0.72rem;" title="{{ __('تخصيص غرفة من وضع الانتظار') }}">
-                            <i class="fas fa-bed"></i>
-                            <span>{{ __('تخصيص غرفة') }}</span>
-                        </a>
-                    @endif
-                @endif
-
-                @if(isset($visibleTabs['detail_badges']))
-                    <div class="vr mx-1 d-none d-md-block" style="height: 22px; opacity: 0.25;"></div>
-
-                    {{-- بادج حالة تشخيص الجراح اللوني: أحمر إذا لم يُشخص بعد / أخضر إذا تم التشخيص --}}
-                    @if(isset($visibleTabs['detail_diagnosis']))
-                        @if(!$isDiagnosed)
-                            <a href="#pane-detail_diagnosis" class="badge text-decoration-none px-2.5 py-1.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center gap-1.5" style="background-color: #fee2e2; color: #b91c1c; border: 1.5px solid #f87171; font-size: 0.82rem;" title="{{ __('انقر للانتقال لقسم التشخيص') }}">
-                                <i class="fas fa-times-circle text-danger"></i>
-                                <span>{{ __('التشخيص: لم يُشخص بعد') }}</span>
-                            </a>
-                        @else
-                            <a href="#pane-detail_diagnosis" class="badge text-decoration-none px-2.5 py-1.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center gap-1.5" style="background-color: #dcfce7; color: #15803d; border: 1.5px solid #4ade80; font-size: 0.82rem;" title="{{ __('انقر للانتقال لقسم التشخيص') }}">
-                                <i class="fas fa-check-circle text-success"></i>
-                                <span>{{ __('التشخيص: تم التشخيص') }}</span>
-                            </a>
-                        @endif
-                    @endif
-
-                    {{-- بادج حالة التخدير اللوني: برتقالي كهرماني إذا لم يُدخل بعد / أزرق نيلي إذا تم التوثيق --}}
-                    @if(isset($visibleTabs['detail_anesthesia']))
-                        @if(!$isAnesthesiaDocumented)
-                            <a href="#pane-detail_anesthesia" class="badge text-decoration-none px-2.5 py-1.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center gap-1.5" style="background-color: #ffedd5; color: #c2410c; border: 1.5px solid #fb923c; font-size: 0.82rem;" title="{{ __('انقر للانتقال لتفاصيل التخدير') }}">
-                                <i class="fas fa-hourglass-half" style="color: #ea580c;"></i>
-                                <span>{{ __('التخدير: لم يُدخل بعد') }}</span>
-                            </a>
-                        @else
-                            <a href="#pane-detail_anesthesia" class="badge text-decoration-none px-2.5 py-1.5 rounded-pill shadow-xs fw-bold d-inline-flex align-items-center gap-1.5" style="background-color: #e0f2fe; color: #0369a1; border: 1.5px solid #38bdf8; font-size: 0.82rem;" title="{{ __('انقر للانتقال لتفاصيل التخدير') }}">
-                                <i class="fas fa-syringe" style="color: #0284c7;"></i>
-                                <span>{{ __('التخدير: تم التوثيق') }}{{ $currentAnesthesiaType ? ' (' . $currentAnesthesiaType . ')' : '' }}</span>
-                            </a>
-                        @endif
-                    @endif
-                @endif
-            </div>
-        </div>
-    </div>
-
     {{-- تنبيه العملية الملغاة وزر التراجع عن الإلغاء --}}
     @if($surgery->status === 'cancelled')
         <div class="alert alert-danger border-danger shadow-xs d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 rounded-4 p-3.5" style="background: linear-gradient(135deg, #fef2f2 0%, #fff 100%); border-right: 5px solid #dc2626 !important;" role="alert">
@@ -729,20 +650,8 @@
     @endif
 
     {{-- Station Flow Notification Banners --}}
-    @if($surgery->status === 'in_progress' && $user)
-        @if(!$surgery->operationTheaterStation || $surgery->operationTheaterStation->status !== 'completed')
-            @if($user->can('view operation theater station'))
-                <div class="alert alert-info border-info shadow-sm d-flex align-items-center justify-content-between mb-3 rounded-3" role="alert">
-                    <div>
-                        <i class="fas fa-clinic-medical fa-lg me-2 text-info"></i>
-                        <strong>{{ __('محطة صالة العمليات:') }}</strong> {{ __('المريض داخل صالة العمليات حالياً وبانتظار إنهاء هذه المرحلة.') }}
-                    </div>
-                    <a href="{{ route('operation-theater-station.show', $surgery) }}" class="btn btn-info text-dark btn-sm fw-bold rounded-pill">
-                        <i class="fas fa-edit me-1"></i>{{ __('الانتقال لمحطة صالة العمليات') }}
-                    </a>
-                </div>
-            @endif
-        @elseif(!$surgery->surgeonStation || $surgery->surgeonStation->status !== 'completed')
+    @if($surgery->status === 'in_progress' && $user && $surgery->operationTheaterStation && $surgery->operationTheaterStation->status === 'completed')
+        @if(!$surgery->surgeonStation || $surgery->surgeonStation->status !== 'completed')
             @if($user->can('view surgeon station') && ! $isAnesthesiaUser)
                 <div class="alert alert-primary border-primary shadow-sm d-flex align-items-center mb-3 rounded-3" role="alert">
                     <div>
@@ -809,58 +718,58 @@
                 @endphp
 
                 <div class="tab-pane fade show active" id="pane-detail_tests" role="tabpanel" aria-labelledby="tab-btn-detail_tests">
-                    <div class="card clin-tab-card shadow-sm border-0 mb-4" style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0 !important;">
-                        <div class="card-body p-3 p-md-4">
-                            {{-- Interactive Action Buttons for Tests & Operations --}}
-                            <div class="d-flex flex-wrap align-items-center justify-content-start gap-2.5">
+                    <div class="card clin-tab-card shadow-sm border-0 mb-3" style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0 !important;">
+                        <div class="card-body p-2.5 p-md-3">
+                            {{-- Interactive Action Buttons for Tests & Operations (Single Compact Row) --}}
+                            <div class="d-flex flex-wrap align-items-center justify-content-start gap-1.5">
                                 @if($hasTestsTab)
                                     {{-- Button 1: Lab Tests --}}
-                                    <button class="btn btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs"
+                                    <button class="btn btn-outline-primary fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
                                             type="button"
                                             data-bs-toggle="collapse"
                                             data-bs-target="#collapseLabTestsSection"
                                             aria-expanded="false"
                                             aria-controls="collapseLabTestsSection"
                                             id="btnToggleLabTests"
-                                            style="font-size: 0.92rem; transition: all 0.2s ease;">
+                                            style="font-size: 0.78rem; transition: all 0.2s ease;">
                                         <i class="fas fa-flask text-primary"></i>
-                                        <span>{{ __('التحاليل والفحوصات المخبرية') }}</span>
-                                        <span class="badge rounded-pill bg-primary text-white px-2 py-1">{{ $surgeryLabCount }}</span>
-                                        <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
+                                        <span>{{ __('التحاليل') }}</span>
+                                        <span class="badge rounded-pill bg-primary text-white px-1.5 py-0">{{ $surgeryLabCount }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
                                     </button>
 
                                     {{-- Button 2: Radiology Tests --}}
-                                    <button class="btn btn-outline-success fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs"
+                                    <button class="btn btn-outline-success fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
                                             type="button"
                                             data-bs-toggle="collapse"
                                             data-bs-target="#collapseRadiologyTestsSection"
                                             aria-expanded="false"
                                             aria-controls="collapseRadiologyTestsSection"
                                             id="btnToggleRadiologyTests"
-                                            style="font-size: 0.92rem; transition: all 0.2s ease;">
+                                            style="font-size: 0.78rem; transition: all 0.2s ease;">
                                         <i class="fas fa-x-ray text-success"></i>
-                                        <span>{{ __('الأشعة والتصوير الطبي') }}</span>
-                                        <span class="badge rounded-pill bg-success text-white px-2 py-1">{{ $surgeryRadCount }}</span>
-                                        <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
+                                        <span>{{ __('الأشعة') }}</span>
+                                        <span class="badge rounded-pill bg-success text-white px-1.5 py-0">{{ $surgeryRadCount }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
                                     </button>
                                 @endif
 
                                 @if($hasTypeTab)
                                     {{-- Button 3: Surgery Type & Additional Operations --}}
-                                    <button class="btn btn-outline-info text-dark fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs"
+                                    <button class="btn btn-outline-info text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
                                             type="button"
                                             data-bs-toggle="collapse"
                                             data-bs-target="#collapseSurgeryTypeSection"
                                             aria-expanded="{{ $activeTab === 'detail_type' ? 'true' : 'false' }}"
                                             aria-controls="collapseSurgeryTypeSection"
                                             id="btnToggleSurgeryType"
-                                            style="font-size: 0.92rem; transition: all 0.2s ease; border-color: #38bdf8;">
+                                            style="font-size: 0.78rem; transition: all 0.2s ease; border-color: #38bdf8;">
                                         <i class="fas fa-procedures text-info"></i>
-                                        <span>{{ __('نوع العملية والعمليات الإضافية') }}</span>
+                                        <span>{{ __('نوع العملية') }}</span>
                                         @if($additionalOpsCount > 0)
-                                            <span class="badge rounded-pill bg-info text-white px-2 py-1">+{{ $additionalOpsCount }} {{ __('إضافية') }}</span>
+                                            <span class="badge rounded-pill bg-info text-white px-1.5 py-0">+{{ $additionalOpsCount }}</span>
                                         @endif
-                                        <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
                                     </button>
                                 @endif
 
@@ -875,22 +784,89 @@
                                         || (isset($visibleTabs['detail_anesthesia']) && $visibleTabs['detail_anesthesia']['can_write']);
                                 @endphp
                                 {{-- Button: الخدمات الإضافية --}}
-                                <button class="btn btn-outline-warning text-dark fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs"
+                                @php
+                                    $expandExtraServicesOnLoad = str_contains((string) session('success'), 'الخدمة الإضافية') || str_contains((string) session('error'), 'خدمة');
+                                @endphp
+                                <button class="btn btn-outline-warning text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
                                         type="button"
                                         data-bs-toggle="collapse"
                                         data-bs-target="#collapseExtraServicesSection"
-                                        aria-expanded="{{ ($extraServicesCount > 0 || str_contains((string) session('success'), 'الخدمة الإضافية')) ? 'true' : 'false' }}"
+                                        aria-expanded="{{ $expandExtraServicesOnLoad ? 'true' : 'false' }}"
                                         aria-controls="collapseExtraServicesSection"
                                         id="btnToggleExtraServices"
-                                        style="font-size: 0.92rem; transition: all 0.2s ease;">
+                                        style="font-size: 0.78rem; transition: all 0.2s ease;">
                                     <i class="fas fa-concierge-bell text-warning"></i>
                                     <span>{{ __('الخدمات الإضافية') }}</span>
-                                    <span class="badge rounded-pill {{ $extraServicesCount > 0 ? 'bg-warning text-dark' : 'bg-light text-muted border' }} px-2 py-1">{{ $extraServicesCount }}</span>
+                                    <span class="badge rounded-pill bg-warning text-dark px-1.5 py-0">{{ $extraServicesCount }}</span>
                                     @if($cashierAddedExtraCount > 0)
-                                        <span class="badge rounded-pill bg-success text-white px-2 py-1">{{ $cashierAddedExtraCount }} {{ __('من الكاشير') }}</span>
+                                        <span class="badge rounded-pill bg-success text-white px-1.5 py-0">{{ $cashierAddedExtraCount }} {{ __('كاشير') }}</span>
                                     @endif
-                                    <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
+                                    <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
                                 </button>
+
+                                @if(isset($visibleTabs['detail_devices']) || isset($visibleTabs['detail_supplies']) || isset($visibleTabs['detail_anesthesia']))
+                                    <button class="btn btn-outline-primary text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapseDevicesTopSection"
+                                            aria-expanded="false"
+                                            aria-controls="collapseDevicesTopSection"
+                                            id="btnToggleDevicesTop"
+                                            style="font-size: 0.78rem;">
+                                        <i class="fas fa-microchip text-primary"></i>
+                                        <span>{{ __('الأجهزة') }}</span>
+                                        <span class="badge rounded-pill bg-primary text-white px-1.5 py-0" id="inlineDeviceBadgeCount">{{ $surgery->medicalDevices->count() }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
+                                    </button>
+                                @endif
+
+                                @if(isset($visibleTabs['detail_supplies']))
+                                    <button class="btn btn-outline-secondary text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapseSuppliesTopSection"
+                                            aria-expanded="false"
+                                            aria-controls="collapseSuppliesTopSection"
+                                            id="btnToggleSuppliesTop"
+                                            style="font-size: 0.78rem;">
+                                        <i class="fas fa-boxes text-secondary"></i>
+                                        <span>{{ __('المستلزمات') }}</span>
+                                        <span class="badge rounded-pill bg-secondary text-white px-1.5 py-0">{{ $orDispensedItems->count() }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
+                                    </button>
+                                @endif
+
+                                @if(isset($visibleTabs['detail_followups']))
+                                    <button class="btn btn-outline-info text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapseFollowupsTopSection"
+                                            aria-expanded="false"
+                                            aria-controls="collapseFollowupsTopSection"
+                                            id="btnToggleFollowupsTop"
+                                            style="font-size: 0.78rem;">
+                                        <i class="fas fa-clipboard-list text-info"></i>
+                                        <span>{{ __('المتابعات') }}</span>
+                                        <span class="badge rounded-pill bg-info text-white px-1.5 py-0">{{ $surgery->residentStationFollowUps?->count() ?? 0 }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
+                                    </button>
+                                @endif
+
+                                @if(isset($visibleTabs['detail_consultations']))
+                                    <button class="btn btn-outline-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapseConsultationsTopSection"
+                                            aria-expanded="false"
+                                            aria-controls="collapseConsultationsTopSection"
+                                            id="btnToggleConsultationsTop"
+                                            style="font-size: 0.78rem;">
+                                        <i class="fas fa-user-md"></i>
+                                        <span>{{ __('الاستشارات') }}</span>
+                                        <span class="badge rounded-pill bg-dark text-white px-1.5 py-0">{{ $surgery->consultations?->count() ?? 0 }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
+                                    </button>
+                                @endif
 
                                 {{-- Button 4: حالة المريض في الصالة (قائمة منسدلة موحدة) --}}
                                 @php
@@ -902,21 +878,21 @@
 
                                 <div class="dropdown d-inline-block">
                                     @if($canControlSurgery && $surgery->status !== 'cancelled')
-                                        <button class="btn btn-sm rounded-pill px-3 py-2 fw-bold shadow-xs dropdown-toggle d-inline-flex align-items-center gap-2"
+                                        <button class="btn btn-sm rounded-pill px-2.5 py-1 fw-bold shadow-xs dropdown-toggle d-inline-flex align-items-center gap-1.5"
                                                 type="button"
                                                 id="patientOrStatusDropdownBtn"
                                                 data-bs-toggle="dropdown"
                                                 aria-expanded="false"
-                                                style="font-size: 0.92rem; border: 1px solid {{ $isOtCompleted ? '#a7f3d0' : ($isOtInProgress ? '#bae6fd' : '#fde68a') }}; background: {{ $isOtCompleted ? '#ecfdf5' : ($isOtInProgress ? '#e0f2fe' : '#fef3c7') }}; color: {{ $isOtCompleted ? '#065f46' : ($isOtInProgress ? '#0369a1' : '#92400e') }};">
+                                                style="font-size: 0.78rem; border: 1px solid {{ $isOtCompleted ? '#a7f3d0' : ($isOtInProgress ? '#bae6fd' : '#fde68a') }}; background: {{ $isOtCompleted ? '#ecfdf5' : ($isOtInProgress ? '#e0f2fe' : '#fef3c7') }}; color: {{ $isOtCompleted ? '#065f46' : ($isOtInProgress ? '#0369a1' : '#92400e') }};">
                                             @if($isOtCompleted)
-                                                <i class="fas fa-check-double me-1 text-success"></i>
-                                                <span>{{ __('حالة المريض: Post-Op (خرج من الصالة)') }}</span>
+                                                <i class="fas fa-check-double text-success"></i>
+                                                <span>{{ __('Post-Op (خرج)') }}</span>
                                             @elseif($isOtInProgress)
-                                                <span class="sg-pulse-dot me-1" style="width: 8px; height: 8px;"></span>
-                                                <span>{{ __('حالة المريض: Intra-Op (داخل الصالة)') }}</span>
+                                                <span class="sg-pulse-dot" style="width: 7px; height: 7px;"></span>
+                                                <span>{{ __('Intra-Op (داخل الصالة)') }}</span>
                                             @else
-                                                <i class="fas fa-clock me-1 text-warning"></i>
-                                                <span>{{ __('حالة المريض: Pre-Op (بالانتظار)') }}</span>
+                                                <i class="fas fa-clock text-warning"></i>
+                                                <span>{{ __('Pre-Op (بالانتظار)') }}</span>
                                             @endif
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-lg rounded-3 py-2 border-0" aria-labelledby="patientOrStatusDropdownBtn" style="min-width: 250px; font-size: 0.88rem;">
@@ -1040,16 +1016,16 @@
                                         $currentLocationName = $surgery->location?->name;
                                     @endphp
                                     <div class="dropdown d-inline-block" id="locationDropdownWrapper">
-                                        <button class="btn btn-outline-danger text-dark fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs dropdown-toggle"
+                                        <button class="btn btn-outline-danger text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs dropdown-toggle"
                                                 type="button"
                                                 id="btnToggleLocationDropdown"
                                                 data-bs-toggle="dropdown"
                                                 data-bs-auto-close="outside"
                                                 aria-expanded="false"
-                                                style="font-size: 0.92rem; transition: all 0.2s ease; border-color: #fca5a5; background: #ffffff; color: #991b1b;">
+                                                style="font-size: 0.78rem; transition: all 0.2s ease; border-color: #fca5a5; background: #ffffff; color: #991b1b;">
                                             <i class="fas fa-door-open text-danger"></i>
-                                            <span>{{ __('صالة العمليات:') }}</span>
-                                            <span class="badge rounded-pill {{ $currentLocationName ? 'bg-danger text-white' : 'bg-light text-muted border' }} px-2 py-1" id="topLocationBadge">
+                                            <span>{{ __('الصالة:') }}</span>
+                                            <span class="badge rounded-pill {{ $currentLocationName ? 'bg-danger text-white' : 'bg-light text-muted border' }} px-1.5 py-0" id="topLocationBadge">
                                                 {{ $currentLocationName ?: __('غير محددة') }}
                                             </span>
                                         </button>
@@ -1096,18 +1072,18 @@
                                         $durationHoursText = $durationMinutes ? sprintf('%02d:%02d', floor($durationMinutes / 60), $durationMinutes % 60) : null;
                                     @endphp
                                     <div class="dropdown d-inline-block" id="durationDropdownWrapper">
-                                        <button class="btn btn-outline-secondary fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs dropdown-toggle"
+                                        <button class="btn btn-outline-secondary fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs dropdown-toggle"
                                                 type="button"
                                                 id="btnToggleDurationDropdown"
                                                 data-bs-toggle="dropdown"
                                                 data-bs-auto-close="outside"
                                                 aria-expanded="false"
-                                                style="font-size: 0.92rem; transition: all 0.2s ease; border-color: #cbd5e1; background: #ffffff; color: #334155;">
+                                                style="font-size: 0.78rem; transition: all 0.2s ease; border-color: #cbd5e1; background: #ffffff; color: #334155;">
                                             <i class="fas fa-stopwatch text-warning-emphasis"></i>
-                                            <span>{{ __('مدة العملية:') }}</span>
+                                            <span>{{ __('المدة:') }}</span>
                                             @if($durationMinutes)
-                                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
-                                                    {{ $durationMinutes }} {{ __('دقيقة') }}
+                                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-1.5 py-0">
+                                                    {{ $durationMinutes }} {{ __('د') }}
                                                     @if($durationMinutes >= 60)
                                                         <small class="text-muted fw-normal">({{ $durationHoursText }} {{ __('س') }})</small>
                                                     @endif
@@ -1188,17 +1164,17 @@
                                         $treatmentsTotalCount = $savedMedications->count();
                                     @endphp
                                     <div class="dropdown d-inline-block" id="treatmentsDropdownWrapper">
-                                        <button class="btn btn-outline-primary text-dark fw-bold d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-xs dropdown-toggle"
+                                        <button class="btn btn-outline-primary text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs dropdown-toggle"
                                                 type="button"
                                                 id="btnToggleTreatmentsDropdown"
                                                 data-bs-toggle="dropdown"
                                                 data-bs-auto-close="outside"
                                                 aria-expanded="false"
-                                                style="font-size: 0.92rem; transition: all 0.2s ease; border-color: #93c5fd; background: #ffffff; color: #1d4ed8;">
+                                                style="font-size: 0.78rem; transition: all 0.2s ease; border-color: #93c5fd; background: #ffffff; color: #1d4ed8;">
                                             <i class="fas fa-pills text-primary"></i>
-                                            <span>{{ __('جدول العلاج:') }}</span>
-                                            <span class="badge rounded-pill {{ $treatmentsTotalCount > 0 ? 'bg-primary text-white' : 'bg-light text-muted border' }} px-2 py-1" id="topTreatmentsBadge">
-                                                {{ $treatmentsTotalCount > 0 ? $treatmentsTotalCount . ' ' . __('علاج') : __('فارغ') }}
+                                            <span>{{ __('العلاج:') }}</span>
+                                            <span class="badge rounded-pill {{ $treatmentsTotalCount > 0 ? 'bg-primary text-white' : 'bg-light text-muted border' }} px-1.5 py-0" id="topTreatmentsBadge">
+                                                {{ $treatmentsTotalCount > 0 ? $treatmentsTotalCount : __('فارغ') }}
                                             </span>
                                         </button>
                                         <div class="dropdown-menu dropdown-menu-end shadow-lg rounded-3 p-3 border-0" aria-labelledby="btnToggleTreatmentsDropdown" style="min-width: 580px; max-width: 720px; width: max-content; max-height: 85vh; overflow-y: auto; z-index: 1060;">
@@ -1408,76 +1384,65 @@
                                 </div>
                             @endif
 
-                            {{-- Collapsible Container: الخدمات الإضافية (تظهر للكاشير والعكس) --}}
-                            <div class="collapse {{ ($extraServicesCount > 0 || str_contains((string) session('success'), 'الخدمة الإضافية') || str_contains((string) session('error'), 'خدمة')) ? 'show' : '' }} mt-3" id="collapseExtraServicesSection">
-                                <div class="p-3 rounded-3 bg-white border" style="border-color: #fde68a !important;">
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
-                                        <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                                            <i class="fas fa-concierge-bell text-warning"></i>
-                                            <span>{{ __('الخدمات الإضافية للعملية (مرتبطة تلقائياً بالكاشير)') }}</span>
-                                        </h6>
-                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
-                                            {{ $extraServicesCount }} {{ __('خدمة مسجلة') }}
-                                        </span>
-                                    </div>
-
-                                    @if($cashierAddedExtraCount > 0)
-                                        <div class="alert alert-success border-success border-opacity-50 d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-3 rounded-3">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <i class="fas fa-bell text-success"></i>
-                                                <span class="fw-bold text-success">{{ __('تنبيه: توجد خدمات إضافية مضافة من الكاشير — يرجى متابعتها وتنفيذها للمريض.') }}</span>
-                                            </div>
-                                            <span class="badge bg-success text-white rounded-pill">{{ $cashierAddedExtraCount }}</span>
+                            {{-- Collapsible Container 4: Extra Services (Matches Lab & Radiology Card Style) --}}
+                            <div class="collapse {{ $expandExtraServicesOnLoad ? 'show' : '' }} mt-3" id="collapseExtraServicesSection">
+                                @if($cashierAddedExtraCount > 0)
+                                    <div class="alert alert-success border-success border-opacity-50 d-flex align-items-center justify-content-between flex-wrap gap-2 py-1.5 px-3 mb-2 rounded-3" style="font-size: 0.84rem;">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-bell text-success"></i>
+                                            <span class="fw-bold text-success">{{ __('تنبيه: توجد خدمات إضافية مضافة من الكاشير — يرجى متابعتها وتنفيذها للمريض.') }}</span>
                                         </div>
-                                    @endif
+                                        <span class="badge bg-success text-white rounded-pill">{{ $cashierAddedExtraCount }}</span>
+                                    </div>
+                                @endif
 
-                                    @if($canManageExtraServices)
-                                        <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-3 p-2.5 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
-                                            @csrf
-                                            <div class="col-md-5">
-                                                <label for="extra_service_search" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
-                                                <div class="position-relative" id="extraServiceAutocompleteWrapper">
-                                                    <input type="hidden" name="service_id" id="surgery_extra_service_id" value="">
-                                                    <div class="input-group input-group-sm">
-                                                        <span class="input-group-text bg-white text-warning"><i class="fas fa-concierge-bell"></i></span>
-                                                        <input type="text" id="extra_service_search" class="form-control form-control-sm border-warning" autocomplete="off" placeholder="{{ __('ابحث أو اختر خدمة إضافية...') }}">
-                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearExtraServiceBtn" title="{{ __('مسح') }}">
-                                                            <i class="fas fa-times"></i>
-                                                        </button>
-                                                        <button type="button" class="btn btn-outline-warning text-dark" id="toggleExtraServiceMenuBtn" title="{{ __('عرض القائمة') }}">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="extraServicesMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                @if($canManageExtraServices)
+                                    <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-2 p-2 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
+                                        @csrf
+                                        <div class="col-md-5">
+                                            <label for="extra_service_search" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
+                                            <div class="position-relative" id="extraServiceAutocompleteWrapper">
+                                                <input type="hidden" name="service_id" id="surgery_extra_service_id" value="">
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text bg-white text-warning"><i class="fas fa-concierge-bell"></i></span>
+                                                    <input type="text" id="extra_service_search" class="form-control form-control-sm border-warning" autocomplete="off" placeholder="{{ __('ابحث أو اختر خدمة إضافية...') }}">
+                                                    <button type="button" class="btn btn-outline-secondary d-none" id="clearExtraServiceBtn" title="{{ __('مسح') }}">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-warning text-dark" id="toggleExtraServiceMenuBtn" title="{{ __('عرض القائمة') }}">
+                                                        <i class="fas fa-chevron-down"></i>
+                                                    </button>
                                                 </div>
+                                                <div id="extraServicesMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
                                             </div>
-                                            <div class="col-md-2">
-                                                <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
-                                                <input type="number" name="quantity" id="surgery_extra_service_qty" class="form-control form-control-sm" value="1" min="1" required>
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label for="surgery_extra_service_notes" class="form-label small fw-bold text-dark mb-1">{{ __('ملاحظات') }}</label>
-                                                <input type="text" name="notes" id="surgery_extra_service_notes" class="form-control form-control-sm" maxlength="500" placeholder="{{ __('اختياري...') }}">
-                                            </div>
-                                            <div class="col-md-2 d-grid">
-                                                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark">
-                                                    <i class="fas fa-plus me-1"></i>{{ __('إضافة للكاشير') }}
-                                                </button>
-                                            </div>
-                                        </form>
-                                    @endif
+                                        </div>
+                                        <div class="col-md-2">
+                                            <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
+                                            <input type="number" name="quantity" id="surgery_extra_service_qty" class="form-control form-control-sm" value="1" min="1" required>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label for="surgery_extra_service_notes" class="form-label small fw-bold text-dark mb-1">{{ __('ملاحظات') }}</label>
+                                            <input type="text" name="notes" id="surgery_extra_service_notes" class="form-control form-control-sm" maxlength="500" placeholder="{{ __('اختياري...') }}">
+                                        </div>
+                                        <div class="col-md-2 d-grid">
+                                            <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark">
+                                                <i class="fas fa-plus me-1"></i>{{ __('إضافة') }}
+                                            </button>
+                                        </div>
+                                    </form>
+                                @endif
 
-                                    <div class="table-responsive rounded-3 border bg-white">
-                                        <table class="table table-hover align-middle mb-0" style="font-size: 0.875rem;">
-                                            <thead style="background: linear-gradient(135deg, #fffbeb, #fef3c7);">
-                                                <tr>
-                                                    <th class="px-3 py-2 text-dark fw-bold border-0">{{ __('الخدمة') }}</th>
-                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الكمية') }}</th>
-                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الحالة') }}</th>
-                                                    <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('أضيف بواسطة') }}</th>
-                                                    <th class="py-2 border-0 text-end pe-3">{{ __('إجراء') }}</th>
-                                                </tr>
-                                            </thead>
+                                <div class="table-responsive rounded-3 border bg-white" style="border-color: #fde68a !important;">
+                                    <table class="table table-hover align-middle mb-0" style="font-size: 0.875rem;">
+                                        <thead style="background: linear-gradient(135deg, #fffbeb, #fef3c7);">
+                                            <tr>
+                                                <th class="px-3 py-2 text-warning-emphasis fw-bold border-0"><i class="fas fa-concierge-bell me-1"></i>{{ __('الخدمة الإضافية للعملية') }}</th>
+                                                <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الكمية') }}</th>
+                                                <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('الحالة') }}</th>
+                                                <th class="py-2 text-muted fw-semibold border-0 text-center">{{ __('أضيف بواسطة') }}</th>
+                                                <th class="py-2 border-0 text-end pe-3">{{ __('إجراء') }}</th>
+                                            </tr>
+                                        </thead>
                                             <tbody>
                                                 @forelse($surgery->extraServices as $extraService)
                                                     <tr class="{{ $extraService->added_from === 'cashier' ? 'table-success' : '' }}">
@@ -1527,7 +1492,6 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                </div>
                             </div>
 
                             @if($hasTypeTab)
@@ -1775,1118 +1739,541 @@
                                     </div>
                                 </div>
                             @endif
-                        </div>
-                    </div>
-                </div>
-            @endif
 
-            {{-- ROW: التشخيص الطبي للجراح وجدول العلاجات (يمين) + دمج الفريق الطبي والتخدير معاً (يسار) --}}
-            @if(isset($visibleTabs['detail_diagnosis']) || isset($visibleTabs['detail_team_timing']) || isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_anesthesia']) || isset($visibleTabs['detail_devices']))
-                @php
-                    $hasLeftColumn = isset($visibleTabs['detail_team_timing']) || isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_anesthesia']) || isset($visibleTabs['detail_devices']);
-                    $hasRightColumn = isset($visibleTabs['detail_diagnosis']);
-                    $rightColClass = $hasLeftColumn ? 'col-xl-5 col-lg-12' : 'col-12';
-                    $leftColClass = $hasRightColumn ? 'col-xl-7 col-lg-12' : 'col-12';
-                @endphp
-                <div class="row g-3 mb-4">
-                    {{-- TAB 3: التشخيص وخطة العلاج (يمين) --}}
-                    @if(isset($visibleTabs['detail_diagnosis']))
-                        @php $canWriteDiagnosis = $visibleTabs['detail_diagnosis']['can_write']; @endphp
-                        <div class="{{ $rightColClass }} tab-pane fade {{ $activeTab === 'detail_diagnosis' ? 'show active' : '' }}" id="pane-detail_diagnosis" role="tabpanel" aria-labelledby="tab-btn-detail_diagnosis">
-                            <div class="card clin-tab-card h-100 d-flex flex-column">
-                                @if($canWriteDiagnosis)
-                                    <form id="detailDiagnosisForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="d-flex flex-column h-100 mb-0">
-                                        @csrf
-                                        @method('PATCH')
-                                        <input type="hidden" name="tab" value="detail_diagnosis">
-                                @endif
-                                <div class="card-body p-3 p-md-4 d-flex flex-column gap-3 flex-grow-1">
-                                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 flex-wrap gap-2">
-                                        <h6 class="fw-bold text-primary mb-0 d-flex align-items-center gap-2">
-                                            <i class="fas fa-stethoscope me-1"></i>
-                                            <span>{{ __('التشخيص الطبي وتوصيات الجراح') }}</span>
-                                        </h6>
-                                        <div class="d-flex align-items-center gap-2">
-                                            {{-- شارة حالة التشخيص اللوني الصريح: أحمر إذا لم يُشخص / أخضر إذا تم التشخيص --}}
-                                            @if(!$isDiagnosed)
-                                                <span class="badge bg-danger text-white py-1.5 px-2.5 rounded-pill shadow-xs fw-bold" style="font-size: 0.8rem;">
-                                                    <i class="fas fa-times-circle me-1"></i>{{ __('لم يُشخص بعد (بانتظار الجراح)') }}
-                                                </span>
-                                            @else
-                                                <span class="badge bg-success text-white py-1.5 px-2.5 rounded-pill shadow-xs fw-bold" style="font-size: 0.8rem;">
-                                                    <i class="fas fa-check-circle me-1"></i>{{ __('تم التشخيص') }}
-                                                </span>
-                                            @endif
-                                            @if($canWriteDiagnosis)
-                                                <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fas fa-pen me-1"></i>{{ __('متاح للتعديل') }}</span>
-                                            @else
-                                                <span class="badge bg-secondary-subtle text-secondary border"><i class="fas fa-lock me-1"></i>{{ __('للقراءة فقط') }}</span>
-                                            @endif
-                                        </div>
-                                    </div>
-
-                                    {{-- تنبيه حالة التشخيص اللوني الصريح (أحمر إذا لم يُشخص / أخضر إذا تم التشخيص) --}}
-                                    @if(!$isDiagnosed)
-                                        <div class="alert alert-danger border-danger d-flex align-items-center gap-2 py-2 px-3 mb-0 rounded-3 text-danger fw-bold" style="background-color: #fef2f2; border: 1.5px solid #f87171 !important;">
-                                            <i class="fas fa-exclamation-triangle fa-lg flex-shrink-0"></i>
-                                            <div>
-                                                {{ __('لم يتم إدخال التشخيص الطبي للعملية بعد (بانتظار توثيق الطبيب الجراح).') }}
-                                            </div>
-                                        </div>
-                                    @else
-                                        <div class="alert alert-success border-success d-flex align-items-center gap-2 py-2 px-3 mb-0 rounded-3 text-success fw-bold" style="background-color: #f0fdf4; border: 1.5px solid #86efac !important;">
-                                            <i class="fas fa-check-double fa-lg flex-shrink-0"></i>
-                                            <div>
-                                                {{ __('تم توثيق التشخيص الطبي للعملية بنجاح من قِبل الطبيب الجراح.') }}
-                                            </div>
-                                        </div>
-                                    @endif
-
-                                    @if(!$canWriteDiagnosis)
-                                        <div class="text-muted small px-1" style="font-size: 0.78rem;">
-                                            <i class="fas fa-info-circle me-1 text-primary"></i> {{ __('هذا القسم للعرض فقط؛ يتم إدخال وتعديل التشخيص من قِبل الطبيب الجراح.') }}
-                                        </div>
-                                    @endif
-
-                                    {{-- Section 1: Compact Clinical Summary Grid --}}
-                                    <div class="clin-section-card">
-                                        <div class="clin-section-title text-primary mb-2">
-                                            <i class="fas fa-notes-medical"></i> {{ __('التشخيص والخطة السريرية للجراح') }}
-                                        </div>
-                                        <div class="row g-2">
-                                            <div class="col-12">
-                                                <div class="clin-field-card" style="{{ !$isDiagnosed ? 'border: 2px solid #ef4444; background: #fffafb;' : 'border: 1.5px solid #22c55e; background: #f0fdf4;' }}">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1">
-                                                        <label for="diagnosis" class="form-label fw-bold small mb-0 d-flex align-items-center gap-1 {{ !$isDiagnosed ? 'text-danger' : 'text-success' }}">
-                                                            <i class="fas fa-stethoscope"></i>
-                                                            <span>{{ __('التشخيص الطبي للعملية') }}</span>
-                                                        </label>
-                                                        @if(!$isDiagnosed)
-                                                            <span class="badge bg-danger text-white py-0.5 px-2 rounded-pill" style="font-size: 0.7rem;">
-                                                                <i class="fas fa-times me-1"></i>{{ __('غير مُشخّص') }}
-                                                            </span>
-                                                        @else
-                                                            <span class="badge bg-success text-white py-0.5 px-2 rounded-pill" style="font-size: 0.7rem;">
-                                                                <i class="fas fa-check me-1"></i>{{ __('مُشخّص') }}
-                                                            </span>
-                                                        @endif
-                                                    </div>
-                                                    <textarea class="form-control clin-compact-textarea {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="diagnosis" @if($canWriteDiagnosis) name="diagnosis" @else readonly disabled @endif rows="2" placeholder="{{ __('أدخل التشخيص الطبي المفصل للمريض...') }}" style="{{ !$isDiagnosed ? 'border-color: #fca5a5;' : 'border-color: #86efac;' }}">{{ old('diagnosis', $surgery->diagnosis) }}</textarea>
-                                                </div>
-                                            </div>
-                                            <div class="col-12">
-                                                <div class="clin-field-card">
-                                                    <label for="treatment_plan" class="form-label fw-bold text-dark small mb-1 d-flex align-items-center gap-1">
-                                                        <i class="fas fa-file-medical text-info"></i>
-                                                        <span>{{ __('خطة العلاج والتوصيات الجراحية') }}</span>
-                                                    </label>
-                                                    <textarea class="form-control clin-compact-textarea {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="treatment_plan" @if($canWriteDiagnosis) name="treatment_plan" @else readonly disabled @endif rows="2" placeholder="{{ __('خطة العلاج وتوصيات ما بعد العملية...') }}">{{ old('treatment_plan', $surgery->treatment_plan) }}</textarea>
-                                                </div>
-                                            </div>
-                                            <div class="col-12">
-                                                <div class="clin-field-card">
-                                                    <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
-                                                        <label for="post_op_notes" class="form-label fw-bold text-dark small mb-0 d-flex align-items-center gap-1">
-                                                            <i class="fas fa-clipboard-check text-success"></i>
-                                                            <span>{{ __('ملاحظات ما بعد العملية') }}</span>
-                                                        </label>
-                                                        @if($canWriteDiagnosis)
-                                                            <button type="button" class="clin-quick-chip" onclick="fillDetailQuickText('post_op_notes', @js(__('حالة مستقرة — دون مضاعفات أثناء التداخل الجراحي')))">{{ __('حالة مستقرة') }}</button>
-                                                        @endif
-                                                    </div>
-                                                    <textarea class="form-control clin-compact-textarea {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" @else readonly disabled @endif rows="2" placeholder="{{ __('ملاحظات الجراح بعد التداخل...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-
-                        </div>
-
-                        @if($canWriteDiagnosis)
-                            </form>
-                        @endif
-                    </div>
-                </div>
-            @endif
-
-                    {{-- العمود الأيسر: بطاقة موحدة تجمع الفريق الطبي (أعلى بـ 5 قوائم منسدلة) وتفاصيل وخطة التخدير (أسفل) --}}
-                    @if($hasLeftColumn)
-                        <div class="{{ $leftColClass }}">
-                            <div class="card clin-tab-card h-100 shadow-sm border d-flex flex-column">
-                                <div class="card-header bg-white border-bottom py-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <h6 class="fw-bold text-primary mb-0 d-flex align-items-center gap-2">
-                                        <i class="fas fa-user-md text-primary"></i>
-                                        <span>{{ __('الفريق الطبي وخطة التخدير والأجهزة الطبية') }}</span>
-                                    </h6>
-                                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        {{-- بادج حالة التخدير اللوني الصريح (برتقالي إذا لم يُدخل / أزرق نيلي إذا تم التوثيق) --}}
-                                        @if(!$isAnesthesiaDocumented)
-                                            <span class="badge py-1.5 px-2.5 rounded-pill shadow-xs fw-bold text-white" style="background-color: #ea580c; font-size: 0.8rem;">
-                                                <i class="fas fa-hourglass-half me-1"></i>{{ __('لم يُدخل التخدير بعد') }}
-                                            </span>
-                                        @else
-                                            <span class="badge py-1.5 px-2.5 rounded-pill shadow-xs fw-bold text-white" style="background-color: #0284c7; font-size: 0.8rem;">
-                                                <i class="fas fa-syringe me-1"></i>{{ __('تم توثيق التخدير') }}
-                                            </span>
-                                        @endif
-
-                                        @if($user && $user->can('view anesthesia station') && $surgery->anesthesiaStation && $surgery->anesthesiaStation->status !== 'completed')
-                                            <button type="button" class="btn btn-outline-success btn-sm px-3 rounded-pill fw-bold" onclick="completeAnesthesia({{ $surgery->id }})">
-                                                <i class="fas fa-check-double me-1"></i>{{ __('اعتماد وإتمام محطة التخدير') }}
+                            {{-- Collapsible Container 5: Medical Devices --}}
+                            @php
+                                $canManageDevicesTop = ($user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
+                                    || (isset($visibleTabs['detail_devices']) && $visibleTabs['detail_devices']['can_write'])
+                                    || (isset($visibleTabs['detail_supplies']) && $visibleTabs['detail_supplies']['can_write'])
+                                    || (isset($visibleTabs['detail_anesthesia']) && $visibleTabs['detail_anesthesia']['can_write'])
+                                    || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write']);
+                            @endphp
+                            <div class="collapse mt-3" id="collapseDevicesTopSection">
+                                <div class="p-2.5 rounded-3 border bg-white">
+                                    <div class="d-flex align-items-center justify-content-between mb-2 pb-1.5 border-bottom">
+                                        <span class="fw-bold text-primary small"><i class="fas fa-microchip me-1"></i>{{ __('الأجهزة الطبية المستخدمة') }}</span>
+                                        @if($canManageDevicesTop)
+                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.76rem;" onclick="toggleAddDeviceArea()">
+                                                <i class="fas fa-plus me-1"></i>{{ __('إضافة جهاز') }}
                                             </button>
                                         @endif
-                                        <span class="badge {{ $surgery->anesthesiaStation?->status === 'completed' ? 'bg-success' : ($surgery->anesthesiaStation?->status === 'in_progress' ? 'bg-warning text-dark' : 'bg-secondary') }}">
-                                            {{ $surgery->anesthesiaStation?->status === 'completed' ? __('محطة التخدير: مكتملة') : ($surgery->anesthesiaStation?->status === 'in_progress' ? __('محطة التخدير: قيد العمل') : __('محطة التخدير: معلقة')) }}
-                                        </span>
                                     </div>
+                                    @if($canManageDevicesTop)
+                                        <div id="addDeviceArea" style="display: none;" class="mb-2 p-2.5 border rounded-3 bg-light shadow-xs">
+                                            <div class="d-flex align-items-center justify-content-between mb-1.5">
+                                                <span class="small fw-bold text-dark" style="font-size: 0.8rem;"><i class="fas fa-search text-primary me-1"></i>{{ __('اختيار أجهزة طبية:') }}</span>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input" type="checkbox" id="showAllDevices" onchange="filterDevices()">
+                                                    <label class="form-check-label text-muted" for="showAllDevices" style="font-size: 0.7rem;">{{ __('كل الردهات') }}</label>
+                                                </div>
+                                            </div>
+                                            <input type="text" id="deviceSearch" class="form-control form-control-sm mb-1.5" placeholder="{{ __('ابحث عن اسم الجهاز...') }}" oninput="filterDevices()">
+                                            <select id="device_select" class="form-select form-select-sm border-primary mb-1.5" size="4" multiple style="font-size: 0.82rem;">
+                                                @foreach($devices as $device)
+                                                    <option value="{{ $device->id }}" data-location-id="{{ $device->location_id }}">{{ $device->name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <small class="text-muted" style="font-size: 0.7rem;">{{ __('Ctrl + نقر لاختيار متعدد') }}</small>
+                                                <div class="d-flex gap-1">
+                                                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.78rem;" onclick="submitAddDevice()">
+                                                        <i class="fas fa-check me-1"></i>{{ __('تأكيد') }}
+                                                    </button>
+                                                    <button type="button" class="btn btn-secondary btn-sm rounded-pill px-2 py-0.5" style="font-size: 0.78rem;" onclick="toggleAddDeviceArea()">{{ __('إلغاء') }}</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endif
+                                    @if($surgery->medicalDevices->count() > 0)
+                                        <div class="table-responsive rounded-2 border bg-white">
+                                            <table class="table table-bordered table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th width="8%" class="text-center">#</th>
+                                                        <th>{{ __('اسم الجهاز الطبي') }}</th>
+                                                        @if($canManageDevicesTop)
+                                                            <th class="text-center" width="55">{{ __('إزالة') }}</th>
+                                                        @endif
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach($surgery->medicalDevices as $devIdx => $device)
+                                                        <tr>
+                                                            <td class="text-center text-muted">{{ $devIdx + 1 }}</td>
+                                                            <td class="fw-semibold text-dark"><i class="fas fa-microchip text-primary me-1 opacity-75"></i>{{ $device->name }}</td>
+                                                            @if($canManageDevicesTop)
+                                                                <td class="text-center">
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1.5 rounded" onclick="submitDeleteAction('{{ route('surgeries.removeDevice', [$surgery, $device]) }}', @js(__('إزالة هذا الجهاز من العملية؟')))" title="{{ __('إزالة الجهاز') }}">
+                                                                        <i class="fas fa-times"></i>
+                                                                    </button>
+                                                                </td>
+                                                            @endif
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    @else
+                                        <div class="text-center py-2 text-muted small">{{ __('لا توجد أجهزة طبية مستخدمة مسجلة.') }}</div>
+                                    @endif
                                 </div>
+                            </div>
 
-                                <div class="card-body p-3 flex-grow-1 d-flex flex-column gap-3">
-                                    {{-- 1. الفريق الطبي المشارك (أعلى الكارت في صف واحد من 5 قوائم منسدلة) --}}
-                                    @if(isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_team_timing']))
-                                        @php
-                                            $canWriteTeam = (isset($visibleTabs['detail_team']) && $visibleTabs['detail_team']['can_write'])
-                                                || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write']);
-                                        @endphp
-                                        <div class="tab-pane fade {{ $activeTab === 'detail_team_timing' || $activeTab === 'detail_team' ? 'show active' : '' }}" id="pane-detail_team_timing" role="tabpanel" aria-labelledby="tab-btn-detail_team_timing">
-                                        @if($canWriteTeamTiming)
-                                                <form id="detailTeamTimingForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="mb-0">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <input type="hidden" name="tab" value="detail_team_timing">
-                                            @endif
+                            @include('surgeries.partials.top-secondary-collapses')
+                        </div>
+                    </div>
+                </div>
+            @endif
 
-                                            <input type="hidden" id="team_location_id" name="location_id" value="{{ old('location_id', $surgery->location_id) }}">
+            {{-- جدول تقليدي موحد لتفاصيل الفريق الطبي والتخدير والتشخيص (كل معلومة في خلية مستقلة) --}}
+            @if(isset($visibleTabs['detail_diagnosis']) || isset($visibleTabs['detail_team_timing']) || isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_anesthesia']))
+                @php
+                    $canWriteTeam = (isset($visibleTabs['detail_team']) && $visibleTabs['detail_team']['can_write'])
+                        || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write']);
+                    $canWriteAnesthesia = isset($visibleTabs['detail_anesthesia']) && $visibleTabs['detail_anesthesia']['can_write'];
+                    $canWriteDiagnosis = isset($visibleTabs['detail_diagnosis']) && $visibleTabs['detail_diagnosis']['can_write'];
+                    $docPrefix = __('د.') . ' ';
+                @endphp
 
-                                            <div class="fw-bold text-primary small pb-1.5 mb-2 border-bottom d-flex align-items-center justify-content-between">
-                                                <span><i class="fas fa-users-cog me-1"></i>{{ __('أعضاء الفريق الطبي المشارك في العملية (5 قوائم)') }}</span>
+                @if((isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_team_timing'])) && $canWriteTeamTiming)
+                    <form id="detailTeamTimingForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="d-none">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="tab" value="detail_team_timing">
+                        <input type="hidden" id="team_location_id" name="location_id" value="{{ old('location_id', $surgery->location_id) }}">
+                        <input type="hidden" id="start_time" name="start_time" value="{{ old('start_time', $surgeryStartFormatted) }}">
+                        <input type="hidden" id="end_time" name="end_time" value="{{ old('end_time', $surgeryEndFormatted) }}">
+                        <input type="hidden" id="estimated_duration_minutes" name="estimated_duration_minutes" value="{{ $surgery->estimated_duration ?? '' }}">
+                    </form>
+                @endif
+
+                @if(isset($visibleTabs['detail_anesthesia']) && $canWriteAnesthesia)
+                    <form id="detailAnesthesiaForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="d-none">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="tab" value="detail_anesthesia">
+                    </form>
+                @endif
+
+                @if(isset($visibleTabs['detail_diagnosis']) && $canWriteDiagnosis)
+                    <form id="detailDiagnosisForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="d-none">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="tab" value="detail_diagnosis">
+                    </form>
+                @endif
+
+                <style>
+                    .surgery-traditional-card {
+                        background-color: #dbeafe;
+                        border: 1.5px solid #60a5fa !important;
+                    }
+                    .surgery-traditional-card .table {
+                        --bs-table-bg: #e8f1fc;
+                        --bs-table-border-color: #60a5fa;
+                        border-collapse: collapse;
+                    }
+                    .surgery-traditional-card .table th,
+                    .surgery-traditional-card .table td {
+                        border: 1.5px solid #60a5fa !important;
+                    }
+                    .surgery-traditional-card .table tr.table-light > th {
+                        background-color: #cfe2fa !important;
+                        color: #1e3a8a !important;
+                    }
+                    .surgery-traditional-card .table tr > th.bg-light {
+                        background-color: #d9e8fb !important;
+                        color: #1e3a8a !important;
+                    }
+                    .surgery-traditional-card .table tbody > tr > td {
+                        background-color: #eaf2fd !important;
+                    }
+                    .surgery-traditional-card .table th,
+                    .surgery-traditional-card .table th label {
+                        font-weight: 700 !important;
+                        color: #1e3a8a !important;
+                    }
+                    .surgery-traditional-card .table .form-control,
+                    .surgery-traditional-card .table .form-select,
+                    .surgery-traditional-card .table textarea.form-control {
+                        background-color: #f4f8ff !important;
+                        font-weight: 600;
+                        color: #0f172a;
+                    }
+                    .surgery-traditional-card .table .form-control:disabled,
+                    .surgery-traditional-card .table .form-control[readonly] {
+                        background-color: #e4eefb !important;
+                    }
+                </style>
+
+                <div class="card shadow-sm border mb-4 surgery-traditional-card" style="border-radius: 12px; overflow: visible;">
+                    {{-- 1. أعضاء الفريق الطبي المشارك في العملية (في صف واحد من 6 خلايا) --}}
+                    @if(isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_team_timing']))
+                        <div class="table-responsive" style="overflow: visible;">
+                            <table class="table table-bordered align-middle mb-0" style="font-size: 0.84rem;" id="pane-detail_team_timing">
+                                <tbody>
+                                    <tr class="table-light">
+                                        <th colspan="6" class="py-2 px-3">
+                                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                <span class="fw-bold text-primary">
+                                                    <i class="fas fa-users-cog me-1"></i>{{ __('أعضاء الفريق الطبي المشارك في العملية') }}
+                                                </span>
                                                 @if($canWriteTeamTiming)
                                                     <span class="badge bg-success-subtle text-success border border-success-subtle py-0.5 px-2">{{ __('متاح للتعديل') }}</span>
                                                 @else
                                                     <span class="badge bg-secondary-subtle text-secondary border py-0.5 px-2">{{ __('للقراءة فقط') }}</span>
                                                 @endif
                                             </div>
-
-                                            {{-- صف أفقي واحد يضم 5 قوائم/حقول متناسقة تماماً وموحدة المظهر والارتفاع --}}
-                                            <div class="row g-2 align-items-end">
-                                                {{-- 1. طبيب الجراح (محدد مسبقاً ومقفل من الاستعلامات) --}}
-                                                <div class="col-lg col-md-4 col-sm-6">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-user-md text-primary me-1"></i>{{ __('طبيب الجراح:') }}
-                                                        </label>
-                                                        <span class="badge bg-light text-muted border small py-0 px-1.5" style="font-size: 0.68rem;" title="{{ __('محدد مسبقاً ومثبت من الاستعلامات') }}">
-                                                            <i class="fas fa-lock me-1 text-secondary"></i>{{ __('الاستعلامات') }}
-                                                        </span>
-                                                    </div>
-                                                    <div class="input-group input-group-sm">
-                                                        <span class="input-group-text bg-light text-primary"><i class="fas fa-user-md"></i></span>
-                                                        <input type="text" class="form-control form-control-sm bg-light fw-bold text-dark text-truncate border-secondary-subtle"
-                                                               value="{{ __('د.') }} {{ $surgery->doctor?->user?->full_name ?? $surgery->doctor?->user?->name ?? __('غير محدد') }}"
-                                                               readonly disabled
-                                                               title="{{ __('د.') }} {{ $surgery->doctor?->user?->full_name ?? $surgery->doctor?->user?->name ?? __('غير محدد') }} ({{ __('محدد من الاستعلامات') }})">
-                                                    </div>
-                                                </div>
-
-                                                {{-- 2. مساعد جراح --}}
-                                                <div class="col-lg col-md-4 col-sm-6">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label for="surgical_assistant_name" class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-hands-helping text-primary me-1"></i>{{ __('مساعد جراح:') }}
-                                                        </label>
-                                                        @canany(['view surgical assistants', 'manage surgical assistants'])
-                                                            <a href="{{ route('surgical-assistants.index', ['type' => 'surgical']) }}" target="_blank" class="small text-decoration-none text-primary fw-semibold" style="font-size: 0.72rem;" title="{{ __('فتح دليل وإدارة مساعدي الجراحين في نافذة جديدة') }}">
-                                                                <i class="fas fa-external-link-alt me-1"></i>{{ __('دليل المساعدين') }}
-                                                            </a>
-                                                        @endcanany
-                                                    </div>
-                                                    @php
-                                                        $savedAssistant = old('surgical_assistant_name', $surgery->anesthesiaStation?->surgical_assistant_name ?? $surgery->surgical_assistant_name ?? '');
-                                                    @endphp
-                                                    @if($canWriteTeamTiming)
-                                                        <div class="position-relative" id="assistantAutocompleteWrapper">
-                                                            <div class="input-group input-group-sm">
-                                                                <span class="input-group-text bg-light text-primary"><i class="fas fa-hands-helping"></i></span>
-                                                                <input type="text" id="surgical_assistant_name" name="surgical_assistant_name"
-                                                                       class="form-control form-control-sm border-primary"
-                                                                       autocomplete="off"
-                                                                       placeholder="{{ __('اختيار أو بحث...') }}"
-                                                                       value="{{ $savedAssistant }}">
-                                                                <button type="button" class="btn btn-outline-secondary {{ $savedAssistant ? '' : 'd-none' }}" id="clearAssistantBtn" title="{{ __('مسح') }}">
-                                                                    <i class="fas fa-times"></i>
-                                                                </button>
-                                                                <button type="button" class="btn btn-outline-primary" id="toggleAssistantMenuBtn" title="{{ __('عرض القائمة') }}">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
-                                                            </div>
-                                                            <div id="surgicalAssistantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
-                                                        </div>
-                                                    @else
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light text-primary"><i class="fas fa-hands-helping"></i></span>
-                                                            <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAssistant ?: __('غير محدد') }}" readonly disabled>
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                {{-- 3. طبيب التخدير 1 --}}
-                                                <div class="col-lg col-md-4 col-sm-6">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label for="team_anesthesiologist_name" class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-syringe text-success me-1"></i>{{ __('طبيب التخدير 1:') }}
-                                                        </label>
-                                                    </div>
-                                                    @php
-                                                        $selectedAnesth1Doc = $anesthesiaDoctors->firstWhere('id', old('anesthesiologist_id', $primaryAnesthId));
-                                                        $docPrefix = __('د.') . ' ';
-                                                        $savedAnesth1Name = $selectedAnesth1Doc
-                                                            ? $docPrefix . ($selectedAnesth1Doc->user?->full_name ?? $selectedAnesth1Doc->user?->name ?? __('طبيب تخدير'))
-                                                            : ($primaryAnesthId && $primaryAnesthName !== __('غير محدد') ? (str_starts_with($primaryAnesthName, $docPrefix) ? $primaryAnesthName : $docPrefix . $primaryAnesthName) : '');
-                                                    @endphp
-                                                    <input type="hidden" id="team_anesthesiologist_id" name="anesthesiologist_id" value="{{ old('anesthesiologist_id', $primaryAnesthId) }}">
-                                                    @if($canWriteTeamTiming)
-                                                        <div class="position-relative" id="anesth1AutocompleteWrapper">
-                                                            <div class="input-group input-group-sm">
-                                                                <span class="input-group-text bg-light text-success"><i class="fas fa-syringe"></i></span>
-                                                                <input type="text" id="team_anesthesiologist_name"
-                                                                       class="form-control form-control-sm border-success-subtle"
-                                                                       autocomplete="off"
-                                                                       placeholder="{{ __('اختيار أو بحث طبيب...') }}"
-                                                                       value="{{ $savedAnesth1Name }}">
-                                                                <button type="button" class="btn btn-outline-secondary {{ $savedAnesth1Name ? '' : 'd-none' }}" id="clearAnesth1Btn" title="{{ __('مسح') }}">
-                                                                    <i class="fas fa-times"></i>
-                                                                </button>
-                                                                <button type="button" class="btn btn-outline-success" id="toggleAnesth1MenuBtn" title="{{ __('عرض القائمة') }}">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
-                                                            </div>
-                                                            <div id="anesthesiaDoctors1Menu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
-                                                        </div>
-                                                    @else
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light text-success"><i class="fas fa-syringe"></i></span>
-                                                            <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesth1Name ?: __('غير محدد') }}" readonly disabled>
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                {{-- 4. طبيب التخدير 2 --}}
-                                                <div class="col-lg col-md-6 col-sm-6">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label for="team_anesthesiologist_2_name" class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-user-md text-info me-1"></i>{{ __('طبيب التخدير 2:') }}
-                                                        </label>
-                                                    </div>
-                                                    @php
-                                                        $selectedAnesth2Doc = $anesthesiaDoctors->firstWhere('id', old('anesthesiologist_2_id', $secondaryAnesthId));
-                                                        $savedAnesth2Name = $selectedAnesth2Doc
-                                                            ? $docPrefix . ($selectedAnesth2Doc->user?->full_name ?? $selectedAnesth2Doc->user?->name ?? __('طبيب تخدير'))
-                                                            : ($secondaryAnesthId && $secondaryAnesthName !== __('غير محدد') ? (str_starts_with($secondaryAnesthName, $docPrefix) ? $secondaryAnesthName : $docPrefix . $secondaryAnesthName) : '');
-                                                    @endphp
-                                                    <input type="hidden" id="team_anesthesiologist_2_id" name="anesthesiologist_2_id" value="{{ old('anesthesiologist_2_id', $secondaryAnesthId) }}">
-                                                    @if($canWriteTeamTiming)
-                                                        <div class="position-relative" id="anesth2AutocompleteWrapper">
-                                                            <div class="input-group input-group-sm">
-                                                                <span class="input-group-text bg-light text-info"><i class="fas fa-user-md"></i></span>
-                                                                <input type="text" id="team_anesthesiologist_2_name"
-                                                                       class="form-control form-control-sm border-info-subtle"
-                                                                       autocomplete="off"
-                                                                       placeholder="{{ __('اختيار أو بحث طبيب...') }}"
-                                                                       value="{{ $savedAnesth2Name }}">
-                                                                <button type="button" class="btn btn-outline-secondary {{ $savedAnesth2Name ? '' : 'd-none' }}" id="clearAnesth2Btn" title="{{ __('مسح') }}">
-                                                                    <i class="fas fa-times"></i>
-                                                                </button>
-                                                                <button type="button" class="btn btn-outline-info" id="toggleAnesth2MenuBtn" title="{{ __('عرض القائمة') }}">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
-                                                            </div>
-                                                            <div id="anesthesiaDoctors2Menu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
-                                                        </div>
-                                                    @else
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light text-info"><i class="fas fa-user-md"></i></span>
-                                                            <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesth2Name ?: __('غير محدد') }}" readonly disabled>
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                {{-- 5. مساعد التخدير --}}
-                                                <div class="col-lg col-md-6 col-sm-12">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label for="team_anesthesia_assistant_name" class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-user-nurse text-secondary me-1"></i>{{ __('مساعد التخدير:') }}
-                                                        </label>
-                                                        @canany(['view surgical assistants', 'manage surgical assistants'])
-                                                            <a href="{{ route('surgical-assistants.index', ['type' => 'anesthesia']) }}" target="_blank" class="small text-decoration-none text-info fw-semibold" style="font-size: 0.72rem;" title="{{ __('فتح دليل مساعدي التخدير في نافذة جديدة') }}">
-                                                                <i class="fas fa-external-link-alt me-1"></i>{{ __('دليل المساعدين') }}
-                                                            </a>
-                                                        @endcanany
-                                                    </div>
-                                                    @php
-                                                        $savedAnesthAssistant = old('anesthesia_assistant_name', $surgery->anesthesiaStation?->anesthesia_assistant_name ?? $surgery->anesthesia_assistant_name ?? '');
-                                                    @endphp
-                                                    @if($canWriteTeamTiming)
-                                                        <div class="position-relative" id="anesthAssistantAutocompleteWrapper">
-                                                            <div class="input-group input-group-sm">
-                                                                <span class="input-group-text bg-light text-secondary"><i class="fas fa-user-nurse"></i></span>
-                                                                <input type="text" id="team_anesthesia_assistant_name" name="anesthesia_assistant_name"
-                                                                       class="form-control form-control-sm border-secondary-subtle"
-                                                                       autocomplete="off"
-                                                                       placeholder="{{ __('اختيار أو كتابة...') }}"
-                                                                       value="{{ $savedAnesthAssistant }}">
-                                                                <button type="button" class="btn btn-outline-secondary {{ $savedAnesthAssistant ? '' : 'd-none' }}" id="clearAnesthAssistantBtn" title="{{ __('مسح') }}">
-                                                                    <i class="fas fa-times"></i>
-                                                                </button>
-                                                                <button type="button" class="btn btn-outline-secondary" id="toggleAnesthAssistantMenuBtn" title="{{ __('عرض القائمة') }}">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
-                                                            </div>
-                                                            <div id="anesthesiaAssistantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
-                                                        </div>
-                                                    @else
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light text-secondary"><i class="fas fa-user-nurse"></i></span>
-                                                            <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesthAssistant ?: __('غير محدد') }}" readonly disabled>
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                {{-- 6. معين الصالة --}}
-                                                <div class="col-lg col-md-6 col-sm-12">
-                                                    <div class="d-flex align-items-center justify-content-between mb-1" style="min-height: 22px;">
-                                                        <label for="team_theater_attendant_name" class="form-label text-dark small fw-semibold mb-0">
-                                                            <i class="fas fa-hands-helping text-warning me-1"></i>{{ __('معين الصالة:') }}
-                                                        </label>
-                                                        @canany(['view surgical assistants', 'manage surgical assistants'])
-                                                            <a href="{{ route('surgical-assistants.index', ['type' => 'theater_attendant']) }}" target="_blank" class="small text-decoration-none text-warning fw-semibold" style="font-size: 0.72rem;" title="{{ __('فتح دليل معيني الصالة في نافذة جديدة') }}">
-                                                                <i class="fas fa-external-link-alt me-1"></i>{{ __('دليل المعينين') }}
-                                                            </a>
-                                                        @endcanany
-                                                    </div>
-                                                    @php
-                                                        $savedTheaterAttendant = old('theater_attendant_name', $surgery->anesthesiaStation?->theater_attendant_name ?? $surgery->theater_attendant_name ?? '');
-                                                    @endphp
-                                                    @if($canWriteTeamTiming)
-                                                        <div class="position-relative" id="theaterAttendantAutocompleteWrapper">
-                                                            <div class="input-group input-group-sm">
-                                                                <span class="input-group-text bg-light text-warning"><i class="fas fa-hands-helping"></i></span>
-                                                                <input type="text" id="team_theater_attendant_name" name="theater_attendant_name"
-                                                                       class="form-control form-control-sm border-warning-subtle"
-                                                                       autocomplete="off"
-                                                                       placeholder="{{ __('اختيار أو كتابة...') }}"
-                                                                       value="{{ $savedTheaterAttendant }}">
-                                                                <button type="button" class="btn btn-outline-secondary {{ $savedTheaterAttendant ? '' : 'd-none' }}" id="clearTheaterAttendantBtn" title="{{ __('مسح') }}">
-                                                                    <i class="fas fa-times"></i>
-                                                                </button>
-                                                                <button type="button" class="btn btn-outline-warning" id="toggleTheaterAttendantMenuBtn" title="{{ __('عرض القائمة') }}">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
-                                                            </div>
-                                                            <div id="theaterAttendantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
-                                                        </div>
-                                                    @else
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light text-warning"><i class="fas fa-hands-helping"></i></span>
-                                                            <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedTheaterAttendant ?: __('غير محدد') }}" readonly disabled>
-                                                        </div>
-                                                    @endif
-                                                </div>
+                                        </th>
+                                    </tr>
+                                    <tr class="table-light text-dark small">
+                                        <th style="width: 16.66%;">
+                                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                                <span><i class="fas fa-user-md text-primary me-1"></i>{{ __('طبيب الجراح') }}</span>
+                                                <span class="badge bg-white text-muted border py-0 px-1" style="font-size: 0.65rem;" title="{{ __('محدد مسبقاً ومثبت من الاستعلامات') }}">
+                                                    <i class="fas fa-lock text-secondary"></i>
+                                                </span>
                                             </div>
+                                        </th>
+                                        <th style="width: 16.66%;">
+                                            <label for="surgical_assistant_name" class="mb-0"><i class="fas fa-hands-helping text-primary me-1"></i>{{ __('مساعد جراح') }}</label>
+                                        </th>
+                                        <th style="width: 16.66%;">
+                                            <label for="team_anesthesiologist_name" class="mb-0"><i class="fas fa-syringe text-success me-1"></i>{{ __('طبيب التخدير 1') }}</label>
+                                        </th>
+                                        <th style="width: 16.66%;">
+                                            <label for="team_anesthesiologist_2_name" class="mb-0"><i class="fas fa-user-md text-info me-1"></i>{{ __('طبيب التخدير 2') }}</label>
+                                        </th>
+                                        <th style="width: 16.66%;">
+                                            <label for="team_anesthesia_assistant_name" class="mb-0"><i class="fas fa-user-nurse text-secondary me-1"></i>{{ __('مساعد التخدير') }}</label>
+                                        </th>
+                                        <th style="width: 16.66%;">
+                                            <label for="team_theater_attendant_name" class="mb-0"><i class="fas fa-hands-helping text-warning me-1"></i>{{ __('معين الصالة') }}</label>
+                                        </th>
+                                    </tr>
+                                    <tr>
+                                        {{-- 1. طبيب الجراح --}}
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bg-light fw-bold text-dark border-secondary-subtle"
+                                                   value="{{ $docPrefix }}{{ $surgery->doctor?->user?->full_name ?? $surgery->doctor?->user?->name ?? __('غير محدد') }}"
+                                                   readonly disabled
+                                                   title="{{ $docPrefix }}{{ $surgery->doctor?->user?->full_name ?? $surgery->doctor?->user?->name ?? __('غير محدد') }} ({{ __('محدد من الاستعلامات') }})">
+                                        </td>
 
+                                        {{-- 2. مساعد جراح --}}
+                                        <td>
+                                            @php
+                                                $savedAssistant = old('surgical_assistant_name', $surgery->anesthesiaStation?->surgical_assistant_name ?? $surgery->surgical_assistant_name ?? '');
+                                            @endphp
                                             @if($canWriteTeamTiming)
-                                                <input type="hidden" id="start_time" name="start_time" value="{{ old('start_time', $surgeryStartFormatted) }}">
-                                                <input type="hidden" id="end_time" name="end_time" value="{{ old('end_time', $surgeryEndFormatted) }}">
-                                                <input type="hidden" id="estimated_duration_minutes" name="estimated_duration_minutes" value="{{ $surgery->estimated_duration ?? '' }}">
-                                                </form>
-                                            @endif
-                                        </div>
-                                    @endif
-
-                                    {{-- فاصل أفقي أنيق بين الفريق الطبي وتفاصيل التخدير --}}
-                                    @if((isset($visibleTabs['detail_team']) || isset($visibleTabs['detail_team_timing'])) && isset($visibleTabs['detail_anesthesia']))
-                                        <hr class="my-1 border-secondary-subtle">
-                                    @endif
-
-                                    {{-- 2. تفاصيل وخطة التخدير السريرية (أسفل الفريق الطبي في صف واحد) --}}
-                                    @if(isset($visibleTabs['detail_anesthesia']))
-                                        @php
-                                            $canWriteAnesthesia = $visibleTabs['detail_anesthesia']['can_write'];
-                                        @endphp
-                                        <div class="tab-pane fade {{ $activeTab === 'detail_anesthesia' ? 'show active' : '' }}" id="pane-detail_anesthesia" role="tabpanel" aria-labelledby="tab-btn-detail_anesthesia">
-                                            @if($canWriteAnesthesia)
-                                                <form id="detailAnesthesiaForm" action="{{ route('surgeries.updateDetails', $surgery) }}" method="POST" class="d-flex flex-column h-100 mb-0">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <input type="hidden" name="tab" value="detail_anesthesia">
-                                            @endif
-
-                                            <div class="d-flex flex-column gap-2.5 h-100">
-                                                <div class="fw-bold small pb-1 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <span class="fw-bold" style="color: {{ !$isAnesthesiaDocumented ? '#ea580c' : '#0284c7' }};">
-                                                            <i class="fas fa-syringe me-1"></i>{{ __('خطة وتفاصيل التخدير') }}
-                                                        </span>
-                                                        @if(!$isAnesthesiaDocumented)
-                                                            <span class="badge text-white py-0.5 px-2 rounded-pill" style="background-color: #ea580c; font-size: 0.74rem;">
-                                                                <i class="fas fa-hourglass-half me-1"></i>{{ __('لم يُدخل بعد') }}
-                                                            </span>
-                                                        @else
-                                                            <span class="badge text-white py-0.5 px-2 rounded-pill" style="background-color: #0284c7; font-size: 0.74rem;">
-                                                                <i class="fas fa-check me-1"></i>{{ __('تم التوثيق') }}
-                                                            </span>
-                                                        @endif
+                                                <div class="position-relative" id="assistantAutocompleteWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" id="surgical_assistant_name" name="surgical_assistant_name" form="detailTeamTimingForm"
+                                                               class="form-control form-control-sm border-primary"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختيار أو بحث...') }}"
+                                                               value="{{ $savedAssistant }}">
+                                                        <button type="button" class="btn btn-outline-secondary {{ $savedAssistant ? '' : 'd-none' }}" id="clearAssistantBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-primary" id="toggleAssistantMenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
                                                     </div>
-                                                    @if($canWriteAnesthesia)
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle py-0.5 px-2">{{ __('تعديل') }}</span>
-                                                    @else
-                                                        <span class="badge bg-secondary-subtle text-secondary border py-0.5 px-2">{{ __('قراءة') }}</span>
-                                                    @endif
+                                                    <div id="surgicalAssistantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
                                                 </div>
-
-                                                {{-- تنبيه حالة التخدير اللوني الصريح (برتقالي إذا لم يُدخل / أزرق نيلي إذا تم التوثيق) --}}
-                                                @if(!$isAnesthesiaDocumented)
-                                                    <div class="alert d-flex align-items-center gap-2 py-2 px-3 mb-0 rounded-3 fw-bold" style="background-color: #fff7ed; color: #c2410c; border: 1.5px solid #fdba74;">
-                                                        <i class="fas fa-hourglass-start fa-lg flex-shrink-0"></i>
-                                                        <div>{{ __('لم يتم إدخال نوع وخطة التخدير بعد (بانتظار طبيب التخدير).') }}</div>
-                                                    </div>
-                                                @else
-                                                    <div class="alert d-flex align-items-center gap-2 py-2 px-3 mb-0 rounded-3 fw-bold" style="background-color: #f0f9ff; color: #0369a1; border: 1.5px solid #7dd3fc;">
-                                                        <i class="fas fa-check-circle fa-lg flex-shrink-0"></i>
-                                                        <div>
-                                                            {{ __('تم توثيق تفاصيل وخطة التخدير بنجاح') }}
-                                                            @if($currentAnesthesiaType)
-                                                                : <strong>{{ $currentAnesthesiaType }}</strong>
-                                                            @endif
-                                                            @if($primaryAnesthName && $primaryAnesthName !== __('غير محدد'))
-                                                                — {{ __('بإشراف') }} {{ $primaryAnesthName }}
-                                                            @endif
-                                                        </div>
-                                                    </div>
-                                                @endif
-
-                                                @if(!$canWriteAnesthesia)
-                                                    <div class="text-muted small px-1" style="font-size: 0.78rem;">
-                                                        <i class="fas fa-info-circle me-1 text-primary"></i> {{ __('قسم التخدير للعرض فقط؛ التوثيق لطبيب التخدير.') }}
-                                                    </div>
-                                                @endif
-
-                                                @php
-                                                    $hasDevicesTab = isset($visibleTabs['detail_devices']) || isset($visibleTabs['detail_supplies']);
-                                                @endphp
-                                                <div class="row g-3">
-                                                    {{-- العمود الأيمن: خطة وملاحظات التخدير (نوع التخدير وفوق الملاحظات مباشرة) --}}
-                                                    <div class="{{ $hasDevicesTab ? 'col-lg-6 col-md-12' : 'col-12' }} d-flex flex-column gap-2.5">
-                                                        {{-- 1. نوع التخدير --}}
-                                                        <div>
-                                                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">
-                                                                <label for="anesthesia_type_input" class="form-label text-dark small fw-semibold mb-0">
-                                                                    <i class="fas fa-syringe {{ !$isAnesthesiaDocumented ? 'text-warning-emphasis' : 'text-primary' }} me-1"></i>{{ __('نوع التخدير:') }}
-                                                                </label>
-                                                                @if($canWriteAnesthesia)
-                                                                    <div class="d-flex flex-wrap gap-1">
-                                                                        <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير عام (General Anesthesia)')">{{ __('عام') }}</button>
-                                                                        <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير نصفي (Spinal Anesthesia)')">{{ __('نصفي') }}</button>
-                                                                        <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير مناطقي (Regional Anesthesia)')">{{ __('مناطقي') }}</button>
-                                                                        <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير موضعي (Local Anesthesia)')">{{ __('موضعي') }}</button>
-                                                                        <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('سديشن (Sedation)')">{{ __('سديشن') }}</button>
-                                                                    </div>
-                                                                @endif
-                                                            </div>
-                                                            @if($canWriteAnesthesia)
-                                                                <input type="text" id="anesthesia_type_input" name="anesthesia_type" list="anesthesiaTypesList" class="form-control form-control-sm" style="{{ !$isAnesthesiaDocumented ? 'border: 2px solid #fdba74; background: #fffdfb;' : 'border: 1.5px solid #38bdf8; background: #f0f9ff;' }}" value="{{ old('anesthesia_type', $currentAnesthesiaType) }}" placeholder="{{ __('مثال: تخدير عام (General Anesthesia)') }}">
-                                                                <datalist id="anesthesiaTypesList">
-                                                                    <option value="تخدير عام (General Anesthesia)">
-                                                                    <option value="تخدير نصفي (Spinal Anesthesia)">
-                                                                    <option value="تخدير مناطقي (Regional Anesthesia)">
-                                                                    <option value="تخدير موضعي (Local Anesthesia)">
-                                                                    <option value="سديشن (Sedation)">
-                                                                </datalist>
-                                                            @else
-                                                                <input type="text" class="form-control form-control-sm" style="{{ !$isAnesthesiaDocumented ? 'background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c;' : 'background: #f0f9ff; border: 1.5px solid #7dd3fc; color: #0369a1;' }}" value="{{ $currentAnesthesiaType ?: __('لم يُحدد نوع التخدير بعد') }}" readonly disabled>
-                                                            @endif
-                                                        </div>
-
-                                                        {{-- 2. ملاحظات وتفاصيل طبيب التخدير (موضوعة مباشرة أسفل نوع التخدير) --}}
-                                                        <div class="d-flex flex-column flex-grow-1">
-                                                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
-                                                                <label for="anesthesia_notes" class="form-label text-dark small fw-semibold mb-0">
-                                                                    <i class="fas fa-notes-medical {{ !$isAnesthesiaDocumented ? 'text-warning-emphasis' : 'text-primary' }} me-1"></i>{{ __('ملاحظات وتفاصيل طبيب التخدير:') }}
-                                                                </label>
-                                                            </div>
-                                                            <textarea id="anesthesia_notes" @if($canWriteAnesthesia) name="anesthesia_notes" @else readonly disabled @endif class="form-control clin-compact-textarea flex-grow-1" style="{{ !$isAnesthesiaDocumented ? 'border: 1.5px solid #fed7aa;' : 'border: 1.5px solid #bae6fd;' }}" rows="4" placeholder="{{ __('سجل العلامات التخديرية، الأدوية المستخدمة، تقييم مجرى الهواء، وملاحظات الإفاقة...') }}">{{ old('anesthesia_notes', $currentAnesthesiaNotes) }}</textarea>
-                                                        </div>
-                                                    </div>
-
-                                                    {{-- العمود الأيسر: الأجهزة الطبية المستخدمة في العملية (مكان الملاحظات سابقاً) --}}
-                                                    @if($hasDevicesTab)
-                                                        <div class="col-lg-6 col-md-12 d-flex flex-column">
-                                                            @php
-                                                                $canManageDevices = ($user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
-                                                                    || (isset($visibleTabs['detail_devices']) && $visibleTabs['detail_devices']['can_write'])
-                                                                    || (isset($visibleTabs['detail_supplies']) && $visibleTabs['detail_supplies']['can_write'])
-                                                                    || $canWriteAnesthesia
-                                                                    || (isset($visibleTabs['detail_team_timing']) && $visibleTabs['detail_team_timing']['can_write']);
-                                                            @endphp
-                                                        <div class="d-flex align-items-center justify-content-between mb-1 pb-1 border-bottom">
-                                                            <label class="form-label text-dark small fw-semibold mb-0 d-flex align-items-center gap-1.5">
-                                                                <i class="fas fa-microchip text-primary"></i>
-                                                                <span>{{ __('الأجهزة الطبية المستخدمة:') }}</span>
-                                                                <span class="badge rounded-pill {{ $surgery->medicalDevices->count() > 0 ? 'bg-primary text-white' : 'bg-light text-muted border' }} py-0.5 px-2" style="font-size: 0.72rem;" id="inlineDeviceBadgeCount">
-                                                                    {{ $surgery->medicalDevices->count() }} {{ __('جهاز') }}
-                                                                </span>
-                                                            </label>
-                                                            @if($canManageDevices)
-                                                                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.76rem;" onclick="toggleAddDeviceArea()">
-                                                                    <i class="fas fa-plus me-1"></i>{{ __('إضافة جهاز') }}
-                                                                </button>
-                                                            @endif
-                                                        </div>
-
-                                                        {{-- نافذة إضافة جهاز طبي --}}
-                                                        @if($canManageDevices)
-                                                            <div id="addDeviceArea" style="display: none;" class="mb-2 p-2.5 border rounded-3 bg-light shadow-xs">
-                                                                <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                                                    <span class="small fw-bold text-dark" style="font-size: 0.8rem;"><i class="fas fa-search text-primary me-1"></i>{{ __('اختيار أجهزة طبية:') }}</span>
-                                                                    <div class="form-check mb-0">
-                                                                        <input class="form-check-input" type="checkbox" id="showAllDevices" onchange="filterDevices()">
-                                                                        <label class="form-check-label text-muted" for="showAllDevices" style="font-size: 0.7rem;">{{ __('كل الردهات') }}</label>
-                                                                    </div>
-                                                                </div>
-                                                                <input type="text" id="deviceSearch" class="form-control form-control-sm mb-1.5" placeholder="{{ __('ابحث عن اسم الجهاز...') }}" oninput="filterDevices()">
-                                                                <select id="device_select" class="form-select form-select-sm border-primary mb-1.5" size="4" multiple style="font-size: 0.82rem;">
-                                                                    @foreach($devices as $device)
-                                                                        <option value="{{ $device->id }}" data-location-id="{{ $device->location_id }}">{{ $device->name }}</option>
-                                                                    @endforeach
-                                                                </select>
-                                                                <div class="d-flex justify-content-between align-items-center gap-2">
-                                                                    <small class="text-muted" style="font-size: 0.7rem;">{{ __('Ctrl + نقر لاختيار متعدد') }}</small>
-                                                                    <div class="d-flex gap-1">
-                                                                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.78rem;" onclick="submitAddDevice()">
-                                                                            <i class="fas fa-check me-1"></i>{{ __('تأكيد') }}
-                                                                        </button>
-                                                                        <button type="button" class="btn btn-secondary btn-sm rounded-pill px-2 py-0.5" style="font-size: 0.78rem;" onclick="toggleAddDeviceArea()">{{ __('إلغاء') }}</button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        @endif
-
-                                                        {{-- جدول / قائمة الأجهزة المسجلة --}}
-                                                        @if($surgery->medicalDevices->count() > 0)
-                                                            <div class="table-responsive rounded-2 border flex-grow-1 bg-white" style="max-height: 195px; overflow-y: auto;">
-                                                                <table class="table table-bordered table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
-                                                                    <thead class="table-light">
-                                                                        <tr>
-                                                                            <th width="8%" class="text-center">#</th>
-                                                                            <th>{{ __('اسم الجهاز الطبي') }}</th>
-                                                                            @if($canManageDevices)
-                                                                                <th class="text-center" width="55">{{ __('إزالة') }}</th>
-                                                                            @endif
-                                                                        </tr>
-                                                                    </thead>
-                                                                    <tbody>
-                                                                        @foreach($surgery->medicalDevices as $devIdx => $device)
-                                                                            <tr>
-                                                                                <td class="text-center text-muted">{{ $devIdx + 1 }}</td>
-                                                                                <td class="fw-semibold text-dark">
-                                                                                    <i class="fas fa-microchip text-primary me-1 opacity-75"></i>
-                                                                                    {{ $device->name }}
-                                                                                </td>
-                                                                                @if($canManageDevices)
-                                                                                    <td class="text-center">
-                                                                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1.5 rounded" onclick="submitDeleteAction('{{ route('surgeries.removeDevice', [$surgery, $device]) }}', @js(__('إزالة هذا الجهاز من العملية؟')))" title="{{ __('إزالة الجهاز') }}">
-                                                                                            <i class="fas fa-times"></i>
-                                                                                        </button>
-                                                                                    </td>
-                                                                                @endif
-                                                                            </tr>
-                                                                        @endforeach
-                                                                    </tbody>
-                                                                </table>
-                                                            </div>
-                                                        @else
-                                                            <div class="text-center py-4 text-muted small border rounded-2 bg-light d-flex flex-column align-items-center justify-content-center flex-grow-1">
-                                                                <i class="fas fa-laptop-medical fa-2x mb-1.5 text-secondary opacity-50"></i>
-                                                                <span>{{ __('لا توجد أجهزة طبية مستخدمة مسجلة.') }}</span>
-                                                                @if($canManageDevices)
-                                                                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 mt-1 fw-semibold" onclick="toggleAddDeviceArea()">
-                                                                        {{ __('+ انقر لإضافة جهاز مستخدم') }}
-                                                                    </button>
-                                                                @endif
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                    @endif
-                                                </div>
-                                            </div>
-
-                                            @if($canWriteAnesthesia)
-                                                </form>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAssistant ?: __('غير محدد') }}" readonly disabled>
                                             @endif
-                                        </div>
-                                    @endif
-                                </div>
-                            </div>
+                                        </td>
+
+                                        {{-- 3. طبيب التخدير 1 --}}
+                                        <td>
+                                            @php
+                                                $selectedAnesth1Doc = $anesthesiaDoctors->firstWhere('id', old('anesthesiologist_id', $primaryAnesthId));
+                                                $savedAnesth1Name = $selectedAnesth1Doc
+                                                    ? $docPrefix . ($selectedAnesth1Doc->user?->full_name ?? $selectedAnesth1Doc->user?->name ?? __('طبيب تخدير'))
+                                                    : ($primaryAnesthId && $primaryAnesthName !== __('غير محدد') ? (str_starts_with($primaryAnesthName, $docPrefix) ? $primaryAnesthName : $docPrefix . $primaryAnesthName) : '');
+                                            @endphp
+                                            @if($canWriteTeamTiming)
+                                                <input type="hidden" id="team_anesthesiologist_id" name="anesthesiologist_id" form="detailTeamTimingForm" value="{{ old('anesthesiologist_id', $primaryAnesthId) }}">
+                                                <div class="position-relative" id="anesth1AutocompleteWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" id="team_anesthesiologist_name"
+                                                               class="form-control form-control-sm border-success-subtle"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختيار أو بحث طبيب...') }}"
+                                                               value="{{ $savedAnesth1Name }}">
+                                                        <button type="button" class="btn btn-outline-secondary {{ $savedAnesth1Name ? '' : 'd-none' }}" id="clearAnesth1Btn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-success" id="toggleAnesth1MenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="anesthesiaDoctors1Menu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                                </div>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesth1Name ?: __('غير محدد') }}" readonly disabled>
+                                            @endif
+                                        </td>
+
+                                        {{-- 4. طبيب التخدير 2 --}}
+                                        <td>
+                                            @php
+                                                $selectedAnesth2Doc = $anesthesiaDoctors->firstWhere('id', old('anesthesiologist_2_id', $secondaryAnesthId));
+                                                $savedAnesth2Name = $selectedAnesth2Doc
+                                                    ? $docPrefix . ($selectedAnesth2Doc->user?->full_name ?? $selectedAnesth2Doc->user?->name ?? __('طبيب تخدير'))
+                                                    : ($secondaryAnesthId && $secondaryAnesthName !== __('غير محدد') ? (str_starts_with($secondaryAnesthName, $docPrefix) ? $secondaryAnesthName : $docPrefix . $secondaryAnesthName) : '');
+                                            @endphp
+                                            @if($canWriteTeamTiming)
+                                                <input type="hidden" id="team_anesthesiologist_2_id" name="anesthesiologist_2_id" form="detailTeamTimingForm" value="{{ old('anesthesiologist_2_id', $secondaryAnesthId) }}">
+                                                <div class="position-relative" id="anesth2AutocompleteWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" id="team_anesthesiologist_2_name"
+                                                               class="form-control form-control-sm border-info-subtle"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختيار أو بحث طبيب...') }}"
+                                                               value="{{ $savedAnesth2Name }}">
+                                                        <button type="button" class="btn btn-outline-secondary {{ $savedAnesth2Name ? '' : 'd-none' }}" id="clearAnesth2Btn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-info" id="toggleAnesth2MenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="anesthesiaDoctors2Menu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                                </div>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesth2Name ?: __('غير محدد') }}" readonly disabled>
+                                            @endif
+                                        </td>
+
+                                        {{-- 5. مساعد التخدير --}}
+                                        <td>
+                                            @php
+                                                $savedAnesthAssistant = old('anesthesia_assistant_name', $surgery->anesthesiaStation?->anesthesia_assistant_name ?? $surgery->anesthesia_assistant_name ?? '');
+                                            @endphp
+                                            @if($canWriteTeamTiming)
+                                                <div class="position-relative" id="anesthAssistantAutocompleteWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" id="team_anesthesia_assistant_name" name="anesthesia_assistant_name" form="detailTeamTimingForm"
+                                                               class="form-control form-control-sm border-secondary-subtle"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختيار أو كتابة...') }}"
+                                                               value="{{ $savedAnesthAssistant }}">
+                                                        <button type="button" class="btn btn-outline-secondary {{ $savedAnesthAssistant ? '' : 'd-none' }}" id="clearAnesthAssistantBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-secondary" id="toggleAnesthAssistantMenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="anesthesiaAssistantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                                </div>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedAnesthAssistant ?: __('غير محدد') }}" readonly disabled>
+                                            @endif
+                                        </td>
+
+                                        {{-- 6. معين الصالة --}}
+                                        <td>
+                                            @php
+                                                $savedTheaterAttendant = old('theater_attendant_name', $surgery->anesthesiaStation?->theater_attendant_name ?? $surgery->theater_attendant_name ?? '');
+                                            @endphp
+                                            @if($canWriteTeamTiming)
+                                                <div class="position-relative" id="theaterAttendantAutocompleteWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" id="team_theater_attendant_name" name="theater_attendant_name" form="detailTeamTimingForm"
+                                                               class="form-control form-control-sm border-warning-subtle"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختيار أو كتابة...') }}"
+                                                               value="{{ $savedTheaterAttendant }}">
+                                                        <button type="button" class="btn btn-outline-secondary {{ $savedTheaterAttendant ? '' : 'd-none' }}" id="clearTheaterAttendantBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-warning" id="toggleTheaterAttendantMenuBtn" title="{{ __('عرض القائمة') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="theaterAttendantsMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 220px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
+                                                </div>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm bg-light" value="{{ $savedTheaterAttendant ?: __('غير محدد') }}" readonly disabled>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     @endif
-                </div>
-            @endif
 
-            {{-- TAB 6: المستلزمات والأجهزة الطبية --}}
-            @if(isset($visibleTabs['detail_supplies']))
-                @php $canWriteSupplies = $visibleTabs['detail_supplies']['can_write']; @endphp
-                <div class="tab-pane fade {{ $activeTab === 'detail_supplies' ? 'show active' : '' }}" id="pane-detail_supplies" role="tabpanel" aria-labelledby="tab-btn-detail_supplies">
-                    <div class="row g-3 align-items-start">
-                        {{-- Column: Direct OR Sub-Store Warehouse Dispense (Zero Manual JSON) --}}
-                        <div class="col-xl-12">
-                            <div class="card clin-tab-card h-100">
-                                <div class="card-body p-3 p-md-4 d-flex flex-column gap-3">
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2">
-                                        <div class="d-flex align-items-center flex-wrap gap-2">
-                                            <h6 class="fw-bold text-primary mb-0">
-                                                <i class="fas fa-boxes me-2"></i>{{ __('مستلزمات ومواد العملية') }} ({{ $orDispensedItems->count() }})
-                                            </h6>
-                                            @if($operationStoreLocation)
-                                                <span class="badge bg-light text-dark border px-3 py-1.5 rounded-pill small">
-                                                    <i class="fas fa-warehouse text-primary me-1"></i>{{ __('المخزن التابع:') }} <strong>{{ $operationStoreLocation->name }}</strong>
-                                                    @if($operationSupplyBatches->count() > 0)
-                                                        <span class="badge bg-success-subtle text-success ms-1">{{ $operationSupplyBatches->count() }} {{ __('مادة') }}</span>
-                                                    @endif
+                    {{-- 2. خطة وتفاصيل التخدير --}}
+                    @if(isset($visibleTabs['detail_anesthesia']))
+                        <div class="table-responsive" style="overflow: visible;">
+                            <table class="table table-bordered align-middle mb-0" style="font-size: 0.88rem;">
+                                <tbody id="pane-detail_anesthesia">
+                                    <tr class="table-light">
+                                        <th colspan="4" class="py-2 px-3">
+                                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                <span class="fw-bold" style="color: {{ !$isAnesthesiaDocumented ? '#ea580c' : '#0284c7' }};">
+                                                    <i class="fas fa-syringe me-1"></i>{{ __('خطة وتفاصيل التخدير') }}
                                                 </span>
-                                            @endif
-                                        </div>
-                                        <div class="d-flex align-items-center flex-wrap gap-2">
-                                            @if($canWriteSupplies && $operationStoreLocation && $operationSupplyBatches->isNotEmpty())
-                                                {{-- Button: Toggle Supplies Dispense Table (like Lab & Radiology) --}}
-                                                <button class="btn btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-pill shadow-xs"
-                                                        type="button"
-                                                        data-bs-toggle="collapse"
-                                                        data-bs-target="#collapseSupplyDispenseSection"
-                                                        aria-expanded="false"
-                                                        aria-controls="collapseSupplyDispenseSection"
-                                                        id="btnToggleSupplyDispense"
-                                                        style="font-size: 0.88rem; transition: all 0.2s ease;">
-                                                    <i class="fas fa-cart-plus text-primary"></i>
-                                                    <span>{{ __('صرف مستلزمات من المخزن') }}</span>
-                                                    <span class="badge rounded-pill bg-primary text-white px-2 py-0.5">{{ $operationSupplyBatches->count() }} {{ __('مادة') }}</span>
-                                                    <i class="fas fa-chevron-down ms-1 text-muted small collapse-arrow"></i>
-                                                </button>
-                                            @endif
-                                            @if(!$canWriteSupplies)
-                                                <span class="badge bg-secondary-subtle text-secondary border"><i class="fas fa-lock me-1"></i>{{ __('للقراءة فقط') }}</span>
-                                            @endif
-                                        </div>
-                                    </div>
-
-                                    @if($canWriteSupplies)
-                                        @if(!$operationStoreLocation)
-                                            <div class="alert alert-warning rounded-3 mb-0">
-                                                <i class="fas fa-exclamation-triangle me-2"></i>
-                                                {{ __('لم يتم العثور على مخزن فرعي للعمليات أو مخزن رئيسي. يرجى مراجعة إدارة المخازن.') }}
-                                            </div>
-                                        @elseif($operationSupplyBatches->isEmpty())
-                                            <div class="clin-section-card text-center py-4 mb-0">
-                                                <i class="fas fa-box-open fa-2x text-muted mb-2 d-block"></i>
-                                                <div class="fw-bold text-dark mb-1">{{ __('لا يوجد رصيد متوفر حالياً في') }} {{ $operationStoreLocation->name }}</div>
-                                                <p class="small text-muted mb-0">{{ __('المخزن لا يحتوي على مواد أو مستلزمات متاحة للصرف حالياً لهذه العملية.') }}</p>
-                                            </div>
-                                        @else
-                                            <div class="collapse" id="collapseSupplyDispenseSection">
-                                                <form id="detailSuppliesForm" action="{{ route('surgeries.supplies.dispense', $surgery) }}" method="POST" class="clin-section-card clin-surface-white mb-0 p-3">
-                                                    @csrf
-                                                    <input type="hidden" name="location_id" value="{{ $operationStoreLocation->id }}">
-
-                                                <!-- Header bar with title, counter, and actions -->
-                                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
-                                                    <div>
-                                                        <h6 class="fw-bold text-primary mb-1">
-                                                            <i class="fas fa-cart-arrow-down me-1"></i>{{ __('صرف من مخزن العمليات — جدول المواد والمستلزمات المتوفرة في') }} ({{ $operationStoreLocation->name }})
-                                                        </h6>
-                                                        <div class="small text-muted">
-                                                            {{ __('حدد المواد والكميات المطلوبة، ثم اضغط على زر الصرف ليتم صرفها وحفظها دفعة واحدة للمريض.') }}
-                                                        </div>
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-bold" id="suppliesSelectedBadge">
-                                                            <i class="fas fa-check-circle me-1"></i><span id="suppliesSelectedCount">0</span> {{ __('مادة محددة') }}
+                                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                    @if(!$isAnesthesiaDocumented)
+                                                        <span class="badge text-white py-0.5 px-2 rounded-pill" style="background-color: #ea580c; font-size: 0.74rem;">
+                                                            <i class="fas fa-hourglass-half me-1"></i>{{ __('لم يُدخل بعد') }}
                                                         </span>
-                                                        <button type="submit" id="btnSubmitSuppliesTop" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold shadow-sm" disabled>
-                                                            <i class="fas fa-check-circle me-1"></i>{{ __('صرف من مخزن العمليات') }} (<span class="btn-selected-count">0</span>)
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Quick live search and filter row -->
-                                                <div class="row g-2 align-items-center mb-3">
-                                                    <div class="col-md-5">
-                                                        <div class="input-group input-group-sm">
-                                                            <span class="input-group-text bg-light"><i class="fas fa-search text-muted"></i></span>
-                                                            <input type="text" id="supplyLiveSearch" class="form-control" placeholder="{{ __('بحث سريع باسم المادة أو الباركود...') }}" oninput="filterSupplyGrid()">
-                                                            <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('supplyLiveSearch').value=''; filterSupplyGrid();">
-                                                                <i class="fas fa-times"></i>
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div class="col-md-7 d-flex flex-wrap align-items-center justify-content-md-end gap-1">
-                                                        <span class="small text-muted me-1">{{ __('التصنيف:') }}</span>
-                                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill active px-2 py-1 supply-filter-btn" data-cat="all" onclick="filterSupplyCategory('all', this)">{{ __('الكل') }}</button>
-                                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 supply-filter-btn" data-cat="supply" onclick="filterSupplyCategory('supply', this)">{{ __('مستلزمات') }}</button>
-                                                        <button type="button" class="btn btn-xs btn-outline-info rounded-pill px-2 py-1 supply-filter-btn" data-cat="medicine" onclick="filterSupplyCategory('medicine', this)">{{ __('أدوية ومحاليل') }}</button>
-                                                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-1 supply-filter-btn" data-cat="selected" onclick="filterSupplyCategory('selected', this)">{{ __('المحدد فقط') }} (<span id="filterSelectedCount">0</span>)</button>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Table of Batches -->
-                                                <div class="table-responsive rounded-3 border" style="max-height: 480px; overflow-y: auto;">
-                                                    <table class="table table-sm table-hover align-middle mb-0" id="suppliesBatchTable" style="font-size:0.87rem;">
-                                                        <thead class="table-light sticky-top" style="z-index: 2;">
-                                                            <tr>
-                                                                <th style="width: 45px;" class="text-center">
-                                                                    <input type="checkbox" class="form-check-input" id="masterSupplyCheck" onchange="toggleSelectAllSupplies(this)" title="{{ __('تحديد / إلغاء تحديد الكل') }}">
-                                                                </th>
-                                                                <th>{{ __('المادة / المستلزم') }}</th>
-                                                                <th style="width: 140px;">{{ __('التصنيف') }}</th>
-                                                                <th style="width: 140px;">{{ __('الوجبة والباركود') }}</th>
-                                                                <th style="width: 110px;" class="text-center">{{ __('الرصيد المتوفر') }}</th>
-                                                                <th style="width: 130px;" class="text-center">{{ __('الكمية المطلوبة') }}</th>
-                                                                <th style="width: 180px;">{{ __('ملاحظات') }}</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            @foreach($operationSupplyBatches as $batch)
-                                                                @php
-                                                                    $prod = $batch->product;
-                                                                    $isSupply = $prod?->isSupply();
-                                                                    $catText = $isSupply ? __('مستلزم جراحي') : ($prod?->category ?: __('أدوية ومحاليل'));
-                                                                    $catType = $isSupply ? 'supply' : 'medicine';
-                                                                    $unitText = $prod?->unit ?? __('قطعة');
-                                                                    $lotText = $batch->internal_barcode ?: ($batch->manufacturer_lot_number ?: '#'.$batch->id);
-                                                                    $isOutOfStock = ((float) $batch->current_qty) <= 0;
-                                                                @endphp
-                                                                <tr class="supply-batch-row {{ $isOutOfStock ? 'table-danger' : '' }}" 
-                                                                    id="supply_row_{{ $batch->id }}"
-                                                                    data-batch-id="{{ $batch->id }}"
-                                                                    data-cat="{{ $catType }}"
-                                                                    data-name="{{ strtolower($prod?->name ?? '') }}"
-                                                                    data-lot="{{ strtolower($lotText) }}">
-                                                                    <td class="text-center">
-                                                                        <input type="checkbox" 
-                                                                               class="form-check-input supply-item-checkbox" 
-                                                                               id="chk_batch_{{ $batch->id }}"
-                                                                               name="items[{{ $batch->id }}][batch_id]"
-                                                                               value="{{ $batch->id }}"
-                                                                               {{ $isOutOfStock ? 'disabled' : '' }}
-                                                                               onchange="handleSupplyItemToggle({{ $batch->id }})">
-                                                                    </td>
-                                                                    <td>
-                                                                        <label for="chk_batch_{{ $batch->id }}" class="fw-bold {{ $isOutOfStock ? 'text-danger' : 'text-dark' }} d-block mb-0 cursor-pointer user-select-none">
-                                                                            {{ $prod?->name ?? __('مادة مخزنية') }}
-                                                                            @if($isOutOfStock)
-                                                                                <span class="badge bg-danger text-white rounded-pill px-2 py-0 ms-1" style="font-size: 0.68rem;">{{ __('نفذ من المخزن') }}</span>
-                                                                            @endif
-                                                                        </label>
-                                                                        @if($prod?->description)
-                                                                            <small class="text-muted d-block text-truncate" style="max-width: 320px;">{{ $prod->description }}</small>
-                                                                        @endif
-                                                                    </td>
-                                                                    <td>
-                                                                        <span class="badge {{ $isSupply ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-info-subtle text-info border border-info-subtle' }} rounded-pill px-2 py-1">
-                                                                            {{ $catText }}
-                                                                        </span>
-                                                                    </td>
-                                                                    <td>
-                                                                        <span class="font-monospace small text-muted">{{ $lotText }}</span>
-                                                                        @if($batch->expiry_date)
-                                                                            <div class="small {{ $batch->expiry_date->isPast() ? 'text-danger fw-bold' : ($batch->expiry_date->diffInDays(now()) < 60 ? 'text-warning fw-bold' : 'text-muted') }}" style="font-size:0.75rem;">
-                                                                                {{ __('انتهاء:') }} {{ $batch->expiry_date->format('Y-m-d') }}
-                                                                            </div>
-                                                                        @endif
-                                                                    </td>
-                                                                    <td class="text-center">
-                                                                        <span class="badge {{ $isOutOfStock ? 'bg-danger text-white' : 'bg-success-subtle text-success border border-success-subtle' }} rounded-pill px-2 py-1 fw-bold">
-                                                                            {{ $batch->current_qty }} {{ $unitText }}
-                                                                        </span>
-                                                                    </td>
-                                                                    <td>
-                                                                        <div class="input-group input-group-sm">
-                                                                            <input type="number" 
-                                                                                   class="form-control text-center fw-bold supply-qty-input"
-                                                                                   id="qty_batch_{{ $batch->id }}"
-                                                                                   name="items[{{ $batch->id }}][quantity]"
-                                                                                   value="1"
-                                                                                   min="1"
-                                                                                   max="{{ $batch->current_qty }}"
-                                                                                   data-max="{{ $batch->current_qty }}"
-                                                                                   disabled
-                                                                                   oninput="handleSupplyQtyInput({{ $batch->id }})">
-                                                                            <span class="input-group-text small bg-light text-muted px-1">{{ $unitText }}</span>
-                                                                        </div>
-                                                                    </td>
-                                                                    <td>
-                                                                        <input type="text" 
-                                                                               class="form-control form-control-sm supply-notes-input"
-                                                                               id="notes_batch_{{ $batch->id }}"
-                                                                               name="items[{{ $batch->id }}][admin_notes]"
-                                                                               placeholder="{{ __('ملاحظات...') }}"
-                                                                               disabled>
-                                                                    </td>
-                                                                </tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-
-                                                <!-- Bottom summary and submit bar -->
-                                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 pt-2 border-top">
-                                                    <div class="small text-muted">
-                                                        <i class="fas fa-info-circle me-1 text-primary"></i>
-                                                        {{ __('إجمالي المواد المعروضة:') }} <strong>{{ $operationSupplyBatches->count() }}</strong> {{ __('وجبة. سيتم خصم الكميات من المخزن المحدد وتوثيقها فوراً في سجل العملية وفاتورة المريض.') }}
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="resetAllSuppliesSelection()">
-                                                            <i class="fas fa-undo me-1"></i>{{ __('إلغاء التحديد') }}
-                                                        </button>
-                                                        <button type="submit" id="btnSubmitSuppliesBottom" class="btn btn-primary btn-sm rounded-pill px-4 fw-bold shadow-sm" disabled>
-                                                            <i class="fas fa-check-circle me-1"></i>{{ __('صرف من مخزن العمليات') }} (<span class="btn-selected-count">0</span>)
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    @endif
-                                @endif
-
-                                    <div>
-                                        <div class="clin-section-title text-dark mb-2">
-                                            <i class="fas fa-history text-info"></i>{{ __('سجل المواد والمستلزمات المصروفة لهذه العملية') }} ({{ $orDispensedItems->count() }})
-                                        </div>
-                                        @if($orDispensedItems->count() > 0)
-                                            <div class="table-responsive rounded-3 border">
-                                                <table class="table table-sm table-hover align-middle mb-0" style="font-size:0.86rem;">
-                                                    <thead class="table-light">
-                                                        <tr>
-                                                            <th>{{ __('المادة / المستلزم') }}</th>
-                                                            <th class="text-center">{{ __('الكمية') }}</th>
-                                                            <th>{{ __('المصروف بواسطة') }}</th>
-                                                            <th>{{ __('ملاحظات') }}</th>
-                                                            @if($canWriteSupplies)
-                                                                <th class="text-center" width="110">{{ __('إرجاع') }}</th>
-                                                            @endif
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach($orDispensedItems as $item)
-                                                            @php
-                                                                $itemUnit = $item->batch?->product?->unit ?? '';
-                                                                $itemLot = $item->batch?->internal_barcode ?: ($item->batch?->manufacturer_lot_number ?: ($item->batch_id ? '#'.$item->batch_id : null));
-                                                                $fromLocName = $item->stockMovement?->fromLocation?->name ?? __('مخزن العمليات');
-                                                                $dispenserName = $item->administeredBy?->full_name ?? $item->administeredBy?->name ?? __('موظف العمليات');
-                                                            @endphp
-                                                            <tr>
-                                                                <td>
-                                                                    <div class="fw-bold text-dark">{{ $item->description }}</div>
-                                                                    <div class="d-flex flex-wrap gap-1 mt-05">
-                                                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:0.7rem;">{{ $fromLocName }}</span>
-                                                                        @if($itemLot)
-                                                                            <span class="badge bg-light text-secondary border" style="font-size:0.7rem;">{{ __('وجبة:') }} {{ $itemLot }}</span>
-                                                                        @endif
-                                                                    </div>
-                                                                </td>
-                                                                <td class="text-center fw-bold text-success">
-                                                                    {{ $item->quantity ?? $item->dosage ?? 1 }}
-                                                                    @if($item->quantity && $itemUnit)
-                                                                        <small class="text-muted fw-normal">{{ $itemUnit }}</small>
-                                                                    @endif
-                                                                </td>
-                                                                <td>
-                                                                    <div class="small fw-semibold text-dark">{{ $dispenserName }}</div>
-                                                                    <small class="text-muted">{{ $item->administered_at ? $item->administered_at->format('Y-m-d H:i') : ($item->created_at?->format('Y-m-d H:i') ?? '-') }}</small>
-                                                                </td>
-                                                                <td class="small text-muted">{{ $item->admin_notes ?: '—' }}</td>
-                                                                @if($canWriteSupplies)
-                                                                    <td class="text-center">
-                                                                        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0"
-                                                                                onclick="submitDeleteAction('{{ route('surgeries.supplies.reverse', [$surgery, $item]) }}', @js(__('هل تريد إلغاء هذا الصرف وإعادة الكمية إلى مخزن العمليات؟')))">
-                                                                            <i class="fas fa-undo-alt me-1"></i>{{ __('إرجاع للمخزن') }}
-                                                                        </button>
-                                                                    </td>
-                                                                @endif
-                                                            </tr>
-                                                        @endforeach
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        @else
-                                            <div class="text-center py-4 text-muted small border rounded-3 bg-light">
-                                                <i class="fas fa-box-open fa-2x mb-2 d-block opacity-50"></i>
-                                                {{ __('لم يتم صرف مواد أو مستلزمات من مخزن العمليات لهذه العملية حتى الآن.') }}
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-
-                    </div>
-                </div>
-            @endif
-
-            {{-- TAB 7: المتابعات --}}
-            @if(isset($visibleTabs['detail_followups']))
-                @php $allFollowUps = ($surgery->residentStationFollowUps ?? collect())->sortByDesc('created_at'); @endphp
-                <div class="tab-pane fade {{ $activeTab === 'detail_followups' ? 'show active' : '' }}" id="pane-detail_followups" role="tabpanel" aria-labelledby="tab-btn-detail_followups">
-                    <div class="card clin-tab-card">
-                        <div class="card-body p-3 p-md-4">
-                            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-                                <h6 class="fw-bold text-primary mb-0">
-                                    <i class="fas fa-clipboard-list me-2"></i>{{ __('سجل المتابعات الدورية') }} ({{ $allFollowUps->count() }})
-                                </h6>
-                                <span class="badge bg-secondary-subtle text-secondary border"><i class="fas fa-eye me-1"></i>{{ __('سجل المقيم والتمريض') }}</span>
-                            </div>
-
-                            @if($allFollowUps->count() > 0)
-                                <div class="table-responsive rounded-3 border">
-                                    <table class="table table-sm table-bordered align-middle mb-0" style="font-size:0.88rem;">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th width="12%">{{ __('التاريخ') }}</th>
-                                                <th width="10%">{{ __('الوردية') }}</th>
-                                                <th width="20%">{{ __('المسجل') }}</th>
-                                                <th>{{ __('الملاحظات') }}</th>
-                                                <th width="16%">{{ __('وقت التسجيل') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach($allFollowUps as $followUp)
-                                                <tr>
-                                                    <td>{{ optional($followUp->follow_up_date)->format('Y-m-d') ?? '—' }}</td>
-                                                    <td>{{ $followUp->session === 'morning' ? __('صباحاً') : __('مساءً') }}</td>
-                                                    <td>{{ $followUp->resident?->user?->full_name ?? $followUp->resident?->user?->name ?? $followUp->resident_name ?? __('غير محدد') }}</td>
-                                                    <td>
-                                                        @if(!empty($followUp->clinical_signs))
-                                                            <div class="d-flex flex-wrap gap-1 mb-1">
-                                                                @foreach($followUp->clinical_signs as $sign)
-                                                                    @if($sign === 'oriented')
-                                                                        <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle small">{{ __('Oriented (واعي)') }}</span>
-                                                                    @elseif($sign === 'clear_chest')
-                                                                        <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle small">{{ __('Clear chest (الصدر سليم)') }}</span>
-                                                                    @elseif($sign === 'soft_abdomen')
-                                                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle small">{{ __('Soft abdomen (البطن رخو)') }}</span>
-                                                                    @elseif($sign === 'urine_output')
-                                                                        <span class="badge bg-teal text-teal border border-teal-subtle small" style="color: #0f766e; background-color: #ccfbf1;">{{ __('Urine output (إدرار البول)') }}</span>
-                                                                    @elseif($sign === 'yellowish_discolouration')
-                                                                        <span class="badge bg-warning bg-opacity-15 text-dark border border-warning-subtle small">{{ __('Yellowish discolouration (اصفرار)') }}</span>
-                                                                    @endif
-                                                                @endforeach
-                                                            </div>
-                                                        @endif
-                                                        @if($followUp->other_notes)
-                                                            <div class="small"><strong>{{ __('أخرى:') }}</strong> {!! nl2br(e($followUp->other_notes)) !!}</div>
-                                                        @elseif(!empty($followUp->notes) && empty($followUp->clinical_signs))
-                                                            <div class="small">{!! nl2br(e($followUp->notes)) !!}</div>
-                                                        @endif
-                                                    </td>
-                                                    <td class="text-muted small">{{ optional($followUp->created_at)->format('Y-m-d H:i') }}</td>
-                                                </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            @else
-                                <div class="alert alert-info mb-0">
-                                    <i class="fas fa-info-circle me-1"></i> {{ __('لا توجد متابعات مسجلة بعد.') }}
-                                </div>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            @endif
-
-            {{-- TAB: الاستشارات الطبية --}}
-            @if(isset($visibleTabs['detail_consultations']))
-                @php $allConsultations = ($surgery->consultations ?? collect())->sortByDesc('created_at'); @endphp
-                <div class="tab-pane fade {{ $activeTab === 'detail_consultations' ? 'show active' : '' }}" id="pane-detail_consultations" role="tabpanel" aria-labelledby="tab-btn-detail_consultations">
-                    <div class="card clin-tab-card">
-                        <div class="card-body p-3 p-md-4">
-                            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-                                <h6 class="fw-bold text-primary mb-0">
-                                    <i class="fas fa-user-md me-2"></i>{{ __('سجل الاستشارات الطبية') }} ({{ $allConsultations->count() }})
-                                </h6>
-                                <a href="{{ route('clinical-station.show', ['surgery' => $surgery->id, 'tab' => 'consultations']) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                    <i class="fas fa-plus me-1"></i>{{ __('طلب استشارة جديدة بالمحطة السريرية') }}
-                                </a>
-                            </div>
-
-                            @if($allConsultations->count() > 0)
-                                <div class="d-flex flex-column gap-3">
-                                    @foreach($allConsultations as $consultation)
-                                        <div class="card border rounded-3 overflow-hidden shadow-xs">
-                                            <div class="card-header bg-light d-flex flex-wrap align-items-center justify-content-between py-2 px-3 gap-2">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge {{ $consultation->statusBadgeClass() }} px-2.5 py-1">
-                                                        {{ __($consultation->statusLabel()) }}
-                                                    </span>
-                                                    <span class="badge {{ $consultation->priorityBadgeClass() }} px-2.5 py-1">
-                                                        {{ __($consultation->priorityLabel()) }}
-                                                    </span>
-                                                    <span class="fw-bold text-dark">
-                                                        <i class="fas fa-user-doctor text-primary me-1"></i> {{ __('د.') }} {{ $consultation->doctor?->user?->name ?? __('طبيب غير محدد') }}
-                                                    </span>
-                                                    <span class="text-muted small">({{ $consultation->specialty }})</span>
-                                                </div>
-                                                <div class="d-flex align-items-center gap-3">
-                                                    @if($consultation->fee > 0)
-                                                        <span class="badge bg-light text-success border border-success-subtle px-2 py-1">
-                                                            <i class="fas fa-coins me-1"></i> {{ number_format($consultation->fee) }} {{ __('د.ع') }}
+                                                    @else
+                                                        <span class="badge text-white py-0.5 px-2 rounded-pill" style="background-color: #0284c7; font-size: 0.74rem;">
+                                                            <i class="fas fa-check me-1"></i>{{ __('تم التوثيق') }}
                                                         </span>
                                                     @endif
-                                                    <span class="text-muted small">
-                                                        <i class="far fa-clock me-1"></i> {{ $consultation->created_at->format('Y-m-d h:i A') }}
-                                                    </span>
-                                                    <span class="text-muted small">
-                                                        {{ __('بواسطة:') }} {{ $consultation->requestedBy?->name ?? __('طاقم الرعاية') }}
+                                                    <span class="badge {{ $surgery->anesthesiaStation?->status === 'completed' ? 'bg-success' : ($surgery->anesthesiaStation?->status === 'in_progress' ? 'bg-warning text-dark' : 'bg-secondary') }}">
+                                                        {{ $surgery->anesthesiaStation?->status === 'completed' ? __('محطة التخدير: مكتملة') : ($surgery->anesthesiaStation?->status === 'in_progress' ? __('محطة التخدير: قيد العمل') : __('محطة التخدير: معلقة')) }}
                                                     </span>
                                                 </div>
                                             </div>
-                                            <div class="card-body p-3">
-                                                <div class="mb-2">
-                                                    <label class="form-label text-muted small fw-bold mb-1">{{ __('سبب الاستشارة:') }}</label>
-                                                    <div class="p-2.5 bg-light rounded-3 border text-dark">{{ $consultation->reason }}</div>
+                                        </th>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light text-dark fw-semibold" style="width: 14%;">
+                                            <label for="anesthesia_type_input" class="mb-0">
+                                                <i class="fas fa-syringe {{ !$isAnesthesiaDocumented ? 'text-warning-emphasis' : 'text-primary' }} me-1"></i>{{ __('نوع التخدير') }}
+                                            </label>
+                                        </th>
+                                        <td style="width: 36%;">
+                                            @if($canWriteAnesthesia)
+                                                <div class="d-flex flex-wrap gap-1 mb-1.5">
+                                                    <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير عام (General Anesthesia)')">{{ __('عام') }}</button>
+                                                    <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير نصفي (Spinal Anesthesia)')">{{ __('نصفي') }}</button>
+                                                    <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير مناطقي (Regional Anesthesia)')">{{ __('مناطقي') }}</button>
+                                                    <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('تخدير موضعي (Local Anesthesia)')">{{ __('موضعي') }}</button>
+                                                    <button type="button" class="clin-quick-chip" onclick="setAnesthesiaQuickType('سديشن (Sedation)')">{{ __('سديشن') }}</button>
                                                 </div>
-                                                @if($consultation->status === 'completed')
-                                                    <div class="p-3 bg-success bg-opacity-10 border border-success-subtle rounded-3">
-                                                        <div class="d-flex align-items-center justify-content-between mb-1">
-                                                            <span class="fw-bold text-success"><i class="fas fa-check-circle me-1"></i>{{ __('رد وتوصيات الطبيب الاستشاري:') }}</span>
-                                                            @if($consultation->responded_at)
-                                                                <span class="small text-muted">{{ $consultation->responded_at->format('Y-m-d h:i A') }} ({{ $consultation->respondedBy?->name }})</span>
-                                                            @endif
-                                                        </div>
-                                                        <p class="mb-2 text-dark" style="white-space: pre-wrap;">{{ $consultation->consultant_response }}</p>
-                                                        @if($consultation->consultant_recommendations)
-                                                            <div class="border-top pt-2 mt-1">
-                                                                <span class="fw-bold text-success small d-block mb-1">{{ __('الخطة والتوصيات:') }}</span>
-                                                                <p class="mb-0 text-dark small" style="white-space: pre-wrap;">{{ $consultation->consultant_recommendations }}</p>
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                @else
-                                                    <div class="text-muted small mt-2">
-                                                        <i class="fas fa-hourglass-half text-warning me-1"></i> {{ __('بانتظار رد وتوصيات الاستشاري.') }}
-                                                    </div>
+                                                <input type="text" id="anesthesia_type_input" name="anesthesia_type" form="detailAnesthesiaForm" list="anesthesiaTypesList" class="form-control form-control-sm" style="{{ !$isAnesthesiaDocumented ? 'border: 2px solid #fdba74; background: #fffdfb;' : 'border: 1.5px solid #38bdf8; background: #f0f9ff;' }}" value="{{ old('anesthesia_type', $currentAnesthesiaType) }}" placeholder="{{ __('مثال: تخدير عام (General Anesthesia)') }}">
+                                                <datalist id="anesthesiaTypesList">
+                                                    <option value="تخدير عام (General Anesthesia)">
+                                                    <option value="تخدير نصفي (Spinal Anesthesia)">
+                                                    <option value="تخدير مناطقي (Regional Anesthesia)">
+                                                    <option value="تخدير موضعي (Local Anesthesia)">
+                                                    <option value="سديشن (Sedation)">
+                                                </datalist>
+                                            @else
+                                                <input type="text" class="form-control form-control-sm" style="{{ !$isAnesthesiaDocumented ? 'background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c;' : 'background: #f0f9ff; border: 1.5px solid #7dd3fc; color: #0369a1;' }}" value="{{ $currentAnesthesiaType ?: __('لم يُحدد نوع التخدير بعد') }}" readonly disabled>
+                                            @endif
+                                        </td>
+                                        <th class="bg-light text-dark fw-semibold" style="width: 14%;">
+                                            <label for="anesthesia_notes" class="mb-0">
+                                                <i class="fas fa-notes-medical {{ !$isAnesthesiaDocumented ? 'text-warning-emphasis' : 'text-primary' }} me-1"></i>{{ __('ملاحظات طبيب التخدير') }}
+                                            </label>
+                                        </th>
+                                        <td style="width: 36%;">
+                                            <textarea id="anesthesia_notes" @if($canWriteAnesthesia) name="anesthesia_notes" form="detailAnesthesiaForm" @else readonly disabled @endif class="form-control form-control-sm" style="{{ !$isAnesthesiaDocumented ? 'border: 1.5px solid #fed7aa;' : 'border: 1.5px solid #bae6fd;' }}" rows="2" placeholder="{{ __('سجل العلامات التخديرية، الأدوية المستخدمة، تقييم مجرى الهواء، وملاحظات الإفاقة...') }}">{{ old('anesthesia_notes', $currentAnesthesiaNotes) }}</textarea>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                        </table>
+                    </div>
+                    @endif
+
+                    {{-- 3. التشخيص الطبي وتوصيات الجراح (في صف واحد من 3 خلايا) --}}
+                    @if(isset($visibleTabs['detail_diagnosis']))
+                        <div class="table-responsive" style="overflow: visible;">
+                            <table class="table table-bordered align-middle mb-0" style="font-size: 0.88rem;" id="pane-detail_diagnosis">
+                                <tbody>
+                                    <tr class="table-light">
+                                        <th colspan="3" class="py-2 px-3">
+                                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                <span class="fw-bold text-primary">
+                                                    <i class="fas fa-stethoscope me-1"></i>{{ __('التشخيص الطبي وتوصيات الجراح') }}
+                                                </span>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    @if($canWriteDiagnosis)
+                                                        <a href="{{ route('operative-report-templates.index') }}" target="_blank" class="badge bg-white text-primary border text-decoration-none px-2 py-1 rounded-pill" style="font-size: 0.72rem;" title="{{ __('إدارة قوالب التشخيص الجاهزة') }}">
+                                                            <i class="fas fa-cog me-1"></i>{{ __('إدارة القوالب') }}
+                                                        </a>
+                                                    @endif
+                                                    @if(!$isDiagnosed)
+                                                        <span class="badge bg-danger text-white py-1 px-2.5 rounded-pill fw-bold" style="font-size: 0.76rem;">
+                                                            <i class="fas fa-times-circle me-1"></i>{{ __('لم يُشخص بعد') }}
+                                                        </span>
+                                                    @else
+                                                        <span class="badge bg-success text-white py-1 px-2.5 rounded-pill fw-bold" style="font-size: 0.76rem;">
+                                                            <i class="fas fa-check-circle me-1"></i>{{ __('تم التشخيص') }}
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </th>
+                                    </tr>
+                                    <tr class="table-light text-dark small">
+                                        <th class="fw-semibold {{ !$isDiagnosed ? 'text-danger' : 'text-success' }}" style="width: 40%; background: {{ !$isDiagnosed ? '#fff5f5' : '#f0fdf4' }};">
+                                            <label for="diagnosis" class="mb-0">
+                                                <i class="fas fa-stethoscope me-1"></i>{{ __('التشخيص الطبي للعملية') }}
+                                            </label>
+                                        </th>
+                                        <th class="fw-semibold" style="width: 30%;">
+                                            <label for="treatment_plan" class="mb-0">
+                                                <i class="fas fa-file-medical text-info me-1"></i>{{ __('خطة العلاج والتوصيات') }}
+                                            </label>
+                                        </th>
+                                        <th class="fw-semibold" style="width: 30%;">
+                                            <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap">
+                                                <label for="post_op_notes" class="mb-0">
+                                                    <i class="fas fa-clipboard-check text-success me-1"></i>{{ __('ملاحظات ما بعد العملية') }}
+                                                </label>
+                                                @if($canWriteDiagnosis)
+                                                    <button type="button" class="clin-quick-chip" onclick="fillDetailQuickText('post_op_notes', @js(__('حالة مستقرة — دون مضاعفات أثناء التداخل الجراحي')))">{{ __('حالة مستقرة') }}</button>
                                                 @endif
                                             </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @else
-                                <div class="text-center py-4 text-muted">
-                                    <i class="fas fa-user-md fa-2x opacity-25 mb-2"></i>
-                                    <p class="mb-0">{{ __('لا توجد استشارات طبية مسجلة لهذه العملية') }}</p>
-                                </div>
-                            @endif
+                                        </th>
+                                    </tr>
+                                    <tr class="align-top">
+                                        <td style="background: {{ !$isDiagnosed ? '#fffafb' : '#f7fef9' }};">
+                                            @if($canWriteDiagnosis && isset($operativeReportTemplates) && $operativeReportTemplates->isNotEmpty())
+                                                <div class="mb-2 position-relative" id="diagTemplateDropdownWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <span class="input-group-text bg-white text-primary"><i class="fas fa-file-medical-alt"></i></span>
+                                                        <input type="text"
+                                                               id="diagTemplateSearch"
+                                                               class="form-control form-control-sm"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختر قالب تشخيص جاهز (ابحث بالإنجليزي أو العربي)...') }}">
+                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearDiagTemplateBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-primary" id="toggleDiagTemplateMenuBtn" title="{{ __('عرض القوالب') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="diagTemplateMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.8rem;"></div>
+
+                                                    <div id="diagTemplateConflictBar" class="mt-1.5 p-2 rounded-2 bg-warning-subtle border border-warning d-none align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.75rem;">
+                                                        <span class="fw-bold text-dark">
+                                                            <i class="fas fa-exclamation-circle text-warning me-1"></i>{{ __('حقل التشخيص يحتوي نصاً حالياً:') }}
+                                                        </span>
+                                                        <div class="d-flex gap-1">
+                                                            <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingDiagTemplate('replace')">{{ __('استبدال') }}</button>
+                                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingDiagTemplate('append')">{{ __('إلحاق بالأسفل') }}</button>
+                                                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" onclick="cancelPendingDiagTemplate()">{{ __('إلغاء') }}</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endif
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="diagnosis" @if($canWriteDiagnosis) name="diagnosis" form="detailDiagnosisForm" @else readonly disabled @endif rows="{{ strlen((string) old('diagnosis', $surgery->diagnosis)) > 120 ? 5 : 3 }}" dir="auto" placeholder="{{ __('أدخل التشخيص الطبي المفصل للمريض أو اختر قالباً من الأعلى...') }}" style="unicode-bidi: plaintext; {{ !$isDiagnosed ? 'border-color: #fca5a5;' : 'border-color: #86efac;' }}">{{ old('diagnosis', $surgery->diagnosis) }}</textarea>
+                                        </td>
+                                        <td>
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="treatment_plan" @if($canWriteDiagnosis) name="treatment_plan" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" placeholder="{{ __('خطة العلاج وتوصيات ما بعد العملية...') }}">{{ old('treatment_plan', $surgery->treatment_plan) }}</textarea>
+                                        </td>
+                                        <td>
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" placeholder="{{ __('ملاحظات الجراح بعد التداخل...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
-                    </div>
+                    @endif
                 </div>
             @endif
 
@@ -3033,25 +2420,10 @@
             <form action="{{ route('surgeries.quick-update-schedule', $surgery) }}" method="POST" class="surgery-live-action-form" onsubmit="broadcastSurgeryLiveUpdate()">
                 @csrf
                 <div class="modal-body">
-                    <p class="small text-muted mb-3">{{ __('يمكنك تعديل تاريخ ووقت العملية لتأجيلها وإبقائها في قائمة الانتظار للموعد الجديد.') }}</p>
+                    <p class="small text-muted mb-3">{{ __('يمكنك تعديل تاريخ موعد العملية لتأجيلها وإبقائها في قائمة الانتظار للموعد الجديد.') }}</p>
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-dark">{{ __('تاريخ الموعد الجديد') }}</label>
                         <input type="date" name="scheduled_date" class="form-control" value="{{ $surgery->scheduled_date ? $surgery->scheduled_date->format('Y-m-d') : date('Y-m-d') }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-dark">{{ __('الوقت الجديد') }}</label>
-                        <input type="time" name="scheduled_time" class="form-control" value="{{ $surgery->scheduled_time ? (is_string($surgery->scheduled_time) ? substr($surgery->scheduled_time, 11, 5) : $surgery->scheduled_time->format('H:i')) : '' }}">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-dark">{{ __('صالة العمليات (اختياري)') }}</label>
-                        <select name="operation_theater_id" class="form-select">
-                            <option value="">{{ __('-- بدون تحديد --') }}</option>
-                            @foreach(\App\Models\OperationTheater::where('is_active', true)->orderBy('name')->get() as $ot)
-                                <option value="{{ $ot->id }}" {{ $surgery->operation_theater_id == $ot->id ? 'selected' : '' }}>
-                                    {{ $ot->name }}
-                                </option>
-                            @endforeach
-                        </select>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -3303,7 +2675,7 @@
             }
             if (saveBtnTop) {
                 saveBtnTop.disabled = true;
-                saveBtnTop.innerHTML = '<i class="fas fa-spinner fa-spin text-white"></i> <span>' + S_I18N.saving + '</span>';
+                saveBtnTop.innerHTML = '<i class="fas fa-spinner fa-spin text-white" style="font-size: 1rem;"></i>';
             }
 
             const diagForm = document.getElementById('detailDiagnosisForm');
@@ -3879,6 +3251,158 @@
             if (wrapper && !wrapper.contains(e.target)) {
                 menu.style.display = 'none';
             }
+        });
+    })();
+
+    window.operativeReportTemplatesData = {!! json_encode(collect($operativeReportTemplates ?? [])->map(function($tpl) {
+        return [
+            'id' => $tpl->id,
+            'title_en' => $tpl->title_en,
+            'title_ar' => $tpl->title_ar ?? '',
+            'category' => $tpl->category ?? '',
+            'surgical_operation_id' => $tpl->surgical_operation_id,
+            'body' => $tpl->body,
+        ];
+    })->values(), JSON_UNESCAPED_UNICODE) !!};
+    window.currentSurgeryCategory = @json($surgery->surgery_category ?? '');
+    window.currentSurgeryOperationId = @json($surgery->surgical_operation_id);
+
+    (function setupDiagTemplateAutocomplete() {
+        const search = document.getElementById('diagTemplateSearch');
+        const menu = document.getElementById('diagTemplateMenu');
+        const clearBtn = document.getElementById('clearDiagTemplateBtn');
+        const toggleBtn = document.getElementById('toggleDiagTemplateMenuBtn');
+        const wrapper = document.getElementById('diagTemplateDropdownWrapper');
+        const diagBox = document.getElementById('diagnosis');
+        const conflictBar = document.getElementById('diagTemplateConflictBar');
+        if (!search || !menu || !diagBox) return;
+
+        window._pendingDiagTemplate = null;
+
+        function isMatchedTemplate(tpl) {
+            if (window.currentSurgeryOperationId && String(tpl.surgical_operation_id) === String(window.currentSurgeryOperationId)) {
+                return 2;
+            }
+            if (window.currentSurgeryCategory && tpl.category && tpl.category.trim() === window.currentSurgeryCategory.trim()) {
+                return 1;
+            }
+            return 0;
+        }
+
+        function insertTemplateIntoDiagnosis(tpl, mode) {
+            const text = tpl.body || '';
+            if (mode === 'append' && diagBox.value.trim() !== '') {
+                diagBox.value = diagBox.value.trimEnd() + "\n\n" + text;
+            } else {
+                diagBox.value = text;
+            }
+            const lines = (diagBox.value.match(/\n/g) || []).length + 1;
+            diagBox.rows = Math.min(12, Math.max(5, lines + 1));
+            diagBox.focus();
+            if (conflictBar) {
+                conflictBar.classList.add('d-none');
+                conflictBar.classList.remove('d-flex');
+            }
+            window._pendingDiagTemplate = null;
+        }
+
+        window.applyPendingDiagTemplate = function (mode) {
+            if (!window._pendingDiagTemplate) return;
+            insertTemplateIntoDiagnosis(window._pendingDiagTemplate, mode);
+        };
+
+        window.cancelPendingDiagTemplate = function () {
+            window._pendingDiagTemplate = null;
+            if (conflictBar) {
+                conflictBar.classList.add('d-none');
+                conflictBar.classList.remove('d-flex');
+            }
+        };
+
+        function renderMenu(filterText = '') {
+            const q = (filterText || '').trim().toLowerCase();
+            const list = (window.operativeReportTemplatesData || [])
+                .filter(t => {
+                    if (!q) return true;
+                    return (t.title_en || '').toLowerCase().includes(q)
+                        || (t.title_ar || '').toLowerCase().includes(q)
+                        || (t.category || '').toLowerCase().includes(q);
+                })
+                .sort((a, b) => isMatchedTemplate(b) - isMatchedTemplate(a));
+
+            menu.innerHTML = '';
+            if (!list.length) {
+                const empty = document.createElement('div');
+                empty.className = 'p-2.5 text-center text-muted small';
+                empty.textContent = @json(__('لا يوجد قالب مطابق'));
+                menu.appendChild(empty);
+            } else {
+                list.forEach(item => {
+                    const matchRank = isMatchedTemplate(item);
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'list-group-item list-group-item-action py-1.5 px-2.5 d-flex justify-content-between align-items-center gap-2';
+
+                    const left = document.createElement('div');
+                    left.className = 'text-truncate';
+                    const titleEl = document.createElement('span');
+                    titleEl.className = 'fw-semibold text-dark';
+                    titleEl.textContent = item.title_en + (item.title_ar ? (' — ' + item.title_ar) : '');
+                    left.appendChild(titleEl);
+
+                    const right = document.createElement('div');
+                    right.className = 'd-flex align-items-center gap-1 shrink-0';
+                    if (matchRank > 0) {
+                        const matchBadge = document.createElement('span');
+                        matchBadge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                        matchBadge.style.fontSize = '0.66rem';
+                        matchBadge.textContent = @json(__('مطابق للتصنيف'));
+                        right.appendChild(matchBadge);
+                    }
+                    if (item.category) {
+                        const catBadge = document.createElement('span');
+                        catBadge.className = 'badge bg-light text-secondary border';
+                        catBadge.style.fontSize = '0.66rem';
+                        catBadge.textContent = item.category;
+                        right.appendChild(catBadge);
+                    }
+
+                    btn.appendChild(left);
+                    btn.appendChild(right);
+
+                    btn.addEventListener('click', () => {
+                        search.value = item.title_en + (item.title_ar ? (' — ' + item.title_ar) : '');
+                        clearBtn?.classList.remove('d-none');
+                        menu.style.display = 'none';
+                        if (diagBox.value.trim() === '') {
+                            insertTemplateIntoDiagnosis(item, 'replace');
+                        } else {
+                            window._pendingDiagTemplate = item;
+                            if (conflictBar) {
+                                conflictBar.classList.remove('d-none');
+                                conflictBar.classList.add('d-flex');
+                            }
+                        }
+                    });
+                    menu.appendChild(btn);
+                });
+            }
+            menu.style.display = 'block';
+        }
+
+        search.addEventListener('focus', () => renderMenu(search.value));
+        search.addEventListener('input', () => renderMenu(search.value));
+        toggleBtn?.addEventListener('click', () => {
+            if (menu.style.display === 'block') { menu.style.display = 'none'; } else { renderMenu(''); search.focus(); }
+        });
+        clearBtn?.addEventListener('click', () => {
+            search.value = '';
+            clearBtn.classList.add('d-none');
+            menu.style.display = 'none';
+            window.cancelPendingDiagTemplate();
+        });
+        document.addEventListener('click', (e) => {
+            if (wrapper && !wrapper.contains(e.target)) menu.style.display = 'none';
         });
     })();
 

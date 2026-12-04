@@ -1042,6 +1042,11 @@ class SurgeryController extends Controller
             ->orderBy('name')
             ->get();
 
+        $operativeReportTemplates = \App\Models\OperativeReportTemplate::active()
+            ->orderBy('category')
+            ->orderBy('title_en')
+            ->get(['id', 'title_en', 'title_ar', 'category', 'surgical_operation_id', 'body']);
+
         return view('surgeries.show', compact(
             'surgery',
             'patients',
@@ -1064,7 +1069,8 @@ class SurgeryController extends Controller
             'anesthesiaAssistants',
             'theaterAttendants',
             'occupiedSurgeriesForSwap',
-            'availableExtraServices'
+            'availableExtraServices',
+            'operativeReportTemplates'
         ));
     }
 
@@ -2633,7 +2639,7 @@ class SurgeryController extends Controller
         $validated = $request->validate([
             'location_id' => 'nullable|exists:locations,id',
             'doctor_id' => 'nullable|exists:doctors,id',
-            'diagnosis' => 'nullable|string|max:1000',
+            'diagnosis' => 'nullable|string|max:20000',
             'anesthesia_type' => 'nullable|string|max:255',
             'anesthesiologist_id' => 'nullable|exists:doctors,id',
             'anesthesiologist_2_id' => 'nullable|exists:doctors,id',

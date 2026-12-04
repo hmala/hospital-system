@@ -1214,6 +1214,15 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/{surgicalOperation}', [\App\Http\Controllers\SurgicalOperationController::class, 'destroy'])->name('destroy');
     });
 
+    // إدارة قوالب التشخيص والتقارير الجراحية
+    Route::prefix('operative-report-templates')->name('operative-report-templates.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\OperativeReportTemplateController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\OperativeReportTemplateController::class, 'store'])->name('store');
+        Route::put('/{operativeReportTemplate}', [\App\Http\Controllers\OperativeReportTemplateController::class, 'update'])->name('update');
+        Route::patch('/{operativeReportTemplate}/toggle', [\App\Http\Controllers\OperativeReportTemplateController::class, 'toggleStatus'])->name('toggle');
+        Route::delete('/{operativeReportTemplate}', [\App\Http\Controllers\OperativeReportTemplateController::class, 'destroy'])->name('destroy');
+    });
+
     // إدارة مساعدي الجراحين
     Route::prefix('surgical-assistants')->name('surgical-assistants.')->group(function () {
         Route::get('/', [\App\Http\Controllers\SurgicalAssistantController::class, 'index'])->name('index');
