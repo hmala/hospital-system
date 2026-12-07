@@ -223,6 +223,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nurse availability', 'guard_name' => 'web']);
         self::ensureHrPermissionsExist();
+        self::ensureStatisticsPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $moduleOrder = self::getModuleOrder();
@@ -325,6 +326,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nurse availability', 'guard_name' => 'web']);
         self::ensureHrPermissionsExist();
+        self::ensureStatisticsPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $moduleOrder = self::getModuleOrder();
@@ -512,6 +514,12 @@ class RoleManagementController extends Controller
                 'icon' => 'fab fa-whatsapp',
                 'color' => 'success',
                 'description' => 'إرسال ومشاركة التقارير والنتائج الطبية مع المرضى عبر واتساب للأقسام المختلفة',
+            ],
+            'statistics' => [
+                'name' => 'الإحصاء والتقارير الطبية الرسمية',
+                'icon' => 'fa-chart-bar',
+                'color' => 'info',
+                'description' => 'التقارير الطبية، كشف حساب المريض، قائمة العمليات اليومية، التصنيف الدولي (ICD-10)، واستمارة الطوارئ الرسمية 2026',
             ],
             'system_admin' => [
                 'name' => 'إدارة النظام والإعدادات',
@@ -787,7 +795,34 @@ class RoleManagementController extends Controller
             'approve admin leaves' => ['label' => 'الاعتماد النهائي لمدير الإدارة على طلبات الإجازات', 'action' => 'اعتماد', 'badge' => 'success'],
             'manage department schedules' => ['label' => 'تنظيم واعتماد جدول الدوام الأسبوعي والشهري للقسم فقط', 'action' => 'إدارة', 'badge' => 'info'],
             'final approve hr schedules' => ['label' => 'المراجعة والاعتماد النهائي لجداول الدوام للصرف', 'action' => 'اعتماد', 'badge' => 'success'],
+
+            // 📊 13. الإحصاء والتقارير الطبية الرسمية
+            'view statistics' => ['label' => 'دخول قسم الإحصاء والوصول للقائمة العامة للإحصاء', 'action' => 'دخول', 'badge' => 'primary'],
+            'view statistics reports' => ['label' => 'واجهة التقارير الطبية (التقرير الطبي وكشف حساب المريض وطلب الكاشير)', 'action' => 'عرض', 'badge' => 'info'],
+            'view statistics daily surgeries' => ['label' => 'واجهة قائمة العمليات اليومية والطباعة', 'action' => 'عرض', 'badge' => 'info'],
+            'view statistics icd10' => ['label' => 'واجهة دليل التصنيف الدولي للأمراض (ICD-10)', 'action' => 'عرض', 'badge' => 'info'],
+            'view statistics emergency form' => ['label' => 'واجهة استمارة الطوارئ الرسمية — وزارة الصحة (2026)', 'action' => 'عرض', 'badge' => 'info'],
+            'export statistics' => ['label' => 'تصدير تقارير الإحصاء واستمارة الطوارئ الرسمية (Excel)', 'action' => 'تصدير', 'badge' => 'success'],
         ];
+    }
+
+    public static function getStatisticsPermissionsList(): array
+    {
+        return [
+            'view statistics',
+            'view statistics reports',
+            'view statistics daily surgeries',
+            'view statistics icd10',
+            'view statistics emergency form',
+            'export statistics',
+        ];
+    }
+
+    public static function ensureStatisticsPermissionsExist(): void
+    {
+        foreach (self::getStatisticsPermissionsList() as $permissionName) {
+            Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
+        }
     }
 
     public static function getHrPermissionsList(): array
@@ -841,6 +876,11 @@ class RoleManagementController extends Controller
         // 0. NICU Services
         if (str_contains($permissionName, 'incubator') || str_contains($permissionName, 'nicu')) {
             return 'nicu';
+        }
+
+        // 0. Statistics
+        if (str_contains($permissionName, 'statistics')) {
+            return 'statistics';
         }
 
         // 0. WhatsApp Services
@@ -943,6 +983,7 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         self::ensureHrPermissionsExist();
+        self::ensureStatisticsPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $permissions = Permission::withCount('roles')->get()->groupBy(function ($permission) {

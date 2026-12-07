@@ -48,6 +48,7 @@ class EmergencyController extends Controller
             'emergencyPatient',
             'doctor.user',
             'nurse',
+            'icd10',
             'services',
             'labRequests.labTests',
             'radiologyRequests.radiologyTypes',
@@ -499,6 +500,7 @@ class EmergencyController extends Controller
             'emergencyPatient',
             'doctor.user',
             'nurse',
+            'icd10',
             'services',
             'payment',
             'labRequests.labTests',
@@ -618,6 +620,9 @@ class EmergencyController extends Controller
         $this->upsertUnifiedEmergencyPayment($emergency);
         $unpaidAmount = $emergency->getUnpaidAmount();
         $isPaid = ($unpaidAmount <= 0 || $emergency->payment_status === 'paid' || $emergency->payment_status === 'waived');
+        $initialIcd10Codes = ICD10Code::orderBy('code')
+            ->limit(30)
+            ->get(['id', 'code', 'description', 'description_ar', 'category']);
 
         return view('emergency.show', compact(
             'emergency',
@@ -634,7 +639,8 @@ class EmergencyController extends Controller
             'pastRadiologyRequests',
             'paidServiceMap',
             'unpaidAmount',
-            'isPaid'
+            'isPaid',
+            'initialIcd10Codes'
         ));
     }
 
@@ -786,10 +792,15 @@ class EmergencyController extends Controller
             'notes' => 'nullable|string|max:2000',
             'symptoms' => 'nullable|string|max:2000',
             'diagnosis' => 'nullable|string|max:1000',
+            'icd10_code' => 'required|string|max:50',
+            'icd10_custom_code' => 'required_if:icd10_code,other|nullable|string|max:50',
             'service_ids' => 'nullable|array',
             'service_ids.*' => 'exists:emergency_services,id',
             'service_quantities' => 'nullable|array',
             'service_quantities.*' => 'nullable|integer|min:1|max:99',
+        ], [
+            'icd10_code.required' => 'يرجى اختيار التشخيص المعتمد وفق التصنيف الدولي للأمراض (ICD-10).',
+            'icd10_custom_code.required_if' => 'يرجى إدخال رمز التشخيص المخصص عند اختيار (أخرى).',
         ]);
         $vitals = $emergency->vital_signs ?? [];
         if ($request->filled('blood_pressure')) {
@@ -813,6 +824,13 @@ class EmergencyController extends Controller
             'vital_signs' => $vitals,
             'diagnosis' => $request->diagnosis,
         ];
+        if ($request->has('icd10_code')) {
+            $rawIcd10 = trim((string) $request->input('icd10_code', ''));
+            if ($rawIcd10 === 'other') {
+                $rawIcd10 = trim((string) $request->input('icd10_custom_code', ''));
+            }
+            $medicalUpdate['icd10_code'] = $rawIcd10 !== '' ? $rawIcd10 : null;
+        }
         if ($request->filled('gcs')) {
             $medicalUpdate['gcs'] = $request->gcs;
         }
@@ -2310,6 +2328,7 @@ class EmergencyController extends Controller
             'emergencyPatient',
             'doctor.user',
             'nurse',
+            'icd10',
             'services',
             'labRequests.labTests',
             'radiologyRequests.radiologyTypes',

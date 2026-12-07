@@ -271,6 +271,14 @@ class SurgeryCashierController extends Controller
             ->whereHas('surgery', fn ($q) => $q->whereNotNull('room_id')->whereNull('discharged_at'))
             ->get();
 
+        $pendingReportPayments = Payment::with(['patient.user'])
+            ->where('payment_type', 'other')
+            ->where('payment_method', 'pending')
+            ->whereNull('paid_at')
+            ->whereNull('voided_at')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
         return view('cashier.surgeries.index', compact(
             'pendingSurgeries',
             'cashierSurgeries',
@@ -288,7 +296,8 @@ class SurgeryCashierController extends Controller
             'selectedMonth',
             'selectedYear',
             'totalAllActiveCount',
-            'hospitalityServices'
+            'hospitalityServices',
+            'pendingReportPayments'
         ));
     }
 

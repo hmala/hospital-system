@@ -396,7 +396,7 @@
     <div class="row g-3 mb-4">
         <!-- 1. شاشة عمل الطوارئ الرئيسية (التبويبات الـ 4 المستقلة) -->
         <div class="col-12 col-xl-7 col-lg-7">
-            <div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: hidden;">
+            <div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: visible;">
                 <div class="card-header bg-white border-bottom p-0">
                     <ul class="nav nav-tabs nav-fill border-bottom-0" id="emergencyWorkstationTabs" role="tablist" style="gap: 2px;">
                         <li class="nav-item" role="presentation">
@@ -570,11 +570,11 @@
                                 @csrf
                                 <div class="row g-4">
                                     <div class="col-lg-6">
-                                        <div class="card border-0 shadow-sm h-100">
+                                        <div class="card border-0 shadow-sm h-100" style="overflow: visible;">
                                             <div class="card-header bg-info text-white py-3">
                                                 <h5 class="mb-0 fw-bold"><i class="fas fa-stethoscope me-2"></i>التشخيص الطبي وتوصيات الطبيب</h5>
                                             </div>
-                                            <div class="card-body p-4">
+                                            <div class="card-body p-4" style="overflow: visible !important;">
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold"><i class="fas fa-file-medical text-primary me-1"></i>الشكوى الرئيسية (Chief Complaint)</label>
                                                     <input type="text" class="form-control" name="symptoms" placeholder="مثال: ألم حاد في البطن، ضيق تنفس، قيء..." value="{{ old('symptoms', $emergency->symptoms) }}">
@@ -584,8 +584,71 @@
                                                     <textarea class="form-control" name="hpi" rows="2" placeholder="اكتب التاريخ المرضي الحالي وتطور الأعراض بالتفصيل...">{{ old('hpi', $emergency->hpi) }}</textarea>
                                                 </div>
                                                 <div class="mb-3">
-                                                    <label class="form-label fw-bold"><i class="fas fa-stethoscope text-danger me-1"></i>التشخيص الطبي والسريري (Diagnosis)</label>
-                                                    <textarea class="form-control" name="diagnosis" rows="2" placeholder="اكتب التشخيص الطبي للحالة وتوصيات الرعاية...">{{ old('diagnosis', $emergency->diagnosis) }}</textarea>
+                                                    @php
+                                                        $emgIcd10Code = old('icd10_code', $emergency->icd10_code);
+                                                        $emgIcd10Record = $emergency->icd10;
+                                                        $emgIcd10Label = $emgIcd10Record
+                                                            ? ($emgIcd10Record->code . ' - ' . ($emgIcd10Record->description_ar ?: $emgIcd10Record->description))
+                                                            : ($emgIcd10Code ?: '');
+                                                        $emgIcd10Ar = $emgIcd10Record?->description_ar ?: ($emgIcd10Record?->description ?: ($emgIcd10Code ? 'تشخيص معتمد' : ''));
+                                                        $emgIcd10En = ($emgIcd10Record?->description && $emgIcd10Record?->description !== $emgIcd10Ar) ? $emgIcd10Record->description : '';
+                                                    @endphp
+                                                    <label for="emg_icd10_search" class="form-label fw-bold d-flex align-items-center justify-content-between">
+                                                        <span><i class="fas fa-book-medical text-primary me-1"></i>التشخيص المعتمد (التصنيف الدولي للأمراض ICD-10) <span class="text-danger">*</span></span>
+                                                        @if($emgIcd10Code)
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle small fw-semibold">
+                                                                <i class="fas fa-check-circle me-1"></i>معتمد
+                                                            </span>
+                                                        @endif
+                                                    </label>
+                                                    <div class="position-relative icd10-autocomplete-wrapper" style="z-index: 1060 !important;">
+                                                        <div class="input-group shadow-sm">
+                                                            <span class="input-group-text bg-primary text-white border-primary px-3">
+                                                                <i class="fas fa-search" id="emg_icd10_search_icon"></i>
+                                                            </span>
+                                                            <input type="text"
+                                                                   class="form-control"
+                                                                   id="emg_icd10_search"
+                                                                   placeholder="اكتب للبحث في ICD-10 (مثال: J00 أو التهاب أو Gastritis أو داء السكري)..."
+                                                                   value="{{ $emgIcd10Label }}"
+                                                                   autocomplete="off">
+                                                            <button type="button" class="btn btn-outline-secondary px-3 {{ $emgIcd10Code ? '' : 'd-none' }}" id="emg_btn_clear_diagnosis" title="مسح الحقل">
+                                                                <i class="fas fa-times"></i>
+                                                            </button>
+                                                            <button type="button" class="btn btn-outline-primary px-3" id="emg_btn_toggle_icd10_dropdown" title="عرض قائمة التشخيصات">
+                                                                <i class="fas fa-chevron-down"></i>
+                                                            </button>
+                                                        </div>
+                                                        <input type="hidden" id="emg_icd10_code" name="icd10_code" value="{{ $emgIcd10Code }}">
+                                                        <div id="emg_icd10_dropdown" class="icd10-autocomplete-dropdown shadow-lg d-none"></div>
+                                                    </div>
+
+                                                    <div id="emg_selected_diagnosis_card" class="mt-2 p-2 px-3 rounded-3 border bg-primary bg-opacity-10 border-primary border-opacity-25 d-flex align-items-center justify-content-between {{ $emgIcd10Code ? '' : 'd-none' }}">
+                                                        <div class="d-flex align-items-center gap-3">
+                                                            <span class="badge bg-primary font-monospace px-3 py-2 fs-6" id="emg_selected_code_badge">{{ $emgIcd10Code }}</span>
+                                                            <div>
+                                                                <strong class="d-block text-dark" id="emg_selected_ar_text">{{ $emgIcd10Ar }}</strong>
+                                                                <span class="text-muted small fst-italic {{ $emgIcd10En ? '' : 'd-none' }}" id="emg_selected_en_text">{{ $emgIcd10En }}</span>
+                                                            </div>
+                                                        </div>
+                                                        <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" id="emg_btn_remove_selected_diag" title="إلغاء واختيار تشخيص آخر">
+                                                            <i class="fas fa-times"></i>
+                                                            <span>تغيير</span>
+                                                        </button>
+                                                    </div>
+
+                                                    <div id="emg_custom_code_container" class="mt-2 {{ $emgIcd10Code === 'other' ? '' : 'd-none' }}">
+                                                        <label for="emg_icd10_custom_code" class="form-label small fw-semibold text-primary mb-1">رمز ICD مخصص يدوي: <span class="text-danger">*</span></label>
+                                                        <input type="text" class="form-control form-control-sm" name="icd10_custom_code" id="emg_icd10_custom_code" placeholder="أدخل رمز مخصص..." value="{{ old('icd10_custom_code') }}">
+                                                    </div>
+                                                    <div id="emg_icd10_required_error" class="text-danger small fw-semibold mt-1 {{ ($errors->has('icd10_code') || $errors->has('icd10_custom_code')) ? '' : 'd-none' }}">
+                                                        <i class="fas fa-exclamation-circle me-1"></i>
+                                                        <span id="emg_icd10_required_error_text">{{ $errors->first('icd10_code') ?: ($errors->first('icd10_custom_code') ?: 'يرجى اختيار التشخيص المعتمد وفق التصنيف الدولي للأمراض (ICD-10).') }}</span>
+                                                    </div>
+                                                </div>
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold"><i class="fas fa-stethoscope text-danger me-1"></i>التشخيص الطبي والسريري وتوصيات الرعاية (Diagnosis)</label>
+                                                    <textarea class="form-control" name="diagnosis" rows="2" placeholder="اكتب تفاصيل التشخيص السريري للحالة وتوصيات الرعاية...">{{ old('diagnosis', $emergency->diagnosis) }}</textarea>
                                                 </div>
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold text-dark"><i class="fas fa-balance-scale text-warning me-1"></i>الملاحظات الطبية - العدلية (Medico-Legal Notes) ⚖️</label>
@@ -2549,6 +2612,97 @@
     box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
     z-index: 1060 !important;
 }
+.icd10-autocomplete-wrapper {
+    position: relative;
+    overflow: visible !important;
+    z-index: 1060 !important;
+}
+.icd10-autocomplete-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    width: 100% !important;
+    z-index: 999999 !important;
+    max-height: 400px;
+    overflow-y: auto;
+    background: #ffffff !important;
+    border: 2px solid #005a9c !important;
+    border-radius: 10px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 90, 156, 0.2) !important;
+}
+.icd10-dropdown-header {
+    background: linear-gradient(135deg, #f0f7ff, #e0f2fe);
+    border-bottom: 2px solid #bae6fd;
+    padding: 8px 16px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0369a1;
+}
+.icd10-item {
+    padding: 10px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    text-align: right;
+    background: #ffffff;
+}
+.icd10-item:hover, .icd10-item.active {
+    background-color: #f0f7ff !important;
+    border-right: 4px solid #005a9c;
+}
+.icd10-item:last-child {
+    border-bottom: none;
+}
+.icd10-code-badge {
+    font-family: monospace;
+    font-weight: 800;
+    font-size: 0.9rem;
+    background: linear-gradient(135deg, #005a9c, #0284c7);
+    color: #ffffff;
+    padding: 3px 9px;
+    border-radius: 6px;
+    letter-spacing: 0.5px;
+    display: inline-block;
+}
+.icd10-title-ar {
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+.icd10-title-en {
+    color: #475569;
+    font-style: italic;
+    font-size: 0.85rem;
+    direction: ltr;
+    display: inline-block;
+}
+.icd10-category-badge {
+    font-size: 0.76rem;
+    color: #475569;
+    background-color: #f1f5f9;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 500;
+    border: 1px solid #e2e8f0;
+}
+.icd10-empty-hint {
+    padding: 20px 16px;
+    text-align: center;
+    color: #64748b;
+    background: #ffffff;
+}
+.icd10-custom-option {
+    background-color: #f8fafc;
+    border-top: 2px dashed #0284c7;
+    font-weight: 700;
+    color: #0284c7;
+    padding: 10px 16px;
+}
+.icd10-custom-option:hover {
+    background-color: #e0f2fe !important;
+}
 </style>
 @endpush
 
@@ -3210,6 +3364,309 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     };
+})();
+
+// البحث الذكي لرموز ICD-10 في شاشة الطوارئ (مطابق لواجهة الاستشارية)
+(function() {
+    function initEmergencyIcd10Search() {
+        const input = document.getElementById('emg_icd10_search');
+        const hiddenInput = document.getElementById('emg_icd10_code');
+        const dropdown = document.getElementById('emg_icd10_dropdown');
+        const searchIcon = document.getElementById('emg_icd10_search_icon');
+        const clearBtn = document.getElementById('emg_btn_clear_diagnosis');
+        const customContainer = document.getElementById('emg_custom_code_container');
+        const customCodeInput = document.getElementById('emg_icd10_custom_code');
+        const selectedDiagCard = document.getElementById('emg_selected_diagnosis_card');
+        const selectedCodeBadge = document.getElementById('emg_selected_code_badge');
+        const selectedArText = document.getElementById('emg_selected_ar_text');
+        const selectedEnText = document.getElementById('emg_selected_en_text');
+        const removeDiagBtn = document.getElementById('emg_btn_remove_selected_diag');
+        const toggleDropdownBtn = document.getElementById('emg_btn_toggle_icd10_dropdown');
+        const initialIcd10Items = @json($initialIcd10Codes ?? []);
+
+        if (!input || !hiddenInput || !dropdown) return;
+
+        let debounceTimer = null;
+        let currentAbort = null;
+        let activeIndex = -1;
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, function(m) {
+                return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[m];
+            });
+        }
+
+        function closeDropdown() {
+            dropdown.classList.add('d-none');
+            activeIndex = -1;
+        }
+
+        function updateSelectedDiagCard(code, ar, en) {
+            if (!selectedDiagCard) return;
+            if (code) {
+                if (selectedCodeBadge) selectedCodeBadge.textContent = code;
+                if (selectedArText) selectedArText.textContent = ar || code;
+                if (selectedEnText) {
+                    if (en && en !== ar) {
+                        selectedEnText.textContent = en;
+                        selectedEnText.classList.remove('d-none');
+                    } else {
+                        selectedEnText.classList.add('d-none');
+                    }
+                }
+                selectedDiagCard.classList.remove('d-none');
+            } else {
+                selectedDiagCard.classList.add('d-none');
+            }
+        }
+
+        function resetDiagnosis() {
+            input.value = '';
+            hiddenInput.value = '';
+            updateSelectedDiagCard(null);
+            if (clearBtn) clearBtn.classList.add('d-none');
+            closeDropdown();
+            if (customContainer) {
+                customContainer.classList.add('d-none');
+                if (customCodeInput) customCodeInput.value = '';
+            }
+            input.focus();
+        }
+
+        function selectItem(item) {
+            const arName = (item.description_ar || '').trim();
+            const enName = (item.description || '').trim();
+            let label = item.code;
+            if (arName && enName && arName !== enName) {
+                label += ` - ${arName} (${enName})`;
+            } else if (arName) {
+                label += ` - ${arName}`;
+            } else if (enName) {
+                label += ` - ${enName}`;
+            }
+
+            input.value = label;
+            hiddenInput.value = item.code;
+            updateSelectedDiagCard(item.code, arName, enName);
+
+            if (customContainer) {
+                customContainer.classList.add('d-none');
+                if (customCodeInput) customCodeInput.value = '';
+            }
+            if (clearBtn) clearBtn.classList.remove('d-none');
+            closeDropdown();
+        }
+
+        function selectCustom() {
+            input.value = 'أخرى (تشخيص مخصص)';
+            hiddenInput.value = 'other';
+            updateSelectedDiagCard('أخرى', 'تشخيص مخصص غير مدرج', 'Custom Diagnosis');
+            if (customContainer) {
+                customContainer.classList.remove('d-none');
+                if (customCodeInput) customCodeInput.focus();
+            }
+            if (clearBtn) clearBtn.classList.remove('d-none');
+            closeDropdown();
+        }
+
+        function renderResults(items, query) {
+            dropdown.innerHTML = '';
+            activeIndex = -1;
+
+            if (!items || items.length === 0) {
+                dropdown.innerHTML = `
+                    <div class="icd10-empty-hint">
+                        <i class="fas fa-search-minus fa-lg mb-2 text-muted d-block"></i>
+                        لا توجد نتائج مطابقة لـ "<strong>${escapeHtml(query)}</strong>"
+                    </div>`;
+            } else {
+                const header = document.createElement('div');
+                header.className = 'icd10-dropdown-header d-flex justify-content-between align-items-center';
+                header.innerHTML = `<span><i class="fas fa-list-ul me-1"></i> نتائج التصنيف الدولي (ICD-10)</span><span class="badge bg-info text-dark">${items.length} نتيجة</span>`;
+                dropdown.appendChild(header);
+
+                items.forEach(function(item) {
+                    const row = document.createElement('div');
+                    row.className = 'icd10-item';
+                    row.innerHTML = `
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="icd10-code-badge">${escapeHtml(item.code)}</span>
+                            ${item.category ? `<span class="icd10-category-badge text-truncate"><i class="fas fa-tag me-1"></i>${escapeHtml(item.category)}</span>` : ''}
+                        </div>
+                        <div class="icd10-title-ar">${escapeHtml(item.description_ar || item.description)}</div>
+                        ${item.description ? `<div class="icd10-title-en text-truncate"><span class="text-muted me-1">EN:</span>${escapeHtml(item.description)}</div>` : ''}
+                    `;
+                    row.addEventListener('click', function() { selectItem(item); });
+                    dropdown.appendChild(row);
+                });
+            }
+
+            const customOption = document.createElement('div');
+            customOption.className = 'icd10-item icd10-custom-option';
+            customOption.innerHTML = `<i class="fas fa-plus-circle me-1"></i> أخرى — إدخال تشخيص مخصص غير مدرج`;
+            customOption.addEventListener('click', selectCustom);
+            dropdown.appendChild(customOption);
+
+            dropdown.classList.remove('d-none');
+        }
+
+        input.addEventListener('input', function() {
+            const q = input.value.trim();
+            if (clearBtn) {
+                clearBtn.classList.toggle('d-none', q.length === 0 && !hiddenInput.value);
+            }
+            if (q.length === 0) {
+                hiddenInput.value = '';
+                updateSelectedDiagCard(null);
+                closeDropdown();
+                return;
+            }
+
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function() {
+                if (currentAbort) currentAbort.abort();
+                currentAbort = new AbortController();
+
+                if (searchIcon) searchIcon.className = 'fas fa-spinner fa-spin';
+                fetch(`{{ route('doctor.icd10.search') }}?q=${encodeURIComponent(q)}`, {
+                    signal: currentAbort.signal,
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                })
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(data => {
+                    if (searchIcon) searchIcon.className = 'fas fa-search';
+                    renderResults(Array.isArray(data) ? data : (data.results || []), q);
+                })
+                .catch(err => {
+                    if (searchIcon) searchIcon.className = 'fas fa-search';
+                    if (err.name !== 'AbortError') {
+                        console.error('ICD10 Search Error:', err);
+                        dropdown.innerHTML = `<div class="icd10-empty-hint text-danger"><i class="fas fa-exclamation-triangle me-1"></i> تعذر تحميل نتائج البحث (${escapeHtml(err.message)})</div>`;
+                        dropdown.classList.remove('d-none');
+                    }
+                });
+            }, 220);
+        });
+
+        input.addEventListener('keydown', function(e) {
+            if (dropdown.classList.contains('d-none')) return;
+            const items = dropdown.querySelectorAll('.icd10-item');
+            if (!items.length) return;
+
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                activeIndex = (activeIndex + 1) % items.length;
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeIndex = (activeIndex - 1 + items.length) % items.length;
+            } else if (e.key === 'Enter' && activeIndex >= 0 && activeIndex < items.length) {
+                e.preventDefault();
+                items[activeIndex].click();
+                return;
+            } else if (e.key === 'Escape') {
+                closeDropdown();
+                return;
+            } else {
+                return;
+            }
+
+            items.forEach((it, idx) => {
+                it.classList.toggle('active', idx === activeIndex);
+                if (idx === activeIndex) it.scrollIntoView({ block: 'nearest' });
+            });
+        });
+
+        if (clearBtn) clearBtn.addEventListener('click', resetDiagnosis);
+        if (removeDiagBtn) removeDiagBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            resetDiagnosis();
+        });
+
+        function showInitialOrSearch() {
+            const q = input.value.trim();
+            if (q.length === 0) {
+                renderResults(initialIcd10Items, '');
+            } else {
+                input.dispatchEvent(new Event('input'));
+            }
+        }
+
+        input.addEventListener('focus', function() {
+            if (dropdown.classList.contains('d-none') && input.value.trim().length === 0) {
+                renderResults(initialIcd10Items, '');
+            }
+        });
+
+        if (toggleDropdownBtn) {
+            toggleDropdownBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!dropdown.classList.contains('d-none')) {
+                    closeDropdown();
+                } else {
+                    input.focus();
+                    showInitialOrSearch();
+                }
+            });
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('#emg_icd10_search') && !e.target.closest('#emg_icd10_dropdown') && !e.target.closest('#emg_btn_toggle_icd10_dropdown')) {
+                closeDropdown();
+            }
+        });
+
+        const form = input.closest('form');
+        const errorBox = document.getElementById('emg_icd10_required_error');
+        const errorText = document.getElementById('emg_icd10_required_error_text');
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                const codeVal = (hiddenInput.value || '').trim();
+                const customVal = customCodeInput ? customCodeInput.value.trim() : '';
+
+                if (!codeVal) {
+                    e.preventDefault();
+                    if (errorBox && errorText) {
+                        errorText.textContent = 'يرجى اختيار التشخيص المعتمد وفق التصنيف الدولي للأمراض (ICD-10).';
+                        errorBox.classList.remove('d-none');
+                    }
+                    input.classList.add('is-invalid');
+                    input.focus();
+                    return;
+                }
+
+                if (codeVal === 'other' && !customVal) {
+                    e.preventDefault();
+                    if (errorBox && errorText) {
+                        errorText.textContent = 'يرجى إدخال رمز التشخيص المخصص عند اختيار (أخرى).';
+                        errorBox.classList.remove('d-none');
+                    }
+                    if (customCodeInput) {
+                        customCodeInput.classList.add('is-invalid');
+                        customCodeInput.focus();
+                    }
+                    return;
+                }
+
+                input.classList.remove('is-invalid');
+                if (customCodeInput) customCodeInput.classList.remove('is-invalid');
+                if (errorBox) errorBox.classList.add('d-none');
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initEmergencyIcd10Search);
+    } else {
+        initEmergencyIcd10Search();
+    }
 })();
 </script>
 @endpush

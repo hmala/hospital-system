@@ -147,7 +147,8 @@
                                 $postponedCount = ($canMedicalRequests && isset($postponedMedicalRequests)) ? $postponedMedicalRequests->total() : ($postponedRequestsCount ?? 0);
                                 $emergencyCount = ($canEmergency && isset($pendingEmergencyPayments)) ? $pendingEmergencyPayments->total() : 0;
                                 $pharmacyCount = ($canPharmacy && isset($pendingPharmacySales)) ? (is_object($pendingPharmacySales) && method_exists($pendingPharmacySales, 'total') ? $pendingPharmacySales->total() : $pendingPharmacySales->count()) : ($pendingPharmacyCount ?? 0);
-                                $combinedCount = $appointmentsCount + $requestsCount + $emergencyCount + $pharmacyCount;
+                                $otherCount = isset($pendingOtherPayments) ? $pendingOtherPayments->count() : 0;
+                                $combinedCount = $appointmentsCount + $requestsCount + $emergencyCount + $pharmacyCount + $otherCount;
                             @endphp
 
                             @if(($postponedCount ?? 0) > 0)
@@ -615,6 +616,39 @@
                                                                     </tr>
                                                                 @endforeach
                                                             @endif
+
+                                                            {{-- طلبات التقارير والخدمات الإدارية --}}
+                                                            @foreach($pendingOtherPayments ?? [] as $otherPay)
+                                                                <tr class="pending-all-row" data-financial-type="cash">
+                                                                    <td><strong>#{{ $otherPay->id }}</strong></td>
+                                                                    <td><span class="badge bg-info text-dark"><i class="fas fa-file-medical-alt me-1"></i> {{ __("تقارير / إدارية") }}</span></td>
+                                                                    <td>
+                                                                        <div class="fw-semibold">{{ optional(optional($otherPay->patient)->user)->name ?? __('غير محدد') }}
+                                                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fs-8 ms-1"><i class="fas fa-money-bill-wave me-1"></i>{{ __("نقدي (كاش)") }}</span>
+                                                                        </div>
+                                                                        <small class="text-muted">{{ optional(optional($otherPay->patient)->user)->phone ?? '---' }}</small>
+                                                                    </td>
+                                                                    <td><span class="small fw-semibold text-dark">{{ $otherPay->description }}</span></td>
+                                                                    <td class="text-end text-success fw-bold">{{ number_format($otherPay->amount, 2) }} IQD</td>
+                                                                    <td>
+                                                                        <small>{{ $otherPay->created_at->format('Y-m-d') }}</small><br>
+                                                                        <small class="text-muted">{{ $otherPay->created_at->format('H:i') }}</small>
+                                                                    </td>
+                                                                    <td class="text-center">
+                                                                        <div class="d-inline-flex align-items-center gap-1">
+                                                                            <a href="{{ route('cashier.other.payment.form', $otherPay->id) }}" class="btn btn-success btn-sm px-3 shadow-sm">
+                                                                                <i class="fas fa-money-bill-wave me-1"></i> {{ __("تسديد") }}
+                                                                            </a>
+                                                                            <form method="POST" action="{{ route('cashier.other.payment.cancel', $otherPay->id) }}" onsubmit="return confirm('هل تريد إلغاء طلب الوصل هذا؟');">
+                                                                                @csrf
+                                                                                <button type="submit" class="btn btn-outline-danger btn-sm px-2">
+                                                                                    <i class="fas fa-times"></i> {{ __("إلغاء") }}
+                                                                                </button>
+                                                                            </form>
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            @endforeach
 
                                                             {{-- فواتير الصيدلية --}}
                                                             @if($canPharmacy)

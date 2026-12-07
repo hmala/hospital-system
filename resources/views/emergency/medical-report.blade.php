@@ -951,16 +951,26 @@
                                     <td>{{ $emergency->created_at->format('d-m-Y') }}</td>
                                     <td>{{ $emergency->created_at->format('H:i') }}</td>
                                     <td><strong>{{ $srv->name }}{{ ($srv->pivot && $srv->pivot->quantity > 1) ? ' (×' . $srv->pivot->quantity . ')' : '' }}</strong></td>
-                                    <td>{{ $emergency->diagnosis ?? '' }}</td>
+                                    <td>
+                                        @if($emergency->icd10_code)
+                                            <span class="badge bg-primary font-monospace me-1">{{ $emergency->icd10_code }}</span>
+                                        @endif
+                                        {{ $emergency->diagnosis ?? '' }}
+                                    </td>
                                     <td>{{ $doctorName }}</td>
                                 </tr>
                             @endforeach
-                        @elseif(!empty($emergency->diagnosis))
+                        @elseif(!empty($emergency->diagnosis) || !empty($emergency->icd10_code))
                             <tr>
                                 <td>{{ $emergency->created_at->format('d-m-Y') }}</td>
                                 <td>{{ $emergency->created_at->format('H:i') }}</td>
                                 <td>—</td>
-                                <td>{{ $emergency->diagnosis }}</td>
+                                <td>
+                                    @if($emergency->icd10_code)
+                                        <span class="badge bg-primary font-monospace me-1">{{ $emergency->icd10_code }}</span>
+                                    @endif
+                                    {{ $emergency->diagnosis ?? '' }}
+                                </td>
                                 <td>{{ $doctorName }}</td>
                             </tr>
                         @else

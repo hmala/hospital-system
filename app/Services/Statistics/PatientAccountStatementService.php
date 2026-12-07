@@ -1,0 +1,214 @@
+<?php
+
+namespace App\Services\Statistics;
+
+use App\Models\BedReservation;
+use App\Models\Patient;
+use App\Models\Payment;
+use App\Models\Surgery;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+
+class PatientAccountStatementService
+{
+    /**
+     * List surgery patients who have non-voided surgery payments within the given period.
+     */
+    public function listPatientsWithPayments(Carbon $from, Carbon $to, ?string $paymentType = null, int $limit = 40): Collection
+    {
+        $start = $from->copy()->startOfDay();
+        $end = $to->copy()->endOfDay();
+
+        $rows = Payment::query()
+            ->selectRaw('patient_id, COUNT(*) as receipts_count, SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE amount END) as total_paid, MAX(paid_at) as last_paid_at')
+            ->whereNull('voided_at')
+            ->whereNotNull('paid_at')
+            ->where('payment_method', '!=', 'pending')
+            ->whereNotNull('patient_id')
+            ->where(function ($q) {
+                $q->where('payment_type', 'surgery')
+                    ->orWhereNotNull('surgery_id');
+            })
+            ->whereBetween('paid_at', [$start, $end])
+            ->groupBy('patient_id')
+            ->orderByDesc('last_paid_at')
+            ->limit($limit)
+            ->get();
+
+        $patients = Patient::query()
+            ->with('user:id,name')
+            ->whereIn('id', $rows->pluck('patient_id'))
+            ->get()
+            ->keyBy('id');
+
+        $surgeriesByPatient = Surgery::query()
+            ->with(['labTests', 'radiologyTests', 'consultations', 'extraServices', 'room'])
+            ->whereIn('patient_id', $rows->pluck('patient_id'))
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('scheduled_date', '>=', $from->toDateString())
+            ->whereDate('scheduled_date', '<=', $to->toDateString())
+            ->get()
+            ->groupBy('patient_id');
+
+        return $rows->map(function ($row) use ($patients, $surgeriesByPatient) {
+            $patient = $patients->get($row->patient_id);
+            $patSurgeries = $surgeriesByPatient->get($row->patient_id, collect());
+            $isSettled = true;
+            foreach ($patSurgeries as $s) {
+                if ($s->payment_status !== 'paid' || ($s->calculatePendingItemsBreakdown()['has_unpaid_items'] ?? false)) {
+                    $isSettled = false;
+                    break;
+                }
+            }
+
+            return [
+                'patient_id' => (int) $row->patient_id,
+                'patient_name' => $patient?->user?->name ?? 'مريض #'.$row->patient_id,
+                'medical_number' => $patient?->medical_number ?? '',
+                'receipts_count' => (int) $row->receipts_count,
+                'total_paid' => (float) $row->total_paid,
+                'last_paid_at' => $row->last_paid_at ? Carbon::parse($row->last_paid_at)->format('Y/m/d') : '',
+                'is_settled' => $isSettled,
+            ];
+        });
+    }
+
+    /**
+     * Build grouped Patient Account Statement (قائمة حساب المرضى) for a patient within a period.
+     * Read-only: excludes voided payments (voided_at IS NULL).
+     */
+    public function buildStatement(int $patientId, Carbon $from, Carbon $to, ?string $paymentType = null): ?array
+    {
+        $patient = Patient::query()->with('user:id,name')->find($patientId);
+        if (! $patient) {
+            return null;
+        }
+
+        $payments = Payment::query()
+            ->with([
+                'surgery.doctor.user:id,name',
+                'surgery.surgicalOperation:id,name',
+                'appointment.doctor.user:id,name',
+            ])
+            ->where('patient_id', $patientId)
+            ->whereNull('voided_at')
+            ->whereNotNull('paid_at')
+            ->where('payment_method', '!=', 'pending')
+            ->where(function ($q) {
+                $q->where('payment_type', 'surgery')
+                    ->orWhereNotNull('surgery_id');
+            })
+            ->whereBetween('paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->orderBy('paid_at')
+            ->orderBy('id')
+            ->get();
+
+        $groups = [];
+        $grandTotal = 0.0;
+        $specialistDoctor = '';
+        $entryDate = null;
+        $exitDate = null;
+
+        foreach ($payments as $payment) {
+            if ($payment->surgery) {
+                $opName = $payment->surgery->surgicalOperation?->name ?? $payment->surgery->surgery_type_detail ?? $payment->surgery->surgery_type;
+                $groupKey = 'surgery_'.$payment->surgery_id;
+                $groupTitle = '- العمليات الجراحية - '.($opName ?: 'عملية جراحية');
+                $serviceLabel = $opName ?: 'عملية جراحية';
+
+                if ($specialistDoctor === '') {
+                    $specialistDoctor = $payment->surgery->doctor?->user?->name ?? ($payment->surgery->surgeon_name ?: '');
+                }
+                $entryDate ??= $payment->surgery->room_checkin_at ?? $payment->surgery->scheduled_date;
+                $exitDate ??= $payment->surgery->discharged_at ?? $payment->surgery->medical_discharged_at ?? $payment->surgery->scheduled_date;
+                $rowDateObj = $payment->surgery->scheduled_date ?? $payment->paid_at ?? $payment->created_at;
+            } else {
+                $groupKey = 'surgery_general';
+                $groupTitle = '- العمليات الجراحية -';
+                $serviceLabel = $payment->description ?: 'عملية جراحية';
+                $rowDateObj = $payment->paid_at ?? $payment->created_at;
+            }
+
+            $amount = (float) ($payment->total_amount > 0 ? $payment->total_amount : $payment->amount);
+
+            if (! isset($groups[$groupKey])) {
+                $groups[$groupKey] = [
+                    'title' => $groupTitle,
+                    'date' => $rowDateObj ? Carbon::parse($rowDateObj)->format('d/m/Y') : '',
+                    'service_name' => $serviceLabel,
+                    'subtotal' => 0.0,
+                ];
+            }
+
+            $groups[$groupKey]['subtotal'] += $amount;
+            $grandTotal += $amount;
+        }
+
+        // Fill admission/discharge dates from latest Surgery or BedReservation in period if still empty
+        if (! $entryDate) {
+            $latestSurgery = Surgery::query()
+                ->with('doctor.user:id,name')
+                ->where('patient_id', $patientId)
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('scheduled_date', [$from->toDateString(), $to->toDateString()])
+                ->latest('scheduled_date')
+                ->first();
+
+            if ($latestSurgery) {
+                $entryDate = $latestSurgery->room_checkin_at ?? $latestSurgery->scheduled_date;
+                $exitDate = $latestSurgery->discharged_at ?? $latestSurgery->medical_discharged_at ?? $latestSurgery->scheduled_date;
+                if ($specialistDoctor === '') {
+                    $specialistDoctor = $latestSurgery->doctor?->user?->name ?? ($latestSurgery->surgeon_name ?: '');
+                }
+            } else {
+                $latestBed = BedReservation::query()
+                    ->with('doctor.user:id,name')
+                    ->where('patient_id', $patientId)
+                    ->where('status', '!=', 'cancelled')
+                    ->whereBetween('scheduled_date', [$from->toDateString(), $to->toDateString()])
+                    ->latest('scheduled_date')
+                    ->first();
+
+                if ($latestBed) {
+                    $entryDate = $latestBed->scheduled_date;
+                    $exitDate = $entryDate ? Carbon::parse($entryDate)->addDays(max(1, (int) ($latestBed->expected_stay_days ?? 1))) : null;
+                    if ($specialistDoctor === '') {
+                        $specialistDoctor = $latestBed->doctor?->user?->name ?? ($latestBed->referring_doctor_name ?: '');
+                    }
+                }
+            }
+        }
+
+        $periodSurgeries = Surgery::query()
+            ->with(['labTests', 'radiologyTests', 'consultations', 'extraServices', 'room'])
+            ->where('patient_id', $patientId)
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('scheduled_date', '>=', $from->toDateString())
+            ->whereDate('scheduled_date', '<=', $to->toDateString())
+            ->get();
+
+        $isSettled = true;
+        foreach ($periodSurgeries as $ps) {
+            if ($ps->payment_status !== 'paid' || ($ps->calculatePendingItemsBreakdown()['has_unpaid_items'] ?? false)) {
+                $isSettled = false;
+                break;
+            }
+        }
+
+        return [
+            'patient_id' => $patient->id,
+            'patient_name' => $patient->user?->name ?? 'غير محدد',
+            'medical_number' => $patient->medical_number ?? '',
+            'specialist_doctor' => $specialistDoctor ?: 'غير محدد',
+            'entry_date' => $entryDate ? Carbon::parse($entryDate)->format('d/m/Y') : $from->format('d/m/Y'),
+            'exit_date' => $exitDate ? Carbon::parse($exitDate)->format('d/m/Y') : $to->format('d/m/Y'),
+            'issue_date' => now()->format('d/m/Y'),
+            'issue_number' => '',
+            'addressed_to' => '',
+            'groups' => array_values($groups),
+            'grand_total' => $grandTotal,
+            'payments_count' => $payments->count(),
+            'is_settled' => $isSettled,
+        ];
+    }
+}

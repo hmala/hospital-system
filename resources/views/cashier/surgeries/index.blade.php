@@ -198,6 +198,13 @@
                         <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5">{{ $hospitalityInRoomCount }}</span>
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link {{ $activeTabKey === 'reports' ? 'active' : '' }} rounded-pill fw-bold px-3.5 py-1.5 d-flex align-items-center gap-2" id="tab-reports-btn" data-bs-toggle="pill" data-bs-target="#tab-reports-pane" type="button" role="tab">
+                        <i class="fas fa-file-medical-alt text-info"></i>
+                        <span>{{ __('وصولات التقارير والخدمات') }}</span>
+                        <span class="badge bg-info text-dark rounded-pill px-2 py-0.5">{{ isset($pendingReportPayments) ? $pendingReportPayments->count() : 0 }}</span>
+                    </button>
+                </li>
             </ul>
 
             <div class="text-muted small">
@@ -1064,6 +1071,55 @@
             @endif
         </div>
         {{-- نهاية تبويب الخدمات الفندقية --}}
+
+        {{-- تبويب وصولات التقارير والخدمات الإدارية --}}
+        <div class="tab-pane fade {{ $activeTabKey === 'reports' ? 'show active' : '' }}" id="tab-reports-pane" role="tabpanel">
+            @if(isset($pendingReportPayments) && $pendingReportPayments->isNotEmpty())
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 apple-soft-table">
+                        <thead>
+                            <tr>
+                                <th class="px-3">#</th>
+                                <th>المريض</th>
+                                <th>البيان / الخدمة</th>
+                                <th class="text-end">المبلغ المطلوب</th>
+                                <th>تاريخ الطلب</th>
+                                <th class="text-center">الإجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($pendingReportPayments as $rPay)
+                                <tr>
+                                    <td class="px-3"><strong>#{{ $rPay->id }}</strong></td>
+                                    <td class="fw-bold text-dark">{{ optional(optional($rPay->patient)->user)->name ?? 'غير محدد' }}</td>
+                                    <td>{{ $rPay->description }}</td>
+                                    <td class="text-end fw-bold text-success">{{ number_format($rPay->amount, 0) }} <small class="text-muted fw-normal">IQD</small></td>
+                                    <td class="font-monospace small">{{ $rPay->created_at->format('Y-m-d H:i') }}</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <a href="{{ route('cashier.other.payment.form', $rPay->id) }}" class="btn btn-success btn-sm apple-pill-btn d-inline-flex align-items-center gap-1">
+                                                <i class="fas fa-money-bill-wave"></i> تسديد وإصدار وصل
+                                            </a>
+                                            <form method="POST" action="{{ route('cashier.other.payment.cancel', $rPay->id) }}" onsubmit="return confirm('هل تريد إلغاء طلب الوصل هذا؟');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-outline-danger btn-sm apple-pill-btn d-inline-flex align-items-center gap-1">
+                                                    <i class="fas fa-times"></i> إلغاء
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-center py-5 px-3">
+                    <i class="fas fa-file-medical-alt fa-2x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد طلبات وصولات تقارير معلقة حالياً') }}</h6>
+                </div>
+            @endif
+        </div>
     </div>
         </div>
     </div>

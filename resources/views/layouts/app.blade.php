@@ -2264,6 +2264,48 @@
                         </div> <!-- end labSection -->
                         @endcanany
 
+                        <!-- قسم الإحصاء والتقارير الرسمية -->
+                        @canany(['view statistics', 'view statistics reports', 'view statistics daily surgeries', 'view statistics icd10', 'view statistics emergency form'])
+                        @php
+                            $isStatisticsActive = request()->routeIs('statistics.*');
+                        @endphp
+                        <div class="sidebar-divider"></div>
+                        <div class="sidebar-section-title {{ $isStatisticsActive ? '' : 'collapsed' }}" data-bs-toggle="collapse" data-bs-target="#statisticsSection" aria-expanded="{{ $isStatisticsActive ? 'true' : 'false' }}">
+                            <span><i class="fas fa-chart-pie text-primary"></i> {{ __('الإحصاء') }}</span>
+                            <i class="fas fa-chevron-down toggle-icon"></i>
+                        </div>
+                        <div class="collapse collapse-section {{ $isStatisticsActive ? 'show' : '' }}" id="statisticsSection">
+                            @can('view statistics reports')
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('statistics.index') || request()->routeIs('statistics.medical-certificate.*') || request()->routeIs('statistics.patient-account.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">
+                                    <i class="fas fa-file-medical-alt text-primary"></i><span class="fw-bold"> {{ __('التقارير الطبية') }}</span>
+                                </a>
+                            </li>
+                            @endcan
+                            @can('view statistics daily surgeries')
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('statistics.daily-surgeries.*') ? 'active' : '' }}" href="{{ route('statistics.daily-surgeries.index') }}">
+                                    <i class="fas fa-procedures text-success"></i><span class="fw-bold"> {{ __('قائمة العمليات اليومية') }}</span>
+                                </a>
+                            </li>
+                            @endcan
+                            @can('view statistics icd10')
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('statistics.icd10.*') ? 'active' : '' }}" href="{{ route('statistics.icd10.index') }}">
+                                    <i class="fas fa-book-medical text-info"></i><span class="fw-bold"> {{ __('التصنيف الدولي (ICD-10)') }}</span>
+                                </a>
+                            </li>
+                            @endcan
+                            @can('view statistics emergency form')
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('statistics.emergency-form.*') ? 'active' : '' }}" href="{{ route('statistics.emergency-form.index') }}">
+                                    <i class="fas fa-file-excel text-success"></i><span class="fw-bold"> {{ __('استمارة الطوارئ 2026') }}</span>
+                                </a>
+                            </li>
+                            @endcan
+                        </div>
+                        @endcanany
+
                         <!-- قسم الإدارة والإعدادات -->
                         @canany(['manage users', 'manage roles', 'manage permissions', 'view activity logs', 'manage radiology types', 'view lab tests'])
                         @php

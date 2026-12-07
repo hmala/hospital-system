@@ -127,6 +127,14 @@ Route::get('/baby-cam/{token}', [\App\Http\Controllers\NicuController::class, 'b
 Route::get('/emergency/{emergency}/verify-report', [\App\Http\Controllers\EmergencyController::class, 'verifyReport'])
     ->name('emergency.verify-report');
 
+// التحقق الإلكتروني الموقّع لتقارير قسم الإحصاء عبر الـ QR Code
+Route::get('/statistics/verify/medical-certificate', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'verify'])
+    ->middleware('signed')
+    ->name('statistics.medical-certificate.verify');
+Route::get('/statistics/verify/patient-account', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'verify'])
+    ->middleware('signed')
+    ->name('statistics.patient-account.verify');
+
 // التقرير الطبي العام المعتمد لنتائج المختبر (متاح للمريض عبر الواتساب برابط مشفر وآمن)
 Route::get('/lab/results/view/{request}', [\App\Http\Controllers\LabPublicReportController::class, 'view'])
     ->name('lab.public-report');
@@ -528,6 +536,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/emergency-request-refund/{type}/{id}', [\App\Http\Controllers\CashierController::class, 'processEmergencyRequestRefund'])->name('emergency.request.refund.process');
         Route::get('/emergency-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'showEmergencyPaymentForm'])->name('emergency.payment.form');
         Route::post('/emergency-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'processEmergencyPayment'])->name('emergency.payment.process');
+        Route::get('/other-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'showOtherPaymentForm'])->name('other.payment.form');
+        Route::post('/other-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'processOtherPayment'])->name('other.payment.process');
+        Route::post('/other-payment/{payment}/cancel', [\App\Http\Controllers\CashierController::class, 'cancelOtherPayment'])->name('other.payment.cancel');
         Route::get('/emergency/payment-status', [\App\Http\Controllers\EmergencyController::class, 'paymentStatus'])->name('emergency.payment.status');
         Route::get('/surgeries', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesIndex'])->name('surgeries.index');
         Route::get('/surgeries/paid', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesPaid'])->name('surgeries.paid');
@@ -1588,3 +1599,60 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
     Route::put('/settings/currencies/{currency}', [\App\Http\Controllers\Accounting\AccountingSettingsController::class, 'updateCurrency'])->name('settings.currencies.update');
     Route::post('/settings/currencies/{currency}/revalue', [\App\Http\Controllers\Accounting\AccountingSettingsController::class, 'revalueCurrency'])->name('settings.currencies.revalue');
 });
+
+// قسم الإحصاء والتقارير الرسمية (معزول 100% — قراءة فقط)
+Route::prefix('statistics')
+    ->name('statistics.')
+    ->middleware(['auth', 'permission:view statistics|view statistics reports|view statistics daily surgeries|view statistics icd10|view statistics emergency form'])
+    ->group(function () {
+        // الواجهة 1: التقارير الطبية (التقرير الطبي + كشف حساب المريض + طلب الكاشير)
+        Route::middleware('permission:view statistics reports')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Statistics\StatisticsDashboardController::class, 'index'])->name('index');
+            Route::get('/patients/search', [\App\Http\Controllers\Statistics\StatisticsDashboardController::class, 'searchPatients'])->name('patients.search');
+
+            // التقرير 1: التقرير الطبي (شهادة دخول وخروج)
+            Route::get('/medical-certificate', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'index'])->name('medical-certificate.index');
+            Route::get('/medical-certificate/episode/{sourceType}/{sourceId}', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'episode'])->name('medical-certificate.episode');
+            Route::get('/medical-certificate/print', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'print'])->name('medical-certificate.print');
+
+            // التقرير 2: قائمة حساب المرضى
+            Route::get('/patient-account', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'index'])->name('patient-account.index');
+            Route::get('/patient-account/print', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'print'])->name('patient-account.print');
+            Route::get('/patient-account/export', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'export'])
+                ->middleware('permission:export statistics')
+                ->name('patient-account.export');
+
+            // إرسال طلب وصل للكاشير (رسوم إصدار التقارير من الخدمات الإضافية)
+            Route::get('/cashier-requests', [\App\Http\Controllers\Statistics\StatisticsCashierRequestController::class, 'index'])
+                ->name('cashier-request.index');
+            Route::post('/cashier-request', [\App\Http\Controllers\Statistics\StatisticsCashierRequestController::class, 'store'])
+                ->name('cashier-request.store');
+            Route::delete('/cashier-request/{payment}', [\App\Http\Controllers\Statistics\StatisticsCashierRequestController::class, 'destroy'])
+                ->name('cashier-request.cancel');
+        });
+
+        // الواجهة 2: قائمة العمليات اليومية
+        Route::middleware('permission:view statistics daily surgeries')->group(function () {
+            Route::get('/daily-surgeries', [\App\Http\Controllers\Statistics\DailySurgeriesReportController::class, 'index'])
+                ->name('daily-surgeries.index');
+            Route::get('/daily-surgeries/print', [\App\Http\Controllers\Statistics\DailySurgeriesReportController::class, 'print'])
+                ->name('daily-surgeries.print');
+            Route::get('/daily-surgeries/export', [\App\Http\Controllers\Statistics\DailySurgeriesReportController::class, 'export'])
+                ->middleware('permission:export statistics')
+                ->name('daily-surgeries.export');
+        });
+
+        // الواجهة 3: دليل التصنيف الدولي للأمراض (ICD-10) للإحصاء — قراءة فقط
+        Route::get('/icd10', [\App\Http\Controllers\Statistics\StatisticsIcd10Controller::class, 'index'])
+            ->middleware('permission:view statistics icd10')
+            ->name('icd10.index');
+
+        // الواجهة 4: استمارة الطوارئ الرسمية — وزارة الصحة (2026)
+        Route::middleware('permission:view statistics emergency form')->group(function () {
+            Route::get('/emergency-form', [\App\Http\Controllers\Statistics\EmergencyFormController::class, 'index'])
+                ->name('emergency-form.index');
+            Route::get('/emergency-form/export', [\App\Http\Controllers\Statistics\EmergencyFormController::class, 'export'])
+                ->middleware('permission:export statistics')
+                ->name('emergency-form.export');
+        });
+    });

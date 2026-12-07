@@ -249,7 +249,12 @@
             </tr>
             <tr>
                 <td class="label-col"><i class="fas fa-stethoscope text-primary me-1"></i> {{ __('التشخيص السريري') }}</td>
-                <td class="val-col">{{ $emergency->diagnosis ?: ($emergency->initial_assessment ?: __('تمت المعاينة والتقييم السريري')) }}</td>
+                <td class="val-col">
+                    @if($emergency->icd10_code)
+                        <span class="badge bg-primary font-monospace me-1">{{ $emergency->icd10_code }}</span>
+                    @endif
+                    {{ $emergency->diagnosis ?: ($emergency->initial_assessment ?: __('تمت المعاينة والتقييم السريري')) }}
+                </td>
             </tr>
             <tr>
                 <td class="label-col"><i class="fas fa-door-open text-success me-1"></i> {{ __('حالة الخروج') }}</td>

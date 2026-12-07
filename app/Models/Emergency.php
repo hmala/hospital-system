@@ -37,6 +37,7 @@ class Emergency extends Model
         'requires_admission',
         'is_active',
         'diagnosis',
+        'icd10_code',
         'service_provided',
         'payment_status',
         'payment_id',
@@ -70,6 +71,11 @@ class Emergency extends Model
     public function consultantDoctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'consultant_doctor_id');
+    }
+
+    public function icd10(): BelongsTo
+    {
+        return $this->belongsTo(ICD10Code::class, 'icd10_code', 'code');
     }
 
     // العلاقات

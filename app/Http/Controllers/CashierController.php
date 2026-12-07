@@ -302,6 +302,22 @@ class CashierController extends Controller
             ->paginate(15, ['*'], 'emergency_page')
             ->appends(request()->query());
 
+        // جلب طلبات التقارير والخدمات الإدارية المعلقة (payment_type = other)
+        $pendingOtherPayments = Payment::with(['patient.user'])
+            ->where('payment_type', 'other')
+            ->where('payment_method', 'pending')
+            ->whereNull('paid_at')
+            ->whereNull('voided_at')
+            ->when($search, function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('id', $search)
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhereHas('patient.user', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->orderBy('created_at', 'desc')
+            ->get();
+
         // إحصائيات اليوم المحسنة
         $todayPayments = Payment::whereDate('paid_at', $today)
             ->with(['appointment.doctor', 'appointment.patient.user', 'request.visit.patient.user', 'request.visit.doctor.user', 'patient.user'])
@@ -667,6 +683,7 @@ class CashierController extends Controller
             'pendingCcuCount',
             'pendingSurgeriesList',
             'pendingSurgeriesCount',
+            'pendingOtherPayments',
             'canSurgeries',
             'todayStats',
             'todayPayments',
@@ -682,6 +699,83 @@ class CashierController extends Controller
             'selectedYear',
             'totalAllGeneralPending'
         ));
+    }
+
+    /**
+     * عرض صفحة تحصيل طلبات التقارير والخدمات الإدارية المعلقة
+     */
+    public function showOtherPaymentForm(Payment $payment)
+    {
+        $payment->load(['patient.user']);
+        if ($payment->paid_at) {
+            return redirect()->route('cashier.receipt.print', $payment->id);
+        }
+
+        return view('cashier.other-payment-form', compact('payment'));
+    }
+
+    /**
+     * تحصيل وإصدار وصل لطلب تقرير / خدمة إدارية معلقة
+     */
+    public function processOtherPayment(Request $request, Payment $payment)
+    {
+        if ($payment->paid_at) {
+            return redirect()->route('cashier.receipt.print', $payment->id);
+        }
+
+        $validated = $request->validate([
+            'payment_method' => 'required|in:cash,card,split',
+            'cash_amount' => 'nullable|numeric|min:0',
+            'card_amount' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $amount = (float) ($payment->total_amount > 0 ? $payment->total_amount : $payment->amount);
+        $method = $validated['payment_method'];
+        $cashAmt = $method === 'cash' ? $amount : ($method === 'split' ? (float) ($validated['cash_amount'] ?? 0) : 0);
+        $cardAmt = $method === 'card' ? $amount : ($method === 'split' ? (float) ($validated['card_amount'] ?? 0) : 0);
+
+        DB::transaction(function () use ($payment, $method, $cashAmt, $cardAmt, $amount, $validated) {
+            $payment->update([
+                'receipt_number' => $payment->receipt_number ?: Payment::generateReceiptNumber(),
+                'payment_method' => $method,
+                'amount' => $amount,
+                'total_amount' => $amount,
+                'cash_amount' => $cashAmt,
+                'card_amount' => $cardAmt,
+                'cashier_id' => Auth::id(),
+                'paid_at' => now(),
+                'notes' => $validated['notes'] ?? $payment->notes,
+            ]);
+
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment->fresh(), Auth::id());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Other payment accounting routing skipped: '.$e->getMessage());
+            }
+        });
+
+        return redirect()->route('cashier.receipt.print', $payment->id)
+            ->with('success', 'تم تحصيل الرسوم وإصدار الوصل بنجاح.');
+    }
+
+    /**
+     * إلغاء طلب تقرير / خدمة إدارية معلقة قبل الدفع
+     */
+    public function cancelOtherPayment(Payment $payment)
+    {
+        if ($payment->payment_type !== 'other' || $payment->paid_at !== null || $payment->voided_at !== null) {
+            return back()->with('error', 'لا يمكن إلغاء هذا الطلب لأنه مدفوع أو ملغى مسبقاً.');
+        }
+
+        $payment->update([
+            'voided_at' => now(),
+            'voided_by' => Auth::id(),
+            'void_type' => 'cancelled',
+            'void_reason' => 'إلغاء من الكاشير بناءً على رغبة المريض',
+        ]);
+
+        return back()->with('success', 'تم إلغاء طلب الوصل المعلق بنجاح.');
     }
 
     /**
