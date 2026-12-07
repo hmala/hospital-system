@@ -231,7 +231,7 @@ class StatisticsPhaseOneReportsTest extends TestCase
             ->assertOk()
             ->assertSee('عملية زراعة عدسة')
             ->assertSee('950,000')
-            ->assertDontSee('47810')
+            ->assertSee('47810')
             ->assertDontSee('47811');
 
         $this->actingAs($user)

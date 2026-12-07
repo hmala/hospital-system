@@ -25,10 +25,7 @@ class PatientAccountStatementService
             ->whereNotNull('paid_at')
             ->where('payment_method', '!=', 'pending')
             ->whereNotNull('patient_id')
-            ->where(function ($q) {
-                $q->where('payment_type', 'surgery')
-                    ->orWhereNotNull('surgery_id');
-            })
+            ->when($paymentType && $paymentType !== 'all', fn ($q) => $q->where('payment_type', $paymentType))
             ->whereBetween('paid_at', [$start, $end])
             ->groupBy('patient_id')
             ->orderByDesc('last_paid_at')
@@ -89,21 +86,26 @@ class PatientAccountStatementService
                 'surgery.doctor.user:id,name',
                 'surgery.surgicalOperation:id,name',
                 'appointment.doctor.user:id,name',
+                'appointment.department:id,name',
+                'request',
+                'requests',
+                'emergency',
+                'visitExtraServices.extraService:id,name',
+                'surgeryExtraServices.extraService:id,name',
+                'cashier:id,name',
             ])
             ->where('patient_id', $patientId)
             ->whereNull('voided_at')
             ->whereNotNull('paid_at')
             ->where('payment_method', '!=', 'pending')
-            ->where(function ($q) {
-                $q->where('payment_type', 'surgery')
-                    ->orWhereNotNull('surgery_id');
-            })
+            ->when($paymentType && $paymentType !== 'all', fn ($q) => $q->where('payment_type', $paymentType))
             ->whereBetween('paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
             ->orderBy('paid_at')
             ->orderBy('id')
             ->get();
 
         $groups = [];
+        $receipts = [];
         $grandTotal = 0.0;
         $specialistDoctor = '';
         $entryDate = null;
@@ -122,10 +124,21 @@ class PatientAccountStatementService
                 $entryDate ??= $payment->surgery->room_checkin_at ?? $payment->surgery->scheduled_date;
                 $exitDate ??= $payment->surgery->discharged_at ?? $payment->surgery->medical_discharged_at ?? $payment->surgery->scheduled_date;
                 $rowDateObj = $payment->surgery->scheduled_date ?? $payment->paid_at ?? $payment->created_at;
+            } elseif ($payment->appointment) {
+                $docName = $payment->appointment->doctor?->user?->name ?? '';
+                $groupKey = 'appointment_'.$payment->appointment_id;
+                $groupTitle = '- الاستشارات الطبية -';
+                $serviceLabel = 'استشارة طبية'.($docName ? ' (د. '.$docName.')' : '');
+                if ($specialistDoctor === '' && $docName !== '') {
+                    $specialistDoctor = $docName;
+                }
+                $rowDateObj = $payment->paid_at ?? $payment->created_at;
             } else {
-                $groupKey = 'surgery_general';
-                $groupTitle = '- العمليات الجراحية -';
-                $serviceLabel = $payment->description ?: 'عملية جراحية';
+                $typeKey = $payment->payment_type ?: 'other';
+                $groupKey = 'type_'.$typeKey;
+                $typeLabel = $this->translatePaymentType($typeKey);
+                $groupTitle = '- '.$typeLabel.' -';
+                $serviceLabel = $payment->description ?: $typeLabel;
                 $rowDateObj = $payment->paid_at ?? $payment->created_at;
             }
 
@@ -142,6 +155,21 @@ class PatientAccountStatementService
 
             $groups[$groupKey]['subtotal'] += $amount;
             $grandTotal += $amount;
+
+            $receipts[] = [
+                'id' => $payment->id,
+                'receipt_number' => $payment->receipt_number ?: ('#'.$payment->id),
+                'paid_at' => $payment->paid_at ? Carbon::parse($payment->paid_at)->format('Y/m/d H:i') : '',
+                'payment_type' => $payment->payment_type ?? 'other',
+                'payment_type_label' => $this->translatePaymentType((string) ($payment->payment_type ?? 'other')),
+                'payment_method_label' => $this->translatePaymentMethod((string) ($payment->payment_method ?? 'cash')),
+                'service_name' => $serviceLabel,
+                'paid_services' => $this->extractPaidServices($payment, $serviceLabel),
+                'description' => trim((string) ($payment->description ?? '')),
+                'cashier_name' => $payment->cashier?->name ?? 'غير محدد',
+                'amount' => $amount,
+                'notes' => trim((string) ($payment->notes ?? '')),
+            ];
         }
 
         // Fill admission/discharge dates from latest Surgery or BedReservation in period if still empty
@@ -206,9 +234,83 @@ class PatientAccountStatementService
             'issue_number' => '',
             'addressed_to' => '',
             'groups' => array_values($groups),
+            'receipts' => $receipts,
             'grand_total' => $grandTotal,
             'payments_count' => $payments->count(),
             'is_settled' => $isSettled,
         ];
+    }
+
+    private function translatePaymentType(string $type): string
+    {
+        return match ($type) {
+            'surgery' => 'العمليات الجراحية',
+            'appointment', 'consultation' => 'الاستشارية',
+            'lab', 'laboratory' => 'المختبر',
+            'radiology' => 'الأشعة والسونار',
+            'emergency' => 'الطوارئ',
+            'nicu' => 'الخدج (NICU)',
+            'icu' => 'العناية المركزة (ICU)',
+            'bed_reservation', 'admission' => 'الرقود والأسرة',
+            'pharmacy' => 'الصيدلية',
+            'extra_service', 'extra_services' => 'خدمات إضافية',
+            default => $type !== '' ? $type : 'أخرى',
+        };
+    }
+
+    private function extractPaidServices(Payment $payment, string $fallbackLabel): array
+    {
+        $services = [];
+
+        foreach ($payment->getItemizedBreakdown() as $item) {
+            $name = trim((string) ($item['name'] ?? ''));
+            if ($name !== '') {
+                $services[] = $name;
+            }
+        }
+
+        if (empty($services)) {
+            foreach ($payment->visitExtraServices as $ves) {
+                $name = $ves->extraService?->name ?? $ves->service_name ?? '';
+                if ($name !== '') {
+                    $services[] = $name;
+                }
+            }
+            foreach ($payment->surgeryExtraServices as $ses) {
+                $name = $ses->extraService?->name ?? $ses->service_name ?? '';
+                if ($name !== '') {
+                    $services[] = $name;
+                }
+            }
+        }
+
+        if (empty($services)) {
+            $detailsText = trim($payment->service_details_text);
+            if ($detailsText !== '') {
+                foreach (explode(' | ', $detailsText) as $part) {
+                    $part = trim($part);
+                    if ($part !== '') {
+                        $services[] = $part;
+                    }
+                }
+            }
+        }
+
+        if (empty($services)) {
+            $services[] = $fallbackLabel;
+        }
+
+        return array_values(array_unique($services));
+    }
+
+    private function translatePaymentMethod(string $method): string
+    {
+        return match (strtolower($method)) {
+            'cash' => 'نقدي',
+            'card', 'pos', 'visa', 'mastercard' => 'بطاقة / POS',
+            'transfer', 'bank' => 'تحويل بنكي',
+            'insurance' => 'ضمان / تأمين',
+            default => $method,
+        };
     }
 }

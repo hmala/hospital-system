@@ -173,30 +173,55 @@
                             </div>
                         @endif
 
-                        @if(empty($statement['groups']))
+                        @if(empty($statement['receipts']))
                             <div class="text-center text-muted py-4">لا توجد حركات مالية غير ملغاة لهذا المريض ضمن الفترة المحددة.</div>
                         @else
                             <div class="table-responsive" style="max-height: calc(100vh - 340px); overflow-y: auto;">
-                                <table class="table table-sm table-bordered align-middle mb-0">
+                                <table class="table table-sm table-bordered table-hover align-middle mb-0">
                                     <thead class="table-light">
                                         <tr class="text-center small">
-                                            <th style="width: 120px;">التاريخ</th>
-                                            <th>اسم العملية (الفحص / الإجراء)</th>
-                                            <th style="width: 170px;">المبلغ المدفوع بالدينار</th>
+                                            <th style="width: 45px;">#</th>
+                                            <th style="width: 110px;">رقم الوصل</th>
+                                            <th style="width: 135px;">التاريخ والوقت</th>
+                                            <th style="width: 115px;">نوع الخدمة</th>
+                                            <th>البيان الرئيسي</th>
+                                            <th>الخدمات المسددة بالوصل</th>
+                                            <th style="width: 95px;">طريقة الدفع</th>
+                                            <th style="width: 120px;">المحصل</th>
+                                            <th style="width: 135px;">المبلغ (د.ع)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach($statement['groups'] as $group)
+                                        @foreach($statement['receipts'] as $idx => $receipt)
                                             <tr class="small">
-                                                <td class="text-center">{{ $group['date'] }}</td>
-                                                <td class="fw-bold text-primary">{{ $group['service_name'] }}</td>
-                                                <td class="text-end fw-bold">{{ number_format($group['subtotal'], 0) }}</td>
+                                                <td class="text-center text-muted">{{ $idx + 1 }}</td>
+                                                <td class="text-center font-monospace fw-bold text-dark">{{ $receipt['receipt_number'] }}</td>
+                                                <td class="text-center" dir="ltr">{{ $receipt['paid_at'] }}</td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-info-subtle text-dark border">{{ $receipt['payment_type_label'] }}</span>
+                                                </td>
+                                                <td>
+                                                    <div class="fw-bold text-primary">{{ $receipt['service_name'] }}</div>
+                                                    @if($receipt['notes'] !== '')
+                                                        <div class="text-secondary fst-italic" style="font-size: 0.75rem;">ملاحظة: {{ $receipt['notes'] }}</div>
+                                                    @endif
+                                                </td>
+                                                <td>
+                                                    <ul class="mb-0 ps-3" style="font-size: 0.78rem;">
+                                                        @foreach($receipt['paid_services'] as $svc)
+                                                            <li>{{ $svc }}</li>
+                                                        @endforeach
+                                                    </ul>
+                                                </td>
+                                                <td class="text-center">{{ $receipt['payment_method_label'] }}</td>
+                                                <td class="text-center">{{ $receipt['cashier_name'] }}</td>
+                                                <td class="text-end fw-bold">{{ number_format($receipt['amount'], 0) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
                                     <tfoot>
                                         <tr class="table-dark fw-bold">
-                                            <td colspan="2" class="text-center">المجموع الكلي المدفوع</td>
+                                            <td colspan="8" class="text-center">المجموع الكلي المدفوع ({{ $statement['payments_count'] }} وصل)</td>
                                             <td class="text-end">{{ number_format($statement['grand_total'], 0) }}</td>
                                         </tr>
                                     </tfoot>
