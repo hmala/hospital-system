@@ -561,4 +561,63 @@ class SurgeryRoomSwapAndWaitingZoneTest extends TestCase
         $this->assertFalse($editRooms->contains('id', $occupiedRoom->id));
         $this->assertTrue($editRooms->contains('id', $vacantRoom->id));
     }
+
+    public function test_cashier_blocks_payment_for_waiting_zone_patient_until_room_assigned()
+    {
+        $waitingPatientUser = User::factory()->create(['name' => 'مريض انتظار كاشير']);
+        $waitingPatient = Patient::create(['user_id' => $waitingPatientUser->id]);
+        $room = Room::create([
+            'hospital_id' => $this->hospital->id,
+            'department_id' => $this->department->id,
+            'room_number' => '202-WAIT',
+            'floor' => 'الطابق الثاني',
+            'room_type' => 'regular',
+            'status' => 'available',
+            'daily_fee' => 50000,
+            'is_active' => true,
+            'room_purpose' => 'beds',
+        ]);
+
+        $waitingSurgery = Surgery::create([
+            'hospital_id' => $this->hospital->id,
+            'patient_id' => $waitingPatient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'surgical_operation_id' => $this->operation->id,
+            'surgery_type' => $this->operation->name,
+            'room_id' => null,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '12:00:00',
+            'status' => 'waiting',
+            'surgery_fee' => 500000,
+            'custom_surgery_fee' => 500000,
+            'room_fee' => 0,
+            'referring_doctor_name' => 'د. فاحص',
+            'surgery_category' => 'major',
+            'expected_stay_days' => 1,
+        ]);
+
+        // Index shows waiting badge instead of pay button
+        $indexResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.index'));
+        $indexResp->assertOk();
+        $indexResp->assertSee('بانتظار تسكين غرفة');
+
+        // Payment form and process endpoints block waiting zone patient
+        $formResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $waitingSurgery));
+        $formResp->assertRedirect(route('cashier.surgeries.index'));
+        $formResp->assertSessionHas('warning');
+
+        $payResp = $this->actingAs($this->admin)->post(route('cashier.surgeries.payment.process', $waitingSurgery), [
+            'payment_method' => 'cash',
+            'amount' => 500000,
+            'pay_surgery' => '1',
+        ]);
+        $payResp->assertRedirect(route('cashier.surgeries.index'));
+        $payResp->assertSessionHas('warning');
+        $this->assertEquals(0, (float) $waitingSurgery->fresh()->surgery_fee_paid_amount);
+
+        // Once assigned a room, payment form opens normally
+        $waitingSurgery->update(['room_id' => $room->id]);
+        $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $waitingSurgery))->assertOk();
+    }
 }

@@ -602,6 +602,11 @@ class SurgeryCashierController extends Controller
                 ->with('warning', 'لا يمكن دفع عملية ملغاة');
         }
 
+        if (! $isCancelled && is_null($surgery->room_id)) {
+            return redirect()->route('cashier.surgeries.index')
+                ->with('warning', 'لا يمكن محاسبة مريض في منطقة الانتظار (Waiting Zone) إلا بعد تسكينه في غرفة.');
+        }
+
         // إلحاق الخدمات الإضافية الافتراضية للعمليات النشطة إذا لم تكن ملحقة مسبقاً
         if (! $isCancelled) {
             $surgery->attachDefaultExtraServices();
@@ -1025,6 +1030,11 @@ class SurgeryCashierController extends Controller
         if ($surgery->status === 'cancelled') {
             return redirect()->route('cashier.surgeries.index')
                 ->with('warning', 'لا يمكن تسجيل دفع على عملية ملغاة');
+        }
+
+        if (is_null($surgery->room_id)) {
+            return redirect()->route('cashier.surgeries.index')
+                ->with('warning', 'لا يمكن محاسبة مريض في منطقة الانتظار (Waiting Zone) إلا بعد تسكينه في غرفة.');
         }
 
         $request->validate([

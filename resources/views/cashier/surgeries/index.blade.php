@@ -502,6 +502,11 @@
                                                 <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالاسترجاع') }}</span>
                                             @endif
 
+                                        @elseif(is_null($surgery->room_id))
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1" style="font-size: 0.7rem;" title="{{ __('مريض في منطقة الانتظار — يجب تسكينه بغرفة قبل المحاسبة') }}">
+                                                <i class="fas fa-clock me-1"></i>{{ __('بانتظار تسكين غرفة') }}
+                                            </span>
+
                                         @elseif($pendingAmount > 0)
                                             @if($canPaySurgeries)
                                                 <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-print">
