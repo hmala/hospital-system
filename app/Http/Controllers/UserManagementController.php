@@ -18,11 +18,17 @@ class UserManagementController extends Controller
 
     public function index(Request $request)
     {
-        // استبعاد حسابات المرضى لحصر الشاشة في كادر وموظفي المستشفى فقط
+        // استبعاد حسابات المرضى فقط مع الإبقاء على الكادر حتى لو كان له سجل مريض سابق
         $staffBase = User::whereDoesntHave('roles', function ($q) {
             $q->where('name', 'patient');
         })
-            ->whereDoesntHave('patient')
+            ->where(function ($q) {
+                $q->whereDoesntHave('patient')
+                    ->orWhereHas('roles', fn ($rq) => $rq->where('name', '!=', 'patient'))
+                    ->orWhere(function ($sub) {
+                        $sub->whereNotNull('role')->where('role', '!=', 'patient');
+                    });
+            })
             ->where(function ($q) {
                 $q->whereHas('roles')
                     ->orWhere(function ($sub) {

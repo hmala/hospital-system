@@ -138,4 +138,26 @@ class UserManagementIndexTest extends TestCase
         $response->assertDontSee('مريض راقد بالردهة');
         $response->assertDontSee('inpatient@example.com');
     }
+
+    public function test_staff_with_existing_patient_profile_still_appears_in_users_index(): void
+    {
+        $admin = User::factory()->create(['email' => 'admin@hospital.com']);
+        $admin->assignRole('admin');
+
+        Role::firstOrCreate(['name' => 'lab_staff', 'guard_name' => 'web']);
+
+        $labUser = User::factory()->create([
+            'name' => 'موظف المختبر',
+            'email' => 'lab@hospital.com',
+            'role' => 'lab_staff',
+        ]);
+        $labUser->assignRole('lab_staff');
+        \App\Models\Patient::create(['user_id' => $labUser->id]);
+
+        $response = $this->actingAs($admin)->get(route('users.index', ['role' => 'lab_staff']));
+
+        $response->assertStatus(200);
+        $response->assertSee('موظف المختبر');
+        $response->assertSee('lab@hospital.com');
+    }
 }
