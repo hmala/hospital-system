@@ -103,62 +103,6 @@
         </div>
     </div>
 
-    <!-- كرت الفلاتر والبحث -->
-    <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
-        <div class="card-body p-3">
-            <form method="GET" action="{{ route('inquiry.occupancy') }}">
-                <div class="row g-2 align-items-end">
-                    <!-- البحث النصي -->
-                    <div class="col-lg-4 col-md-6 col-sm-12">
-                        <label class="form-label small fw-bold text-muted mb-1">
-                            <i class="fas fa-search me-1"></i>بحث فوري (اسم المريض، الغرفة، الطبيب، الهاتف)
-                        </label>
-                        <input type="text" name="search" id="liveSearchInput" class="form-control form-control-sm" placeholder="اكتب للبحث..." value="{{ $search ?? '' }}">
-                    </div>
-
-                    <!-- نوع الغرفة -->
-                    <div class="col-lg-2 col-md-3 col-sm-6">
-                        <label class="form-label small fw-bold text-muted mb-1">
-                            <i class="fas fa-door-open me-1"></i>نوع الغرفة
-                        </label>
-                        <select name="room_type" class="form-select form-select-sm">
-                            <option value="">كافة الغرف</option>
-                            <option value="vvip" {{ ($roomType ?? '') == 'vvip' ? 'selected' : '' }}>غرف VVIP</option>
-                            <option value="vip" {{ ($roomType ?? '') == 'vip' ? 'selected' : '' }}>غرف VIP</option>
-                            <option value="regular" {{ ($roomType ?? '') == 'regular' ? 'selected' : '' }}>غرف عادية</option>
-                        </select>
-                    </div>
-
-                    <!-- من تاريخ -->
-                    <div class="col-lg-2 col-md-3 col-sm-6">
-                        <label class="form-label small fw-bold text-muted mb-1">
-                            <i class="fas fa-calendar-day me-1"></i>من تاريخ
-                        </label>
-                        <input type="date" name="from_date" class="form-control form-control-sm" value="{{ $fromDate ?? '' }}">
-                    </div>
-
-                    <!-- إلى تاريخ -->
-                    <div class="col-lg-2 col-md-3 col-sm-6">
-                        <label class="form-label small fw-bold text-muted mb-1">
-                            <i class="fas fa-calendar-day me-1"></i>إلى تاريخ
-                        </label>
-                        <input type="date" name="to_date" class="form-control form-control-sm" value="{{ $toDate ?? '' }}">
-                    </div>
-
-                    <!-- أزرار الفلترة -->
-                    <div class="col-lg-2 col-md-3 col-sm-6 d-flex gap-1">
-                        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
-                            <i class="fas fa-filter me-1"></i> تصفية
-                        </button>
-                        <a href="{{ route('inquiry.occupancy') }}" class="btn btn-outline-secondary btn-sm" title="إعادة تعيين">
-                            <i class="fas fa-undo"></i>
-                        </a>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- خريطة الغرف (كالندر) مباشرة بدون تبويبات -->
     <div class="card border-0 shadow-sm" style="border-radius: 12px;">
         <div class="card-body p-3">
@@ -166,24 +110,4 @@
         </div>
     </div>
 </div>
-
-<script>
-// بحث فوري لحظي في الجداول
-document.addEventListener('DOMContentLoaded', function() {
-    const searchInput = document.getElementById('liveSearchInput');
-    if (!searchInput) return;
-
-    searchInput.addEventListener('input', function() {
-        const query = this.value.toLowerCase().trim();
-        document.querySelectorAll('.table-row-item').forEach(row => {
-            const text = row.innerText.toLowerCase();
-            if (text.includes(query)) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
-        });
-    });
-});
-</script>
 @endsection

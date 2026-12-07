@@ -532,87 +532,15 @@ body {
                                 <i class="fas fa-exclamation-triangle me-1"></i> {{ __('يرجى النقر على إحدى الغرف المتاحة (باللون الأخضر) لاختيارها للمريض، أو تفعيل وضع الانتظار.') }}
                             </div>
 
-                            <!-- تبويبات الطوابق المدمجة -->
-                            @php $roomsByFloor = $rooms->groupBy('floor'); @endphp
-                            @if($roomsByFloor->isNotEmpty())
-                            <div class="d-flex align-items-center justify-content-between mb-1.5" id="floorNavContainer">
-                                <ul class="nav nav-pills gap-1" id="floorPills" role="tablist">
-                                    @foreach($roomsByFloor as $floor => $floorRooms)
-                                    <li class="nav-item" role="presentation">
-                                        <button class="nav-link {{ $loop->first ? 'active' : '' }}"
-                                                id="pills-floor-{{ $loop->index }}-tab"
-                                                data-bs-toggle="pill"
-                                                data-bs-target="#pills-floor-{{ $loop->index }}"
-                                                type="button" role="tab">
-                                            <i class="fas fa-layer-group me-1"></i> {{ $floor ?: 'عام' }}
-                                            <span class="badge bg-secondary bg-opacity-75 ms-1" style="font-size:0.65rem;">{{ $floorRooms->count() }}</span>
-                                        </button>
-                                    </li>
-                                    @endforeach
-                                </ul>
-                            </div>
-
-                            <div class="tab-content" id="floorPillsContent">
-                                @foreach($roomsByFloor as $floor => $floorRooms)
-                                <div class="tab-pane fade {{ $loop->first ? 'show active' : '' }}" id="pills-floor-{{ $loop->index }}" role="tabpanel">
-                                    <div class="d-flex flex-wrap gap-1.5 p-2 bg-light rounded border">
-                                        @foreach($floorRooms as $room)
-                                        @php
-                                            $activeSurgery = $room->surgeries->first();
-                                            $activeBed = $room->bedReservations->first();
-                                            $isOccupied = ($room->status === 'occupied') || $activeSurgery || $activeBed;
-                                            $isMaintenance = ($room->status === 'maintenance');
-                                            $isAvailable = ! $isOccupied && ! $isMaintenance && ($room->status === 'available');
-
-                                            $borderHex = $isAvailable ? '#16a34a' : ($isMaintenance ? '#d97706' : '#dc2626');
-                                            $typeBg = $room->room_type === 'vvip' ? 'bg-dark bg-opacity-10 border-dark' : ($room->room_type === 'vip' ? 'bg-warning bg-opacity-10' : '');
-                                            $occupantName = $activeSurgery?->patient?->user?->name ?? $activeBed?->patient?->user?->name ?? null;
-
-                                            $tooltipText = 'غرفة ' . $room->room_number . ' (' . $room->room_type_name . ') - ' . number_format($room->daily_fee) . ' د.ع/يوم';
-                                            if ($isOccupied) {
-                                                $tooltipText .= ' | ' . __('محجوزة') . ($occupantName ? ' للمريض: ' . $occupantName : '');
-                                            } elseif ($isMaintenance) {
-                                                $tooltipText .= ' | ' . __('صيانة');
-                                            } else {
-                                                $tooltipText .= ' | ' . __('متاحة للحجز');
-                                            }
-                                        @endphp
-                                        <div class="room-tile room-selectable {{ $typeBg }}"
-                                             data-room-id="{{ $room->id }}"
-                                             data-room-fee="{{ (float)$room->daily_fee }}"
-                                             data-room-type="{{ $room->room_type_name }}"
-                                             data-room-number="{{ $room->room_number }}"
-                                             data-available="{{ $isAvailable ? '1' : '0' }}"
-                                             data-status-color="{{ $borderHex }}"
-                                             data-bs-toggle="tooltip"
-                                             data-bs-html="true"
-                                             title="{{ $tooltipText }}"
-                                             style="border-color: {{ $borderHex }}; {{ ! $isAvailable ? 'pointer-events: none; opacity: 0.65;' : 'cursor: pointer;' }}">
-
-                                            <div class="room-number" style="color: {{ $borderHex }};">{{ $room->room_number }}</div>
-
-                                            <div class="room-badges">
-                                                @if($room->room_type === 'vip' || $room->room_type === 'vvip')
-                                                    <span class="badge bg-warning text-dark" style="font-size: 0.6rem;">{{ strtoupper($room->room_type) }}</span>
-                                                @endif
-                                            </div>
-
-                                            <div class="room-status">
-                                                <span class="status-dot" style="background-color: {{ $borderHex }};"></span>
-                                            </div>
-
-                                            @if($isAvailable)
-                                            <div class="room-actions" style="display: none;">
-                                                <i class="fas fa-check-circle text-success" style="font-size: 0.85rem;"></i>
-                                            </div>
-                                            @endif
-                                        </div>
-                                        @endforeach
-                                    </div>
-                                </div>
-                                @endforeach
-                            </div>
-                            @endif
+                            <!-- تقويم الغرف المدمج (مطابق لشاشة العمليات) -->
+                            @php
+                                $roomsByFloor = $rooms->groupBy(fn ($item) => $item->floor ? 'الطابق '.$item->floor : 'أخرى');
+                            @endphp
+                            @include('bed_reservations.partials.room-calendar-selector', [
+                                'roomsByFloor' => $roomsByFloor,
+                                'selectedRoomId' => old('room_id'),
+                                'isEditMode' => false,
+                            ])
 
                         </div>
                     </div>

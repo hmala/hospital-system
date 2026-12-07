@@ -379,7 +379,20 @@ class BedReservationController extends Controller
 
         $allOccupiedRoomIds = array_values(array_unique(array_merge($occupiedRoomIds, $activeReservationsRoomIds)));
 
-        $rooms = Room::where('is_active', true)
+        $rooms = Room::with([
+            'surgeries' => function ($q) {
+                $q->whereNull('discharged_at')
+                    ->whereNull('medical_discharged_at')
+                    ->where('status', '!=', 'cancelled')
+                    ->with('patient.user');
+            },
+            'bedReservations' => function ($q) use ($reservation) {
+                $q->whereIn('status', ['pending', 'confirmed'])
+                    ->where('id', '!=', $reservation->id)
+                    ->with('patient.user');
+            },
+        ])
+            ->where('is_active', true)
             ->orderBy('floor')
             ->orderBy('room_number')
             ->get()
@@ -399,7 +412,7 @@ class BedReservationController extends Controller
             }
 
             return 'الطابق '.$f;
-        });
+        })->sortKeys(SORT_NATURAL);
 
         $standardRoomPrice = HealthInsuranceStayTier::getStandardRoomPrice();
 
