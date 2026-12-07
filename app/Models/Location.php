@@ -15,6 +15,10 @@ class Location extends Model
 
     public const CODE_NICU_STORE = 'nicu';
 
+    public const CODE_EMERGENCY_STORE = 'emergency';
+
+    public const CODE_LAB_STORE = 'lab';
+
     protected $fillable = [
         'name',
         'type',
@@ -250,5 +254,94 @@ class Location extends Model
         }
 
         return $location->fresh();
+    }
+
+    /**
+     * تحديد مخزن وعُهدة قسم الطوارئ الفعّال للمستخدم.
+     */
+    public static function resolveEmergencyStoreForUser(?User $user = null, bool $createIfMissing = true): ?self
+    {
+        return static::resolveDepartmentStoreForUser(
+            user: $user,
+            code: self::CODE_EMERGENCY_STORE,
+            defaultName: 'مخزن وعُهدة قسم الطوارئ',
+            keywords: ['طوارئ', 'طوارى', 'emergency', 'ER'],
+            createIfMissing: $createIfMissing
+        );
+    }
+
+    /**
+     * تحديد مخزن وعُهدة قسم المختبر الفعّال للمستخدم.
+     */
+    public static function resolveLabStoreForUser(?User $user = null, bool $createIfMissing = true): ?self
+    {
+        return static::resolveDepartmentStoreForUser(
+            user: $user,
+            code: self::CODE_LAB_STORE,
+            defaultName: 'مخزن وعُهدة قسم المختبر',
+            keywords: ['مختبر', 'تحاليل', 'lab'],
+            createIfMissing: $createIfMissing
+        );
+    }
+
+    /**
+     * دالة مشتركة لتحديد مخزن قسم فرعي للمستخدم أو بالكود الثابت أو بالاكتشاف التلقائي.
+     */
+    public static function resolveDepartmentStoreForUser(
+        ?User $user,
+        string $code,
+        string $defaultName,
+        array $keywords,
+        bool $createIfMissing = true
+    ): ?self {
+        if ($user && $user->location_id) {
+            $userSubLocation = static::where('type', 'sub')->find($user->location_id);
+            if ($userSubLocation) {
+                return $userSubLocation;
+            }
+        }
+
+        $hasCodeColumn = Schema::hasColumn('locations', 'code');
+        if ($hasCodeColumn) {
+            $byCode = static::where('code', $code)->where('type', 'sub')->first();
+            if ($byCode) {
+                return $byCode;
+            }
+        }
+
+        $detected = static::where('type', 'sub')
+            ->where(function (Builder $q) use ($keywords) {
+                foreach ($keywords as $idx => $kw) {
+                    if ($idx === 0) {
+                        $q->where('name', 'like', "%{$kw}%");
+                    } else {
+                        $q->orWhere('name', 'like', "%{$kw}%");
+                    }
+                }
+            })
+            ->orderBy('id')
+            ->first();
+
+        if ($detected) {
+            if ($hasCodeColumn && empty($detected->code)) {
+                $detected->update(['code' => $code]);
+            }
+
+            return $detected;
+        }
+
+        if (! $createIfMissing) {
+            return null;
+        }
+
+        $payload = [
+            'name' => $defaultName,
+            'type' => 'sub',
+        ];
+        if ($hasCodeColumn) {
+            $payload['code'] = $code;
+        }
+
+        return static::create($payload);
     }
 }

@@ -35,6 +35,14 @@ class StockTransferController extends Controller
             return Location::resolveNicuStore(false);
         }
 
+        if ($user->can('manage emergency store')) {
+            return Location::resolveEmergencyStoreForUser($user, false);
+        }
+
+        if ($user->can('manage lab store')) {
+            return Location::resolveLabStoreForUser($user, false);
+        }
+
         return null;
     }
 
@@ -1027,9 +1035,11 @@ class StockTransferController extends Controller
             $isRequester = $stockTransferRequest->requested_by == $user->id;
             $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user->location_id;
             $isDestinationStaff = $effectiveLocationId && $stockTransferRequest->to_location_id == $effectiveLocationId;
-            $isWardOrORStaff = $user->hasRole(['head_nurse', 'nurse', 'nicu_nurse', 'icu_nurse', 'surgery_staff', 'surgery_nurse', 'anesthesia', 'surgeon'])
+            $isWardOrORStaff = $user->hasRole(['head_nurse', 'nurse', 'nicu_nurse', 'icu_nurse', 'surgery_staff', 'surgery_nurse', 'anesthesia', 'surgeon', 'emergency_staff', 'lab_staff', 'lab_technician'])
                 || $user->can('manage nicu store')
-                || in_array($user->role, ['nurse', 'head_nurse', 'doctor', 'surgery_staff']);
+                || $user->can('manage emergency store')
+                || $user->can('manage lab store')
+                || in_array($user->role, ['nurse', 'head_nurse', 'doctor', 'surgery_staff', 'emergency_staff', 'lab_staff', 'lab_technician']);
 
             if (! $isAdmin && ! $isRequester && ! ($isDestinationStaff && $isWardOrORStaff)) {
                 abort(403, 'غير مصرح لك بتأكيد استلام هذا الطلب. الصلاحية مخصصة لكادر التمريض والعمليات بالقسم المستلم أو مقدم الطلب.');

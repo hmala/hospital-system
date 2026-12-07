@@ -3374,15 +3374,7 @@
                         search.value = item.title_en + (item.title_ar ? (' — ' + item.title_ar) : '');
                         clearBtn?.classList.remove('d-none');
                         menu.style.display = 'none';
-                        if (diagBox.value.trim() === '') {
-                            insertTemplateIntoDiagnosis(item, 'replace');
-                        } else {
-                            window._pendingDiagTemplate = item;
-                            if (conflictBar) {
-                                conflictBar.classList.remove('d-none');
-                                conflictBar.classList.add('d-flex');
-                            }
-                        }
+                        insertTemplateIntoDiagnosis(item, 'replace');
                     });
                     menu.appendChild(btn);
                 });

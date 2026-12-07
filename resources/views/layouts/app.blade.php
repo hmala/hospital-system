@@ -1647,13 +1647,16 @@
                 
 
                         <!-- قسم الطوارئ -->
-                        @canany(['view emergencies', 'create emergencies', 'edit emergencies', 'manage emergency vitals', 'manage emergency services'])
+                        @canany(['view emergencies', 'create emergencies', 'edit emergencies', 'manage emergency vitals', 'manage emergency services', 'manage emergency store'])
+                        @php
+                            $isEmergencyActive = request()->routeIs('emergency.*') || request()->routeIs('emergency-services.*') || request()->routeIs('emergency-store.*');
+                        @endphp
                         <div class="sidebar-divider"></div>
-                        <div class="sidebar-section-title collapsed" data-bs-toggle="collapse" data-bs-target="#emergencySection" aria-expanded="false">
+                        <div class="sidebar-section-title {{ $isEmergencyActive ? '' : 'collapsed' }}" data-bs-toggle="collapse" data-bs-target="#emergencySection" aria-expanded="{{ $isEmergencyActive ? 'true' : 'false' }}">
                             <span><i class="fas fa-ambulance"></i> {{ __('الطوارئ') }}</span>
                             <i class="fas fa-chevron-down toggle-icon"></i>
                         </div>
-                        <div class="collapse collapse-section" id="emergencySection">
+                        <div class="collapse collapse-section {{ $isEmergencyActive ? 'show' : '' }}" id="emergencySection">
                         @can('view emergencies')
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('emergency.index') ? 'active' : '' }}" href="{{ route('emergency.index') }}">
@@ -1685,6 +1688,14 @@
                             </a>
                         </li>
                         @endcan
+
+                        @canany(['manage emergency store', 'manage inventory'])
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('emergency-store.*') ? 'active' : '' }}" href="{{ route('emergency-store.index') }}">
+                                <i class="fas fa-boxes text-danger"></i><span> {{ __('مخزن وعُهدة الطوارئ') }}</span>
+                            </a>
+                        </li>
+                        @endcanany
                         </div>
                         @endcanany
 
@@ -2181,9 +2192,10 @@
                         @endcanany
 
                         <!-- قسم المختبر والتحاليل الطبية -->
-                        @canany(['view lab tests', 'create lab tests', 'manage surgery lab tests', 'view packages', 'view lab test groups'])
+                        @canany(['view lab tests', 'create lab tests', 'manage surgery lab tests', 'view packages', 'view lab test groups', 'manage lab store'])
                         @php
                             $isLabActive = request()->routeIs('lab.*') || 
+                                           request()->routeIs('lab-store.*') ||
                                            request()->routeIs('admin.packages.*') || 
                                            request()->routeIs('lab-tests.groups.*') ||
                                            request()->routeIs('staff.surgery-lab-tests.*') || 
@@ -2241,6 +2253,14 @@
                             </a>
                         </li>
                         @endcan
+
+                        @canany(['manage lab store', 'manage inventory'])
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('lab-store.*') ? 'active' : '' }}" href="{{ route('lab-store.index') }}">
+                                <i class="fas fa-boxes text-info"></i><span> {{ __('مخزن وعُهدة المختبر') }}</span>
+                            </a>
+                        </li>
+                        @endcanany
                         </div> <!-- end labSection -->
                         @endcanany
 

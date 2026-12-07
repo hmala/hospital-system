@@ -194,6 +194,8 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu services', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu incubators', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu lab tests', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu radiology', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu prescriptions', 'guard_name' => 'web']);
@@ -214,6 +216,8 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu clinical', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu nursing', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu admission history', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu delivery observations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
@@ -292,6 +296,8 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu services', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu incubators', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu lab tests', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'order nicu radiology', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu prescriptions', 'guard_name' => 'web']);
@@ -312,6 +318,8 @@ class RoleManagementController extends Controller
         Permission::firstOrCreate(['name' => 'manage nicu clinical', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu nursing', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu admission history', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage nicu delivery observations', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'manage surgery tab permissions', 'guard_name' => 'web']);
@@ -620,6 +628,7 @@ class RoleManagementController extends Controller
             'delete lab tests' => ['label' => 'حذف فحص مختبري', 'action' => 'حذف', 'badge' => 'danger'],
             'process lab requests' => ['label' => 'محطة المختبر (سحب العينات وإدخال واعتماد النتائج)', 'action' => 'معالجة', 'badge' => 'success'],
             'manage surgery lab tests' => ['label' => 'إدارة واختيار تحاليل العمليات الجراحية', 'action' => 'إدارة', 'badge' => 'primary'],
+            'manage lab store' => ['label' => 'إدارة وصرف عهدة ومخزن قسم المختبر', 'action' => 'مخزن', 'badge' => 'info'],
             'view packages' => ['label' => 'عرض باقات الفحص الطبي الشامل', 'action' => 'عرض', 'badge' => 'info'],
             'create packages' => ['label' => 'إضافة باقة فحوصات جديدة', 'action' => 'إضافة', 'badge' => 'success'],
             'edit packages' => ['label' => 'تعديل باقات الفحوصات والأسعار', 'action' => 'تعديل', 'badge' => 'warning'],
@@ -666,6 +675,7 @@ class RoleManagementController extends Controller
             'delete emergencies' => ['label' => 'حذف حالة طوارئ', 'action' => 'حذف', 'badge' => 'danger'],
             'manage emergency services' => ['label' => 'إدارة خدمات وإجراءات الطوارئ وتسعيرها', 'action' => 'إدارة', 'badge' => 'primary'],
             'manage emergency vitals' => ['label' => 'تسجيل ومتابعة العلامات الحيوية لمريض الطوارئ', 'action' => 'إدارة', 'badge' => 'primary'],
+            'manage emergency store' => ['label' => 'إدارة وصرف عهدة ومخزن قسم الطوارئ', 'action' => 'مخزن', 'badge' => 'danger'],
 
             // 🏥 8. العمليات الجراحية والرقود
             'view surgeries' => ['label' => 'عرض جدول وسجل العمليات الجراحية', 'action' => 'عرض', 'badge' => 'info'],
@@ -930,6 +940,8 @@ class RoleManagementController extends Controller
     public function permissionsIndex()
     {
         Permission::firstOrCreate(['name' => 'convert nicu insurance', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage emergency store', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'manage lab store', 'guard_name' => 'web']);
         self::ensureHrPermissionsExist();
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
