@@ -1264,6 +1264,7 @@ class SurgeryCashierController extends Controller
             $isStayIns = $isInsurance && ($stayDetails['is_insurance_calculated'] ?? false);
             $isRoomPackageIncluded = $isInclusive || ($request->has('package_included.room') && $request->input('package_included.room') == '1');
 
+            $remainingRoomFee = 0.0;
             $roomFeeOverridden = false;
             $roomOverrideReason = trim((string) $request->input('room_fee_override_reason', ''));
 
