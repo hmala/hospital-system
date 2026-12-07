@@ -1433,7 +1433,7 @@
                                                            name="room_fee_override_reason"
                                                            id="room_fee_override_reason"
                                                            class="form-control form-control-sm border-warning"
-                                                           placeholder="{{ __('سبب/ملاحظة تعديل أجور الغرفة...') }}"
+                                                           placeholder="{{ __('سبب تعديل أجور الغرفة (مطلوب)...') }}"
                                                            maxlength="500"
                                                            autocomplete="off">
                                                 </div>
@@ -2457,6 +2457,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const customRoomGroup = document.getElementById('custom_room_fee_group');
         const roomIncludedZero = document.getElementById('room_fee_included_zero');
         const roomReasonWrap = document.getElementById('room_fee_override_reason_wrap');
+        const roomReasonInput = document.getElementById('room_fee_override_reason');
         if (customRoomInput && !customRoomInput.dataset.userEdited) {
             customRoomInput.value = effectiveRemainingRoom;
         }
@@ -2474,6 +2475,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (customRoomInput) customRoomInput.disabled = true;
                 if (roomIncludedZero) roomIncludedZero.classList.remove('d-none');
                 if (roomReasonWrap) roomReasonWrap.classList.add('d-none');
+                if (roomReasonInput) roomReasonInput.required = false;
                 if (feeDisp) feeDisp.textContent = '0';
                 if (insDisp) insDisp.textContent = numberFormat(rInsShare) + '{{ __(' د.ع') }}';
                 selectedCount++;
@@ -2487,6 +2489,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 roomPaidThisTime = !isNaN(parsedCustomRoom) ? Math.max(0, parsedCustomRoom) : effectiveRemainingRoom;
                 const isRoomOverridden = Math.abs(roomPaidThisTime - effectiveRemainingRoom) > 0.01;
                 if (roomReasonWrap) roomReasonWrap.classList.toggle('d-none', !isRoomOverridden);
+                if (roomReasonInput) roomReasonInput.required = isRoomOverridden;
                 if (customRoomInput) customRoomInput.classList.toggle('border-warning', isRoomOverridden);
 
                 if (roomPaidThisTime > 0 || isRoomOverridden) {
@@ -2520,6 +2523,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (customRoomInput) customRoomInput.disabled = true;
             if (roomIncludedZero) roomIncludedZero.classList.add('d-none');
             if (roomReasonWrap) roomReasonWrap.classList.add('d-none');
+            if (roomReasonInput) roomReasonInput.required = false;
             if (!isRoomIncluded && effectiveRemainingRoom > 0) {
                 let rPatShare = effectiveRemainingRoom;
                 if (isIns && !isInsuranceStayCalculated) {

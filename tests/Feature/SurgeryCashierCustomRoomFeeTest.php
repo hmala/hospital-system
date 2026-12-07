@@ -185,5 +185,40 @@ class SurgeryCashierCustomRoomFeeTest extends TestCase
         $this->assertStringContainsString('تخفيض إقامة بموافقة الإدارة', (string) $payment->notes);
         $this->assertStringContainsString('تخفيض إقامة بموافقة الإدارة', (string) $payment->description);
         $this->assertStringContainsString('تعديل يدوي من 150,000 د.ع', (string) $payment->description);
+        $overrideItem = collect($payment->included_package_items)->firstWhere('type', 'room_fee_override');
+        $this->assertNotNull($overrideItem);
+        $this->assertEquals(150000.0, (float) $overrideItem['original_amount']);
+        $this->assertEquals(80000.0, (float) $overrideItem['overridden_amount']);
+        $this->assertSame('تخفيض إقامة بموافقة الإدارة', $overrideItem['reason']);
+    }
+
+    public function test_overriding_room_fee_requires_reason_note(): void
+    {
+        $surgery = Surgery::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'room_id' => $this->room->id,
+            'surgery_type' => 'عملية تجريبية',
+            'surgery_fee' => 500000,
+            'room_fee' => 150000,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:00:00',
+            'status' => 'confirmed',
+            'payment_status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($this->cashier)->post(route('cashier.surgeries.payment.process', $surgery->id), [
+            'payment_method' => 'cash',
+            'amount' => 80000,
+            'pay_room' => '1',
+            'room_payment_type' => 'full',
+            'custom_room_fee' => 80000,
+            'package_included_submitted' => '1',
+        ]);
+
+        $response->assertSessionHasErrors('room_fee_override_reason');
+        $surgery->refresh();
+        $this->assertEquals(0.0, (float) $surgery->room_fee_paid_amount);
     }
 }

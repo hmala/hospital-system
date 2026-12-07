@@ -1286,8 +1286,21 @@ class SurgeryCashierController extends Controller
                         $paidItems[] = 'أجور الغرفة والإقامة (مشمولة بالكامل ضمن باقة العملية - 0 د.ع)'.(! $isInsurance && $roomDeductPrice > 0 ? ' [استقطاع جراح: '.number_format($roomDeductPrice, 0).' د.ع]' : '');
                     } else {
                         if ($hasCustomRoomOverride) {
+                            if ($roomOverrideReason === '') {
+                                throw \Illuminate\Validation\ValidationException::withMessages([
+                                    'room_fee_override_reason' => 'يجب إدخال سبب وملاحظة عند تعديل أجور الغرفة يدوياً.',
+                                ]);
+                            }
                             $roomFeePaidThisTime = max(0.0, (float) $request->input('custom_room_fee'));
                             $roomFeeOverridden = true;
+                            $includedPackageItems[] = [
+                                'type' => 'room_fee_override',
+                                'original_amount' => (float) $remainingRoomFee,
+                                'overridden_amount' => (float) $roomFeePaidThisTime,
+                                'reason' => $roomOverrideReason,
+                                'overridden_by' => $user->id,
+                                'overridden_at' => now()->toDateTimeString(),
+                            ];
                         } else {
                             $roomFeePaidThisTime = $remainingRoomFee;
                         }
@@ -1976,6 +1989,10 @@ class SurgeryCashierController extends Controller
                 ->with('success', $successMessage)
                 ->with('payment_id', $payment->id);
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Error processing request payment: '.$e->getMessage(), [
@@ -2238,6 +2255,10 @@ class SurgeryCashierController extends Controller
             return redirect()->route('cashier.receipt', $payment->id)
                 ->with('success', 'تم اعتماد التسوية وإصدار وصل استرجاع مالي للمريض بمبلغ '.number_format($totalExcessAmount, 0).' د.ع بنجاح. رقم الإيصال: '.$payment->receipt_number);
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
