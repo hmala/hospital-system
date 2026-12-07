@@ -3,14 +3,10 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Location;
-use App\Models\StockBatch;
-use App\Models\StockMovement;
 use App\Models\StockTransferRequest;
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 trait HandlesDepartmentSubStore
@@ -97,26 +93,6 @@ trait HandlesDepartmentSubStore
             ->sortBy('expiry_date')
             ->values();
 
-        $fromDate = trim((string) $request->query('from_date', ''));
-        $toDate = trim((string) $request->query('to_date', ''));
-
-        $movementsQuery = StockMovement::with([
-            'batch.product',
-            'user',
-        ])
-            ->where('from_location_id', $location->id)
-            ->whereIn('type', ['dispense', 'issue_to_patient', 'transfer']);
-
-        if ($fromDate !== '') {
-            $movementsQuery->whereDate('created_at', '>=', $fromDate);
-        }
-
-        if ($toDate !== '') {
-            $movementsQuery->whereDate('created_at', '<=', $toDate);
-        }
-
-        $movements = $movementsQuery->latest()->paginate(20)->withQueryString();
-
         $transferRequests = StockTransferRequest::with(['fromLocation', 'toLocation', 'requestedBy', 'approvedBy', 'receivedBy'])
             ->where(function ($q) use ($location) {
                 $q->where('to_location_id', $location->id)
@@ -127,13 +103,6 @@ trait HandlesDepartmentSubStore
             ->get();
 
         $mainLocation = Location::where('type', 'main')->first();
-
-        $monthlyConsumptionStats = StockMovement::where('from_location_id', $location->id)
-            ->whereIn('type', ['dispense', 'issue_to_patient'])
-            ->whereMonth('created_at', now()->month)
-            ->whereYear('created_at', now()->year)
-            ->selectRaw('count(*) as count, COALESCE(sum(quantity), 0) as total_qty')
-            ->first();
 
         $pendingTransfersCount = $transferRequests
             ->where('to_location_id', $location->id)
@@ -155,80 +124,16 @@ trait HandlesDepartmentSubStore
             'unique_products' => $activeBatches->pluck('product_id')->unique()->count(),
             'low_stock_count' => $lowStockCount,
             'expiring_soon_count' => $expiringSoonCount,
-            'monthly_consumptions_count' => (int) ($monthlyConsumptionStats->count ?? 0),
-            'monthly_consumptions_qty' => (int) ($monthlyConsumptionStats->total_qty ?? 0),
             'pending_transfers_count' => $pendingTransfersCount,
         ];
 
         return view('department-store.show', compact(
             'location',
             'activeBatches',
-            'movements',
             'transferRequests',
             'mainLocation',
             'stats',
-            'fromDate',
-            'toDate',
             'config'
         ));
-    }
-
-    public function dispenseDepartmentItem(Request $request, Location $location): RedirectResponse
-    {
-        $user = $this->authorizeDepartmentStore();
-        $this->ensureAuthorizedDepartmentLocation($user, $location);
-        $config = $this->storeConfig();
-
-        $validated = $request->validate([
-            'batch_id' => 'required|exists:stock_batches,id',
-            'quantity' => 'required|integer|min:1',
-            'notes' => 'nullable|string|max:500',
-        ], [
-            'batch_id.required' => 'يرجى اختيار المادة من رصيد المخزن.',
-            'quantity.required' => 'يرجى تحديد الكمية المصروفة.',
-            'quantity.min' => 'الكمية المصروفة يجب أن تكون 1 على الأقل.',
-        ]);
-
-        try {
-            DB::transaction(function () use ($validated, $location, $user, $config) {
-                $batch = StockBatch::with('product')
-                    ->where('id', $validated['batch_id'])
-                    ->where('location_id', $location->id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $batch) {
-                    throw new \Exception('الوجبة المحددة غير موجودة في رصيد هذا المخزن.');
-                }
-
-                if ($batch->current_qty < $validated['quantity']) {
-                    throw new \Exception("الكمية المطلوبة ({$validated['quantity']}) تتجاوز الرصيد المتوفر في المخزن ({$batch->current_qty}).");
-                }
-
-                $batch->decrement('current_qty', $validated['quantity']);
-
-                $notes = $config['dispense_note_prefix'];
-                if (! empty($validated['notes'])) {
-                    $notes .= ' | '.trim($validated['notes']);
-                }
-
-                StockMovement::create([
-                    'batch_id' => $batch->id,
-                    'from_location_id' => $location->id,
-                    'to_location_id' => null,
-                    'quantity' => $validated['quantity'],
-                    'type' => 'dispense',
-                    'user_id' => $user->id,
-                    'notes' => $notes,
-                ]);
-            });
-
-            return redirect()->back()
-                ->with('success', $config['dispense_success_message']);
-        } catch (\Throwable $e) {
-            return redirect()->back()
-                ->withInput()
-                ->with('error', $e->getMessage());
-        }
     }
 }

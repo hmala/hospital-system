@@ -161,9 +161,12 @@ class SurgeryStatusPostOpAndPrintReportTest extends TestCase
         $response->assertSee('استئصال الزائدة الدودية بالمنظار');
 
         // Clinical sections
-        $response->assertSee('التهاب الزائدة الدودية الحاد مع وذمة موضعية');
         $response->assertSee('تخدير عام');
         $response->assertSee('د. محمد المساعد');
+        $response->assertDontSee('التشخيص الطبي (Surgeon Diagnosis):');
+        $response->assertDontSee('خطة العلاج والأدوية');
+        $response->assertDontSee('الفحوصات المخبرية (Lab Tests)');
+        $response->assertDontSee('الاستشارات الطبية المرافقة');
 
         // Official signature & stamp block
         $response->assertSee('توقيع الطبيب الجراح');

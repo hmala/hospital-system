@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\StockBatch;
-use App\Models\StockMovement;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,16 +29,12 @@ class DepartmentStoresGovernanceTest extends TestCase
         $this->actingAs($receptionist)->get(route('lab-store.index'))->assertForbidden();
     }
 
-    public function test_emergency_staff_can_view_and_dispense_for_emergency_store(): void
+    public function test_emergency_staff_can_view_received_stock_without_internal_dispense(): void
     {
         $emergencyUser = User::factory()->create(['name' => 'أحمد الطوارئ', 'role' => 'emergency_staff', 'is_active' => true]);
         $emergencyUser->assignRole('emergency_staff');
 
-        $response = $this->actingAs($emergencyUser)->get(route('emergency-store.index'));
-        $response->assertOk();
-        $response->assertSee('مخزن وعُهدة قسم الطوارئ');
-        $response->assertSee('مخزن وعُهدة الطوارئ');
-        $response->assertDontSee('تكليف أمين العهدة');
+        $this->actingAs($emergencyUser)->get(route('emergency-store.index'))->assertOk();
 
         $location = Location::where('code', Location::CODE_EMERGENCY_STORE)->first();
         $this->assertNotNull($location);
@@ -52,7 +47,7 @@ class DepartmentStoresGovernanceTest extends TestCase
             'alert_quantity' => 2,
         ]);
 
-        $batch = StockBatch::create([
+        StockBatch::create([
             'product_id' => $product->id,
             'location_id' => $location->id,
             'internal_barcode' => 'ER-B-100',
@@ -62,32 +57,22 @@ class DepartmentStoresGovernanceTest extends TestCase
             'received_at' => now(),
         ]);
 
-        $dispenseResp = $this->actingAs($emergencyUser)->post(route('emergency-store.dispense', $location), [
-            'batch_id' => $batch->id,
-            'quantity' => 5,
-            'notes' => 'استهلاك شفت صباحي',
-        ]);
-        $dispenseResp->assertRedirect();
-
-        $this->assertSame(15, $batch->fresh()->current_qty);
-        $this->assertDatabaseHas('stock_movements', [
-            'batch_id' => $batch->id,
-            'from_location_id' => $location->id,
-            'quantity' => 5,
-            'type' => 'dispense',
-            'user_id' => $emergencyUser->id,
-        ]);
+        $response = $this->actingAs($emergencyUser)->get(route('emergency-store.index'));
+        $response->assertOk();
+        $response->assertSee('مخزن وعُهدة قسم الطوارئ');
+        $response->assertSee('مخزن وعُهدة الطوارئ');
+        $response->assertSee('كفوف طبية معقمة');
+        $response->assertDontSee('تكليف أمين العهدة');
+        $response->assertDontSee('صرف مستهلك للقسم');
+        $response->assertDontSee('سجل الصرف الداخلي للقسم');
     }
 
-    public function test_lab_staff_can_view_and_dispense_internal_kits_from_lab_store(): void
+    public function test_lab_staff_can_view_received_kits_without_internal_dispense(): void
     {
         $labUser = User::factory()->create(['name' => 'سارة المختبر', 'role' => 'lab_staff', 'is_active' => true]);
         $labUser->assignRole('lab_staff');
 
-        $response = $this->actingAs($labUser)->get(route('lab-store.index'));
-        $response->assertOk();
-        $response->assertSee('مخزن وعُهدة قسم المختبر');
-        $response->assertSee('مخزن وعُهدة المختبر');
+        $this->actingAs($labUser)->get(route('lab-store.index'))->assertOk();
 
         $location = Location::where('code', Location::CODE_LAB_STORE)->first();
         $this->assertNotNull($location);
@@ -100,7 +85,7 @@ class DepartmentStoresGovernanceTest extends TestCase
             'alert_quantity' => 2,
         ]);
 
-        $batch = StockBatch::create([
+        StockBatch::create([
             'product_id' => $product->id,
             'location_id' => $location->id,
             'internal_barcode' => 'LAB-B-200',
@@ -110,14 +95,13 @@ class DepartmentStoresGovernanceTest extends TestCase
             'received_at' => now(),
         ]);
 
-        $dispenseResp = $this->actingAs($labUser)->post(route('lab-store.dispense', $location), [
-            'batch_id' => $batch->id,
-            'quantity' => 3,
-            'notes' => 'استهلاك قسم الهيماتولوجي',
-        ]);
-        $dispenseResp->assertRedirect();
-
-        $this->assertSame(7, $batch->fresh()->current_qty);
-        $this->assertSame(1, StockMovement::where('batch_id', $batch->id)->where('type', 'dispense')->count());
+        $response = $this->actingAs($labUser)->get(route('lab-store.index'));
+        $response->assertOk();
+        $response->assertSee('مخزن وعُهدة قسم المختبر');
+        $response->assertSee('مخزن وعُهدة المختبر');
+        $response->assertSee('كت تحليل CBC');
+        $response->assertDontSee('تكليف أمين العهدة');
+        $response->assertDontSee('صرف مستهلك للقسم');
+        $response->assertDontSee('سجل الصرف الداخلي للقسم');
     }
 }

@@ -462,16 +462,23 @@
         .clinical-entry-text {
             font-size: 9.5px;
             color: #1e293b;
-            line-height: 1.45;
-            white-space: pre-line;
+            line-height: 1.4;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            unicode-bidi: plaintext;
+            text-align: start;
         }
 
         /* 2-Column Grid */
         .dual-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             gap: 5.5px;
             margin-bottom: 5.5px;
+        }
+        .dual-grid > * {
+            min-width: 0;
         }
 
         /* Clean Data Tables */
@@ -873,27 +880,15 @@
                     <!-- Column A: Surgeon Documentation & Operative Notes -->
                     <div class="sec-card" style="margin-bottom: 0;">
                         <div class="sec-head">
-                            <div><i class="fas fa-stethoscope"></i>{{ __('التشخيص والتوثيق الجراحي (Surgical Findings)') }}</div>
+                            <div><i class="fas fa-stethoscope"></i>{{ __('التوثيق الجراحي (Surgical Findings)') }}</div>
                         </div>
                         <div class="sec-body">
-                            <!-- Diagnosis -->
-                            <div class="clinical-entry entry-diagnosis">
-                                <div class="clinical-entry-title">
-                                    <i class="fas fa-diagnoses"></i> {{ __('التشخيص الطبي (Surgeon Diagnosis):') }}
-                                </div>
-                                <div class="clinical-entry-text" dir="auto" style="font-weight: 800; color: #0369a1; unicode-bidi: plaintext; text-align: start;">
-                                    {{ $surgery->diagnosis ?: __('لم يُسجل تشخيص سريري بعد') }}
-                                </div>
-                            </div>
-
                             <!-- Post-Op Notes -->
                             <div class="clinical-entry entry-postop">
                                 <div class="clinical-entry-title">
                                     <i class="fas fa-clipboard-check"></i> {{ __('ملاحظات ما بعد العملية (Post-Operative Notes):') }}
                                 </div>
-                                <div class="clinical-entry-text" style="font-weight: 600;">
-                                    {!! $postOpNotes ? nl2br(e($postOpNotes)) : __('قيد الإجراء — لم يتم توثيق ملاحظات ما بعد العملية بعد.') !!}
-                                </div>
+                                <div class="clinical-entry-text" dir="auto" style="font-weight: 600;">{!! $postOpNotes ? nl2br(e(trim($postOpNotes))) : __('قيد الإجراء — لم يتم توثيق ملاحظات ما بعد العملية بعد.') !!}</div>
                             </div>
 
                             <!-- Procedure Notes / Description (if distinct) -->
@@ -902,7 +897,7 @@
                                     <div class="clinical-entry-title">
                                         <i class="fas fa-notes-medical"></i> {{ __('الوصف والتقنية الجراحية وملاحظات الصالة:') }}
                                     </div>
-                                    <div class="clinical-entry-text">{!! nl2br(e($procedureNotes ?: $surgery->description)) !!}</div>
+                                    <div class="clinical-entry-text" dir="auto">{!! nl2br(e(trim($procedureNotes ?: $surgery->description))) !!}</div>
                                 </div>
                             @endif
 
@@ -911,7 +906,7 @@
                                     <div class="clinical-entry-title">
                                         <i class="fas fa-user-md"></i> {{ __('توصيات الجراح وخطة المتابعة:') }}
                                     </div>
-                                    <div class="clinical-entry-text">{!! nl2br(e($doctorRecommendation)) !!}</div>
+                                    <div class="clinical-entry-text" dir="auto">{!! nl2br(e(trim($doctorRecommendation))) !!}</div>
                                 </div>
                             @endif
                         </div>
@@ -927,18 +922,14 @@
                                 <div class="clinical-entry-title">
                                     <i class="fas fa-check-circle"></i> {{ __('نوع التخدير المعتمد (Anesthesia Type):') }}
                                 </div>
-                                <div class="clinical-entry-text" style="font-weight: 800; color: #047857;">
-                                    {{ $currentAnesthesiaType ?: __('تخدير عام') }}
-                                </div>
+                                <div class="clinical-entry-text" dir="auto" style="font-weight: 800; color: #047857;">{{ $currentAnesthesiaType ?: __('تخدير عام') }}</div>
                             </div>
 
                             <div class="clinical-entry entry-anesthesia">
                                 <div class="clinical-entry-title">
                                     <i class="fas fa-file-medical-alt"></i> {{ __('ملاحظات التخدير وسير العملية والإفاقة:') }}
                                 </div>
-                                <div class="clinical-entry-text">
-                                    {!! nl2br(e($currentAnesthesiaNotes ?: __('سارت إجراءات التخدير بصورة طبيعية دون مضاعفات.'))) !!}
-                                </div>
+                                <div class="clinical-entry-text" dir="auto">{!! nl2br(e(trim($currentAnesthesiaNotes ?: __('سارت إجراءات التخدير بصورة طبيعية دون مضاعفات.')))) !!}</div>
                             </div>
 
                             @if($devices->count() > 0)
@@ -950,69 +941,6 @@
                                 </div>
                             @endif
                         </div>
-                    </div>
-                </div>
-
-                <!-- 7. Treatment Plan & Medications Administered -->
-                <div class="sec-card">
-                    <div class="sec-head">
-                        <div>
-                            <i class="fas fa-pills text-danger"></i>
-                            {{ __('خطة العلاج والأدوية (Treatment Plan & Medications)') }}
-                        </div>
-                        @if($medications->count() > 0)
-                            <span style="font-size: 8px; color: #0284c7;">{{ $medications->count() }} دواء مسجل بالرقود</span>
-                        @endif
-                    </div>
-                    <div class="sec-body">
-                        <!-- Prescribed Treatment Plan -->
-                        <div class="clinical-entry entry-plan" style="margin-bottom: 4px;">
-                            <div class="clinical-entry-title" style="font-size: 8.5px; color: #065f46;">
-                                <i class="fas fa-prescription me-1"></i> {{ __('الأدوية والتوجيهات الموصوفة بعد العملية:') }}
-                            </div>
-                            <div class="clinical-entry-text" style="font-weight: 700; color: #064e3b; font-size: 9.5px; line-height: 1.45;">
-                                {!! $treatmentPlan ? nl2br(e($treatmentPlan)) : __('بانتظار توثيق الخطة العلاجية الدوائية من الطبيب المشرف.') !!}
-                            </div>
-                        </div>
-
-                        <!-- Inpatient Medications Table -->
-                        @if($medications->count() > 0)
-                            <table class="clean-table">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 32%;">{{ __('الدواء / المحلول العلاجي') }}</th>
-                                        <th style="width: 15%;">{{ __('الجرعة') }}</th>
-                                        <th style="width: 15%;">{{ __('طريقة الإعطاء') }}</th>
-                                        <th style="width: 22%;">{{ __('التكرار والتعليمات') }}</th>
-                                        <th style="width: 16%;">{{ __('حالة الإعطاء والتوقيت') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($medications as $tr)
-                                        @php
-                                            $medName = $tr->description ?: ($tr->medicine?->name ?? $tr->name ?? 'علاج طبي');
-                                            $medDosage = $tr->dosage ?: ($tr->quantity ? $tr->quantity . ' وحدة' : 'حسب الوصفة');
-                                            $medRoute = $tr->route ?: 'I.V';
-                                            $medTiming = $tr->timing ?: ($tr->instructions ?: ($tr->frequency_mode ? ($tr->frequency_preset_label ?? $tr->frequency_mode) : '—'));
-                                            $isGiven = ($tr->status === 'administered');
-                                            $givenTime = $tr->administered_at ? \Carbon\Carbon::parse($tr->administered_at)->format('Y-m-d H:i') : null;
-                                        @endphp
-                                        <tr>
-                                            <td style="font-weight: 700; color: #005a9c;">{{ $medName }}</td>
-                                            <td>{{ $medDosage }}</td>
-                                            <td>{{ $medRoute }}</td>
-                                            <td>{{ $medTiming }}</td>
-                                            <td>
-                                                <span style="font-size: 7.5px; padding: 1px 4px; border-radius: 2px; font-weight: 700; background: {{ $isGiven ? '#dcfce7; color: #166534;' : '#fef3c7; color: #92400e;' }}">
-                                                    {{ $isGiven ? __('تم الصرف والإعطاء') : __('مخطط له') }}
-                                                </span>
-                                                @if($givenTime) <small style="display: block; font-size: 7px; color: #64748b;">{{ $givenTime }}</small> @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        @endif
                     </div>
                 </div>
 
@@ -1057,94 +985,28 @@
                 </div>
                 @endif
 
-                <!-- 9. Lab & Radiology Investigations (if any) -->
-                @if($labTests->count() > 0 || $radiologyTests->count() > 0)
-                    <div class="dual-grid">
-                        @if($labTests->count() > 0)
-                            <div class="sec-card" style="margin-bottom: 0;">
-                                <div class="sec-head">
-                                    <div><i class="fas fa-flask text-danger"></i>{{ __('الفحوصات المخبرية (Lab Tests)') }}</div>
-                                    <span style="font-size: 8px; color: #64748b;">{{ $labTests->count() }} فحص</span>
-                                </div>
-                                <div class="sec-body" style="padding: 3px 6px;">
-                                    <table class="clean-table">
-                                        <thead>
-                                            <tr>
-                                                <th>{{ __('التحليل') }}</th>
-                                                <th>{{ __('الحالة') }}</th>
-                                                <th>{{ __('النتيجة') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach($labTests as $lab)
-                                                <tr>
-                                                    <td style="font-weight: 700;">{{ $lab->labTest?->name ?? ('تحليل #' . $lab->lab_test_id) }}</td>
-                                                    <td>{{ $lab->status_text }}</td>
-                                                    <td style="font-weight: 800; color: #005a9c;">{{ $lab->result ?: '—' }}</td>
-                                                </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        @endif
-
-                        @if($radiologyTests->count() > 0)
-                            <div class="sec-card" style="margin-bottom: 0;">
-                                <div class="sec-head">
-                                    <div><i class="fas fa-x-ray text-primary"></i>{{ __('الفحوصات الشعاعية (Radiology)') }}</div>
-                                    <span style="font-size: 8px; color: #64748b;">{{ $radiologyTests->count() }} فحص</span>
-                                </div>
-                                <div class="sec-body" style="padding: 3px 6px;">
-                                    <table class="clean-table">
-                                        <thead>
-                                            <tr>
-                                                <th>{{ __('نوع الفحص') }}</th>
-                                                <th>{{ __('الحالة') }}</th>
-                                                <th>{{ __('التقرير / النتيجة') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach($radiologyTests as $rad)
-                                                <tr>
-                                                    <td style="font-weight: 700;">{{ $rad->radiologyType?->name ?? ('أشعة #' . $rad->radiology_type_id) }}</td>
-                                                    <td>{{ $rad->status_text }}</td>
-                                                    <td>{{ $rad->result ?: 'بانتظار التقرير' }}</td>
-                                                </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
-                @endif
-
-                <!-- 10. Medical Consultations (if any) -->
-                @if($consultations->count() > 0)
+                <!-- 9. Radiology Investigations (if any) -->
+                @if($radiologyTests->count() > 0)
                     <div class="sec-card">
                         <div class="sec-head">
-                            <div><i class="fas fa-stethoscope"></i>{{ __('الاستشارات الطبية المرافقة (Medical Consultations)') }}</div>
+                            <div><i class="fas fa-x-ray text-primary"></i>{{ __('الفحوصات الشعاعية (Radiology)') }}</div>
+                            <span style="font-size: 8px; color: #64748b;">{{ $radiologyTests->count() }} فحص</span>
                         </div>
                         <div class="sec-body" style="padding: 3px 6px;">
                             <table class="clean-table">
                                 <thead>
                                     <tr>
-                                        <th>{{ __('التخصص المطلوب') }}</th>
-                                        <th>{{ __('الطبيب الاستشاري') }}</th>
-                                        <th>{{ __('الأولوية') }}</th>
-                                        <th>{{ __('سبب الاستشارة') }}</th>
-                                        <th>{{ __('رد وتوصيات الاستشاري') }}</th>
+                                        <th>{{ __('نوع الفحص') }}</th>
+                                        <th>{{ __('الحالة') }}</th>
+                                        <th>{{ __('التقرير / النتيجة') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach($consultations as $con)
+                                    @foreach($radiologyTests as $rad)
                                         <tr>
-                                            <td style="font-weight: 700;">{{ $con->specialty }}</td>
-                                            <td>{{ $con->doctor?->user?->name ? ('د. ' . $con->doctor->user->name) : '—' }}</td>
-                                            <td>{{ $con->priorityLabel() }}</td>
-                                            <td>{{ $con->reason }}</td>
-                                            <td style="font-weight: 700; color: #059669;">{{ $con->consultant_response ?: 'قيد المتابعة' }}</td>
+                                            <td style="font-weight: 700;">{{ $rad->radiologyType?->name ?? ('أشعة #' . $rad->radiology_type_id) }}</td>
+                                            <td>{{ $rad->status_text }}</td>
+                                            <td>{{ $rad->result ?: 'بانتظار التقرير' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

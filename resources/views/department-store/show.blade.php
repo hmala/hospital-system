@@ -3,7 +3,6 @@
 @section('content')
 @php
     $accent = $config['accent_class'] ?? 'primary';
-    $indexRoute = route(\Illuminate\Support\Str::before($config['dispense_route_name'], '.dispense') . '.index');
 @endphp
 <div class="container-fluid py-4">
     <!-- Header Section -->
@@ -40,11 +39,6 @@
                         <a href="{{ route('stock-transfers.returns.create', ['from_location_id' => $location->id]) }}" class="btn btn-outline-danger rounded-pill px-3 py-2 fw-bold">
                             <i class="fas fa-undo-alt me-1"></i> إرجاع فائض للمخزن الرئيسي
                         </a>
-                        @if($activeBatches->count() > 0)
-                            <button type="button" class="btn btn-success rounded-pill px-3 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#dispenseDepartmentModal">
-                                <i class="fas fa-hand-holding-medical me-1"></i> صرف مستهلك للقسم
-                            </button>
-                        @endif
                     </div>
                 </div>
             </div>
@@ -75,7 +69,7 @@
 
     <!-- بطاقات المؤشرات التلخيصية KPIs -->
     <div class="row g-3 mb-4">
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl-4 col-md-4">
             <div class="card border-0 shadow-sm h-100 rounded-4 p-3 border-start border-4 border-primary">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
@@ -92,11 +86,11 @@
             </div>
         </div>
 
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl-4 col-md-4">
             <div class="card border-0 shadow-sm h-100 rounded-4 p-3 border-start border-4 border-success">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <span class="text-muted small fw-semibold">إجمالي الرصيد المتاح</span>
+                        <span class="text-muted small fw-semibold">إجمالي المواد المستلمة</span>
                         <h4 class="fw-bold text-success mt-1 mb-0">{{ number_format($stats['total_items_in_stock']) }} <span class="fs-6 fw-normal text-muted">وحدة</span></h4>
                         <small class="text-muted">
                             {{ $stats['unique_products'] }} صنفاً
@@ -115,22 +109,7 @@
             </div>
         </div>
 
-        <div class="col-xl-3 col-md-6">
-            <div class="card border-0 shadow-sm h-100 rounded-4 p-3 border-start border-4 border-info">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <span class="text-muted small fw-semibold">صرفيات القسم (الشهر الحالي)</span>
-                        <h4 class="fw-bold text-info mt-1 mb-0">{{ number_format($stats['monthly_consumptions_count']) }} <span class="fs-6 fw-normal text-muted">حركة</span></h4>
-                        <small class="text-muted">بإجمالي {{ number_format($stats['monthly_consumptions_qty']) }} وحدة مستهلكة</small>
-                    </div>
-                    <div class="rounded-circle bg-info-subtle text-info d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                        <i class="fas fa-hand-holding-medical fs-5"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-xl-3 col-md-6">
+        <div class="col-xl-4 col-md-4">
             <div class="card border-0 shadow-sm h-100 rounded-4 p-3 border-start border-4 border-warning">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
@@ -147,7 +126,7 @@
     </div>
 
     @php
-        $activeTab = request('tab', ($fromDate !== '' || $toDate !== '') ? 'movements' : 'stock');
+        $activeTab = request('tab', 'stock');
     @endphp
 
     <!-- التبويبات التفاعلية -->
@@ -156,12 +135,7 @@
             <ul class="nav nav-pills card-header-pills gap-2 flex-wrap" id="deptStoreTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link {{ $activeTab === 'stock' ? 'active' : '' }} rounded-pill px-4 fw-bold shadow-xs" id="stock-tab" data-bs-toggle="tab" data-bs-target="#stock-pane" type="button" role="tab">
-                        <i class="fas fa-boxes me-1.5"></i> الأرصدة والوجبات المتوفرة ({{ $activeBatches->count() }})
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {{ $activeTab === 'movements' ? 'active' : '' }} rounded-pill px-4 fw-bold shadow-xs" id="movements-tab" data-bs-toggle="tab" data-bs-target="#movements-pane" type="button" role="tab">
-                        <i class="fas fa-hand-holding-medical me-1.5"></i> سجل الصرف الداخلي للقسم
+                        <i class="fas fa-boxes me-1.5"></i> المواد المستلمة والمتوفرة ({{ $activeBatches->count() }})
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
@@ -278,93 +252,7 @@
                     </div>
                 </div>
 
-                <!-- تبويب 2: سجل الصرف الداخلي للقسم مع فلتر تاريخ -->
-                <div class="tab-pane fade {{ $activeTab === 'movements' ? 'show active' : '' }}" id="movements-pane" role="tabpanel">
-                    <form action="{{ $indexRoute }}" method="GET" class="row g-2 align-items-end mb-3 bg-light rounded-4 p-3">
-                        <input type="hidden" name="tab" value="movements">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold mb-1">من تاريخ</label>
-                            <input type="date" name="from_date" class="form-control form-control-sm rounded-3" value="{{ $fromDate }}">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold mb-1">إلى تاريخ</label>
-                            <input type="date" name="to_date" class="form-control form-control-sm rounded-3" value="{{ $toDate }}">
-                        </div>
-                        <div class="col-md-6 d-flex gap-2">
-                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
-                                <i class="fas fa-filter me-1"></i> تصفية السجل
-                            </button>
-                            @if($fromDate !== '' || $toDate !== '')
-                                <a href="{{ $indexRoute }}?tab=movements" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
-                                    <i class="fas fa-times me-1"></i> مسح الفلتر
-                                </a>
-                            @endif
-                        </div>
-                    </form>
-
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>#</th>
-                                    <th>التاريخ والوقت</th>
-                                    <th>نوع الحركة</th>
-                                    <th>المادة المنصرفة</th>
-                                    <th class="text-center">الكمية</th>
-                                    <th>القائم بالصرف</th>
-                                    <th>الملاحظات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($movements as $m)
-                                    <tr>
-                                        <td class="text-muted fw-bold">#{{ $m->id }}</td>
-                                        <td>
-                                            <div class="fw-medium text-dark">{{ $m->created_at->format('Y-m-d') }}</div>
-                                            <small class="text-muted">{{ $m->created_at->format('h:i A') }}</small>
-                                        </td>
-                                        <td>
-                                            @if($m->type === 'transfer')
-                                                <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2.5 py-1">إرجاع / تحويل مخزني</span>
-                                            @else
-                                                <span class="badge bg-info-subtle text-info rounded-pill px-2.5 py-1">صرف مستهلك داخلي للقسم</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <div class="fw-semibold text-dark">{{ $m->batch?->product?->name ?? 'مستلزم غير محدد' }}</div>
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="badge bg-danger-subtle text-danger fs-6 fw-bold px-2.5 py-1">
-                                                -{{ number_format($m->quantity) }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <div class="small fw-medium text-dark">{{ $m->user?->name ?? 'النظام' }}</div>
-                                        </td>
-                                        <td>
-                                            <small class="text-muted">{{ $m->notes ?: 'توثيق صرف عهدة (بدون أثر مالي)' }}</small>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="7" class="text-center py-5 text-muted">
-                                            <i class="fas fa-hand-holding-medical fs-1 mb-2 text-secondary opacity-50"></i>
-                                            <p class="mb-0">لا توجد حركات صرف مسجلة من {{ $config['department_label'] }} في هذه الفترة.</p>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if($movements->hasPages())
-                        <div class="p-3 border-top d-flex justify-content-center">
-                            {{ $movements->links() }}
-                        </div>
-                    @endif
-                </div>
-
-                <!-- تبويب 3: طلبيات المخزن الرئيسي -->
+                <!-- تبويب 2: طلبيات المخزن الرئيسي -->
                 <div class="tab-pane fade {{ $activeTab === 'transfers' ? 'show active' : '' }}" id="transfers-pane" role="tabpanel">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
@@ -502,58 +390,6 @@
         </div>
     </div>
 </div>
-
-<!-- Modal صرف مستهلك داخلي للقسم -->
-@if($activeBatches->count() > 0)
-<div class="modal fade" id="dispenseDepartmentModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-light border-0 p-3.5 rounded-top-4">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                        <i class="fas fa-hand-holding-medical"></i>
-                    </div>
-                    <h5 class="modal-title fw-bold">صرف مستهلك داخلي — {{ $config['department_label'] }}</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="POST" action="{{ route($config['dispense_route_name'], $location) }}">
-                @csrf
-                <div class="modal-body p-4">
-                    <p class="text-muted small mb-3">
-                        يُستخدم هذا الصرف لتوثيق الاستهلاك الداخلي لمستلزمات القسم وخصمها من العهدة دون أي أثر مالي على فاتورة مريض.
-                    </p>
-                    <div class="mb-3">
-                        <label for="dept_batch_id" class="form-label fw-bold">المادة / الوجبة المتوفرة <span class="text-danger">*</span></label>
-                        <select name="batch_id" id="dept_batch_id" class="form-select rounded-3" required>
-                            <option value="">-- اختر المادة من الرصيد المتوفر --</option>
-                            @foreach($activeBatches as $b)
-                                <option value="{{ $b->id }}">
-                                    {{ $b->product?->name ?? 'مادة' }} — المتاح: {{ number_format($b->current_qty) }} ({{ $b->product?->unit ?? 'وحدة' }}){{ $b->expiry_date ? ' | صلاحية: '.\Carbon\Carbon::parse($b->expiry_date)->format('Y-m-d') : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label for="dept_quantity" class="form-label fw-bold">الكمية المصروفة <span class="text-danger">*</span></label>
-                        <input type="number" name="quantity" id="dept_quantity" class="form-control rounded-3" min="1" value="1" required>
-                    </div>
-                    <div class="mb-2">
-                        <label for="dept_notes" class="form-label fw-medium">ملاحظات الصرف</label>
-                        <textarea name="notes" id="dept_notes" class="form-control rounded-3" rows="2" placeholder="{{ $config['dispense_placeholder'] }}"></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light border-0 p-3 rounded-bottom-4">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
-                        <i class="fas fa-check me-1"></i> تأكيد الصرف من العهدة
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-@endif
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
