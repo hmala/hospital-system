@@ -85,7 +85,7 @@ class RoleManagementController extends Controller
                 'icon' => 'procedures',
                 'color' => 'primary',
             ],
-            'admin', 'admin-hsop', 'hospital_admin', 'staff', 'hr_manager', 'department_manager' => [
+            'admin', 'admin-hsop', 'hospital_admin', 'staff', 'hr_manager', 'department_manager', 'statistics_staff' => [
                 'key' => 'admin_system',
                 'name' => 'الإدارة والأنظمة العامة',
                 'icon' => 'crown',
@@ -136,6 +136,7 @@ class RoleManagementController extends Controller
             'staff' => ['label' => 'كادر إداري عام', 'icon' => 'user', 'color' => 'dark'],
             'hr_manager' => ['label' => 'مدير الموارد البشرية (HR)', 'icon' => 'user-tie', 'color' => 'primary'],
             'department_manager' => ['label' => 'مدير قسم (Department Manager)', 'icon' => 'user-cog', 'color' => 'info'],
+            'statistics_staff' => ['label' => 'موظف الإحصاء والتقارير الطبية', 'icon' => 'chart-bar', 'color' => 'info'],
             default => [
                 'label' => ucwords(str_replace(['_', '-'], ' ', $roleName)),
                 'icon' => 'user-shield',
@@ -822,6 +823,11 @@ class RoleManagementController extends Controller
     {
         foreach (self::getStatisticsPermissionsList() as $permissionName) {
             Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
+        }
+
+        $statsRole = Role::firstOrCreate(['name' => 'statistics_staff', 'guard_name' => 'web']);
+        if ($statsRole->wasRecentlyCreated) {
+            $statsRole->givePermissionTo(self::getStatisticsPermissionsList());
         }
     }
 

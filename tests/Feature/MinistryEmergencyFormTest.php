@@ -194,6 +194,11 @@ class MinistryEmergencyFormTest extends TestCase
         $admin->givePermissionTo('manage roles');
 
         $this->actingAs($admin)
+            ->get(route('roles.index'))
+            ->assertOk()
+            ->assertSee('موظف الإحصاء والتقارير الطبية');
+
+        $this->actingAs($admin)
             ->get(route('roles.edit', $role))
             ->assertOk()
             ->assertSee('الإحصاء والتقارير الطبية الرسمية')
