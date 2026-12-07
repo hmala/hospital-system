@@ -45,9 +45,6 @@
                                 <i class="fas fa-hand-holding-medical me-1"></i> صرف مستهلك للقسم
                             </button>
                         @endif
-                        <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#assignDepartmentCustodianModal">
-                            <i class="fas fa-user-shield me-1"></i> تكليف أمين العهدة
-                        </button>
                     </div>
                 </div>
             </div>
@@ -85,7 +82,7 @@
                         <span class="text-muted small fw-semibold">أمين العهدة المعتمد</span>
                         <h5 class="fw-bold text-dark mt-1 mb-0">{{ $location->custodian?->name ?? 'شاغر (بدون مسؤول)' }}</h5>
                         <small class="{{ $location->custodian ? 'text-muted' : 'text-danger fw-medium' }}">
-                            {{ $location->custodian?->phone ?: ($location->custodian ? 'مسؤول عهدة القسم' : 'اضغط تكليف لتعيين مسؤول') }}
+                            {{ $location->custodian?->phone ?: ($location->custodian ? 'مسؤول عهدة القسم' : 'يتم التعيين من شاشة المستخدمين') }}
                         </small>
                     </div>
                     <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
@@ -557,70 +554,6 @@
     </div>
 </div>
 @endif
-
-<!-- Modal تكليف أو تغيير أمين العهدة -->
-<div class="modal fade" id="assignDepartmentCustodianModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-light border-0 p-3.5 rounded-top-4">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-circle bg-info-subtle text-info d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                        <i class="fas fa-user-shield"></i>
-                    </div>
-                    <h5 class="modal-title fw-bold">تكليف مسؤول عهدة {{ $config['department_label'] }}</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <form method="POST" action="{{ route($config['assign_custodian_route_name'], $location) }}">
-                @csrf
-                <div class="modal-body p-4">
-                    <div class="alert alert-light border rounded-3 p-3 mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="text-muted small">موقع المخزن:</span>
-                            <span class="fw-bold text-dark">{{ $location->name }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="text-muted small">المسؤول الحالي:</span>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1">{{ $location->custodian?->name ?? 'شاغر' }}</span>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="dept_custodian_id" class="form-label fw-bold">اختيار المسؤول المكلف بالعهدة <span class="text-danger">*</span></label>
-                        <select name="custodian_id" id="dept_custodian_id" class="form-select rounded-3" required>
-                            <option value="">-- حدد الموظف المسؤول --</option>
-                            @foreach($availableStaff as $staff)
-                                <option value="{{ $staff->id }}" {{ $location->custodian_id == $staff->id ? 'selected' : '' }}>
-                                    {{ $staff->name }} ({{ $staff->email }}) {{ $staff->location ? '— موقع حالي: '.$staff->location->name : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="mb-3 form-check form-switch">
-                        <input class="form-check-input" type="checkbox" name="sync_user_location" id="dept_sync_user_location" value="1" checked>
-                        <label class="form-check-label fw-medium text-dark" for="dept_sync_user_location">
-                            تحديث وتثبيت موقع المستخدم بالنظام ليكون {{ $location->name }}
-                        </label>
-                    </div>
-
-                    <div class="mb-2">
-                        <label for="dept_custodian_notes" class="form-label fw-medium">ملاحظات التكليف والتسليم</label>
-                        <textarea name="notes" id="dept_custodian_notes" class="form-control rounded-3" rows="3" placeholder="اكتب أي ملاحظات إدارية أو محضر جرد..."></textarea>
-                    </div>
-                </div>
-
-                <div class="modal-footer bg-light border-0 p-3 rounded-bottom-4">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
-                        <i class="fas fa-check me-1"></i> اعتماد وتكليف المسؤول
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {

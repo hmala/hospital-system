@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Location;
-use App\Models\LocationCustodianHistory;
 use App\Models\StockBatch;
 use App\Models\StockMovement;
 use App\Models\StockTransferRequest;
@@ -129,16 +128,6 @@ trait HandlesDepartmentSubStore
 
         $mainLocation = Location::where('type', 'main')->first();
 
-        $staffRoles = $config['staff_roles'];
-        $availableStaff = User::where(function ($q) use ($staffRoles) {
-            $q->whereHas('roles', fn ($rq) => $rq->whereIn('name', $staffRoles))
-                ->orWhereIn('role', $staffRoles);
-        })
-            ->where('is_active', true)
-            ->with('location')
-            ->orderBy('name')
-            ->get();
-
         $monthlyConsumptionStats = StockMovement::where('from_location_id', $location->id)
             ->whereIn('type', ['dispense', 'issue_to_patient'])
             ->whereMonth('created_at', now()->month)
@@ -177,7 +166,6 @@ trait HandlesDepartmentSubStore
             'movements',
             'transferRequests',
             'mainLocation',
-            'availableStaff',
             'stats',
             'fromDate',
             'toDate',
@@ -242,45 +230,5 @@ trait HandlesDepartmentSubStore
                 ->withInput()
                 ->with('error', $e->getMessage());
         }
-    }
-
-    public function assignCustodian(Request $request, Location $location): RedirectResponse
-    {
-        $user = $this->authorizeDepartmentStore();
-        $this->ensureAuthorizedDepartmentLocation($user, $location);
-        $config = $this->storeConfig();
-
-        $validated = $request->validate([
-            'custodian_id' => 'required|exists:users,id',
-            'notes' => 'nullable|string|max:500',
-            'sync_user_location' => 'nullable|boolean',
-        ], [
-            'custodian_id.required' => 'يرجى اختيار الموظف المسؤول عن العهدة.',
-            'custodian_id.exists' => 'المستخدم المختار غير موجود بالسجلات.',
-        ]);
-
-        $newCustodian = User::findOrFail($validated['custodian_id']);
-        $previousCustodian = $location->custodian;
-
-        $location->update([
-            'custodian_id' => $newCustodian->id,
-        ]);
-
-        if ($request->boolean('sync_user_location')) {
-            $newCustodian->update(['location_id' => $location->id]);
-        }
-
-        LocationCustodianHistory::create([
-            'location_id' => $location->id,
-            'user_id' => $newCustodian->id,
-            'assigned_by' => $user->id,
-            'assigned_at' => now(),
-            'notes' => $validated['notes'] ?: ($previousCustodian
-                ? "نقل عهدة {$config['department_label']} من ({$previousCustodian->name}) إلى ({$newCustodian->name})"
-                : "تكليف رسمي بعهدة {$config['department_label']} لـ ({$newCustodian->name})"),
-        ]);
-
-        return redirect()->back()
-            ->with('success', "تم تعيين ({$newCustodian->name}) مسؤولاً رسمياً عن عهدة ({$location->name}) بنجاح.");
     }
 }

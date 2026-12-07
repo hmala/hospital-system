@@ -2,20 +2,29 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid">
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex justify-content-between align-items-center">
-                <h2>
-                    <i class="fas fa-ambulance me-2 text-danger"></i>
-                    إدارة الطوارئ
-                </h2>
-                <div>
-                    <span class="badge bg-success" id="emergency-live-indicator">
-                        <i class="fas fa-circle fa-xs"></i> مباشر
-                    </span>
-                    <small class="text-muted ms-2" id="emergency-last-update">آخر تحديث: الآن</small>
+<div class="container-fluid py-3">
+    <!-- Header Section -->
+    <div class="card border-0 shadow-sm mb-3" style="border-radius: 16px;">
+        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                    <i class="fas fa-ambulance fs-5"></i>
                 </div>
+                <div>
+                    <h4 class="mb-0 fw-bold text-dark">إدارة حالات الطوارئ</h4>
+                    <small class="text-muted">متابعة الترياج، الكشف الطبي، التحويلات، وحالة السداد</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5" id="emergency-live-indicator">
+                    <i class="fas fa-circle fa-xs me-1"></i> مباشر
+                </span>
+                <small class="text-muted" id="emergency-last-update">آخر تحديث: الآن</small>
+                @can('create emergencies')
+                    <a href="{{ route('emergency.create') }}" class="btn btn-danger rounded-pill px-3 fw-bold shadow-sm ms-2">
+                        <i class="fas fa-plus me-1"></i> إضافة حالة طوارئ
+                    </a>
+                @endcan
             </div>
         </div>
     </div>
@@ -68,6 +77,12 @@
                         <a class="nav-link {{ (request('filter') === 'all' && !request('date')) ? 'active bg-dark' : 'bg-light text-dark' }} fw-bold" href="{{ route('emergency.index', ['filter' => 'all']) }}">
                             <i class="fas fa-archive me-1"></i> السجل الكامل
                             <span class="badge bg-white text-dark ms-1">{{ $stats['total'] ?? 0 }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {{ (request('filter') === 'nursing' && !request('date')) ? 'active bg-warning text-dark' : 'bg-light text-dark' }} fw-bold" href="{{ route('emergency.index', ['filter' => 'nursing']) }}">
+                            <i class="fas fa-heartbeat me-1"></i> طلبات تمريضية
+                            <span class="badge {{ ($stats['nursing'] ?? 0) > 0 ? 'bg-danger text-white' : 'bg-white text-dark' }} ms-1">{{ $stats['nursing'] ?? 0 }}</span>
                         </a>
                     </li>
                 </ul>
@@ -147,361 +162,355 @@
     @endphp
 
     @if($actualUnpaidCount > 0)
-        <div class="row mb-3">
-            <div class="col-12">
-                <div class="alert alert-danger border-0 shadow-sm" style="border-radius: 12px;">
-                    <i class="fas fa-exclamation-triangle me-2"></i>
-                    يوجد {{ $actualUnpaidCount }} حالة طوارئ عليها خدمات مستحقة لم تُسدد بعد في الكاشير.
-                </div>
+        <div class="alert alert-warning border-0 border-start border-4 border-warning shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 py-2 px-3" style="border-radius: 12px;">
+            <div class="small fw-semibold text-dark">
+                <i class="fas fa-exclamation-triangle text-warning-emphasis me-2"></i>
+                يوجد <strong>{{ $actualUnpaidCount }}</strong> حالة طوارئ عليها خدمات مستحقة لم تُسدد بعد في الكاشير (الطباعة مغلقة حتى السداد).
             </div>
         </div>
     @endif
 
-    <div class="row">
-        <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <div class="table-responsive" style="overflow: visible">
-                        <table class="table table-hover text-center align-middle">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>#</th>
-                                    <th class="text-start">المريض</th>
-                                    <th>الحالة</th>
-                                    <th>الطبيب المسؤول</th>
-                                    <th>وقت الدخول</th>
-                                    <th>الإجراء</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($emergencies as $emergency)
-                                <tr class="{{ $emergency->status === 'discharged' ? ($emergency->discharge_type === 'against_medical_advice' || $emergency->discharge_type === 'deceased' ? 'table-secondary opacity-75' : ($emergency->discharge_type === 'transferred_to_consultation' ? 'table-info table-opacity-25' : 'table-light')) : ($emergency->payment_status == 'paid' ? 'table-success' : ($emergency->payment_status == 'pending' ? 'table-danger' : ($emergency->priority == 'critical' ? 'table-danger' : ($emergency->priority == 'high' ? 'table-warning' : '')))) }}">
-                                    <td>{{ $loop->iteration }}</td>
-                                    <td class="text-start">
-                                        <div class="d-flex align-items-center">
-                                            <div class="avatar-sm bg-primary rounded-circle me-3 d-flex align-items-center justify-content-center">
-                                                <span class="text-white fw-bold">
-                                                    @if($emergency->patient)
-                                                        {{ substr($emergency->patient->user->name ?? '؟', 0, 1) }}
-                                                    @elseif($emergency->emergencyPatient)
-                                                        {{ substr($emergency->emergencyPatient->name ?? '؟', 0, 1) }}
-                                                    @else
-                                                        ?
-                                                    @endif
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <strong>
-                                                    @if($emergency->patient)
-                                                        {{ $emergency->patient->user->name ?? 'مريض بدون بيانات' }}
-                                                    @elseif($emergency->emergencyPatient)
-                                                        {{ $emergency->emergencyPatient->name }} <small class="text-muted">(طوارئ)</small>
-                                                    @else
-                                                        مريض غير معروف
-                                                    @endif
-                                                </strong>
-                                                @if($emergency->patient?->healthInsuranceCategory || ($emergency->patient?->insurance_type && $emergency->patient?->insurance_type !== 'none'))
-                                                    <br>
-                                                    <span class="badge bg-success-subtle text-success border border-success border-opacity-25 px-1 py-0 mt-1" style="font-size: 0.72rem;">
-                                                        <i class="fas fa-shield-alt me-1"></i>{{ $emergency->patient?->healthInsuranceCategory?->name ?? 'ضمان صحي' }}
-                                                    </span>
-                                                @endif
-                                                <br>
-                                                <small class="text-muted">
-                                                    رقم الطوارئ: #{{ $emergency->id }}
-                                                </small>
+    @if(request('filter') === 'nursing')
+    <!-- قسم طلبات الخدمات التمريضية (تبويب مستقل) -->
+    <div class="card border-0 shadow-sm" style="border-radius: 16px;">
+        <div class="card-header bg-success text-white d-flex justify-content-between align-items-center py-3 px-4" style="border-radius: 16px 16px 0 0;">
+            <h5 class="mb-0 fw-bold">
+                <i class="fas fa-heartbeat me-2"></i>
+                طلبات الخدمات التمريضية
+                <span class="badge bg-light text-success ms-2">{{ $nursingRequests->count() }}</span>
+            </h5>
+            <small class="text-white-50"><i class="fas fa-info-circle me-1"></i> طلبات التمريض المدفوعة المحولة من العيادات</small>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 70px;">رقم</th>
+                            <th>المريض</th>
+                            <th>الطبيب</th>
+                            <th>الخدمات</th>
+                            <th class="text-center" style="width: 120px;">الحالة</th>
+                            <th class="text-center pe-3" style="width: 120px;">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($nursingRequests as $request)
+                        <tr>
+                            <td class="ps-3 fw-bold text-muted">#{{ $request->id }}</td>
+                            <td>
+                                <strong>{{ $request->visit->patient->user->name ?? 'غير محدد' }}</strong><br>
+                                <small class="text-muted">{{ $request->visit->patient->phone ?? '' }}</small>
+                            </td>
+                            <td>د. {{ $request->visit->doctor->user->name ?? 'غير محدد' }}</td>
+                            <td>
+                                @php
+                                    $nursingDetails = $request->details;
+                                    if (is_string($nursingDetails)) {
+                                        $nursingDetails = json_decode($nursingDetails, true);
+                                    }
+                                    $serviceNames = $nursingDetails['nursing_service_names'] ?? [];
+                                @endphp
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach($serviceNames as $serviceName)
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-1">{{ $serviceName }}</span>
+                                    @endforeach
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                @if($request->status === 'pending')
+                                    <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1">معلق</span>
+                                @elseif($request->status === 'in_progress')
+                                    <span class="badge bg-info text-dark rounded-pill px-2.5 py-1">قيد التنفيذ</span>
+                                @elseif($request->status === 'completed')
+                                    <span class="badge bg-success rounded-pill px-2.5 py-1">مكتمل</span>
+                                @else
+                                    <span class="badge bg-secondary rounded-pill px-2.5 py-1">{{ $request->status }}</span>
+                                @endif
+                            </td>
+                            <td class="text-center pe-3">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary rounded-pill px-3"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#nursingDetailsModal{{ $request->id }}"
+                                        title="عرض التفاصيل">
+                                    <i class="fas fa-eye me-1"></i> عرض
+                                </button>
+                            </td>
+                        </tr>
+
+                        <!-- modal for nursing request details -->
+                        <div class="modal fade" id="nursingDetailsModal{{ $request->id }}" tabindex="-1">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content">
+                                    <div class="modal-header bg-success text-white">
+                                        <h5 class="modal-title">تفاصيل طلب الخدمة التمريضية</h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <div class="mb-3">
+                                            <label class="form-label"><strong>رقم الطلب</strong></label>
+                                            <p class="form-control-plaintext">#{{ $request->id }}</p>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label"><strong>الخدمات المطلوبة</strong></label>
+                                            <div class="d-flex flex-column gap-2">
+                                                @foreach($serviceNames as $serviceName)
+                                                    <span class="badge bg-info" style="width: fit-content;">{{ $serviceName }}</span>
+                                                @endforeach
                                             </div>
                                         </div>
-                                    </td>
-                                    <td>
-                                        @php
-                                            $surgeryBooking = $emergency->latestSurgery;
-                                            $bedBooking = $emergency->latestBedReservation;
-                                        @endphp
-
-                                        @if($emergency->requires_surgery && $surgeryBooking)
-                                            <div class="d-flex flex-column align-items-center">
-                                                <span class="badge bg-danger text-white px-2 py-1 shadow-sm" title="تم حجز العملية بنجاح">
-                                                    <i class="fas fa-procedures me-1"></i> محول لعمليات #{{ $surgeryBooking->id }}
-                                                </span>
-                                                @if($surgeryBooking->room)
-                                                    <small class="text-muted mt-1" style="font-size: 0.75rem;">
-                                                        غ {{ $surgeryBooking->room->room_number }}
-                                                    </small>
+                                        <div class="mb-3">
+                                            <label class="form-label"><strong>الحالة الحالية</strong></label>
+                                            <p class="form-control-plaintext">
+                                                @if($request->status === 'pending')
+                                                    <span class="badge bg-warning text-dark">معلق</span>
+                                                @elseif($request->status === 'in_progress')
+                                                    <span class="badge bg-info">قيد التنفيذ</span>
+                                                @elseif($request->status === 'completed')
+                                                    <span class="badge bg-success">مكتمل</span>
                                                 @endif
-                                            </div>
-                                        @elseif($emergency->requires_admission && $bedBooking)
-                                            <div class="d-flex flex-column align-items-center">
-                                                <span class="badge bg-primary text-white px-2 py-1 shadow-sm fw-bold" title="تم حجز الرقود والسرير بنجاح">
-                                                    <i class="fas fa-bed me-1"></i> محول لرقود
-                                                </span>
-                                                @if($bedBooking->room)
-                                                    <small class="text-muted mt-1" style="font-size: 0.75rem;">
-                                                        غ {{ $bedBooking->room->room_number }}
-                                                    </small>
-                                                @endif
-                                            </div>
-                                        @elseif($emergency->status === 'discharged')
-                                            <div class="d-flex flex-column align-items-center">
-                                                @if($emergency->discharge_type === 'recovered')
-                                                    <span class="badge bg-success text-white px-2 py-1 shadow-sm" title="خرج متعافي">
-                                                        <i class="fas fa-check-circle me-1"></i> خرج متعافي
-                                                    </span>
-                                                @elseif($emergency->discharge_type === 'against_medical_advice')
-                                                    <span class="badge bg-warning text-dark px-2 py-1 shadow-sm fw-bold" title="خرج على مسؤوليته">
-                                                        <i class="fas fa-exclamation-triangle me-1"></i> خرج على مسؤوليته
-                                                    </span>
-                                                @elseif($emergency->discharge_type === 'transferred_to_consultation')
-                                                    <span class="badge bg-info text-dark px-2 py-1 shadow-sm fw-bold" title="تحويل للاستشارية">
-                                                        <i class="fas fa-clinic-medical me-1"></i> تحويل للاستشارية
-                                                    </span>
-                                                @elseif($emergency->discharge_type === 'deceased')
-                                                    <span class="badge bg-dark text-white px-2 py-1 shadow-sm fw-bold" title="خرج متوفي">
-                                                        <i class="fas fa-heart-broken me-1 text-danger"></i> خرج متوفي
-                                                    </span>
-                                                @else
-                                                    <span class="badge bg-secondary text-white px-2 py-1 shadow-sm">
-                                                        <i class="fas fa-sign-out-alt me-1"></i> تم الخروج
-                                                    </span>
-                                                @endif
-                                                <small class="text-muted mt-1" style="font-size: 0.75rem;">
-                                                    <i class="fas fa-clock text-secondary me-1"></i>
-                                                    خروج: {{ $emergency->discharge_time ? $emergency->discharge_time->format('H:i') : '' }}
-                                                </small>
-                                            </div>
-                                        @elseif($emergency->status === 'cancelled')
-                                            <span class="badge bg-danger text-white px-2 py-1 shadow-sm" title="حالة ملغاة">
-                                                <i class="fas fa-ban me-1"></i> ملغاة
-                                            </span>
-                                        @else
-                                            <span class="badge bg-info text-dark px-2 py-1 shadow-sm">
-                                                <i class="fas fa-spinner fa-spin me-1"></i> قيد المتابعة
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if($emergency->doctor)
-                                            <span class="fw-bold text-dark"><i class="fas fa-user-md text-primary me-1"></i>{{ $emergency->doctor->user->name ?? $emergency->doctor->name ?? 'غير محدد' }}</span>
-                                        @else
-                                            <span class="text-muted">غير محدد</span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <div class="fw-bold text-dark">{{ $emergency->created_at->format('H:i') }}</div>
-                                        <small class="text-muted">{{ $emergency->created_at->format('Y-m-d') }}</small>
-                                    </td>
-                                    <td>
-                                        @php
-                                            $isRowUnpaid = ($emergency->payment_status !== 'paid' && $emergency->payment_status !== 'waived') && $emergency->hasUnpaidDues();
-                                            $patientRowName = $emergency->patient?->user?->name ?? $emergency->emergencyPatient?->name ?? 'مريض طوارئ';
-                                        @endphp
-                                        <div class="d-flex align-items-center justify-content-center gap-1">
-                                            @if($emergency->status === 'cancelled')
-                                                <button type="button" class="btn btn-sm btn-secondary disabled opacity-75 shadow-none d-inline-flex align-items-center" disabled title="هذه الحالة ملغاة ومغلقة نهائياً ولا يمكن فتحها">
-                                                    <i class="fas fa-lock me-1 text-danger"></i>
-                                                    <span>ملغاة ومغلقة 🔒</span>
-                                                </button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary disabled shadow-none" disabled title="لا يوجد تقرير لحالة ملغاة">
-                                                    <i class="fas fa-print text-muted"></i>
-                                                </button>
-                                            @elseif($emergency->status === 'discharged')
-                                                <a href="{{ route('emergency.show', $emergency) }}" class="btn btn-sm btn-outline-secondary fw-bold shadow-sm d-inline-flex align-items-center" title="عرض ملف الحالة وسجل الفحص">
-                                                    <i class="fas fa-file-medical me-1"></i>
-                                                    <span>فتح ملف الكشف</span>
-                                                </a>
-                                                @if($isRowUnpaid)
-                                                    <button type="button" class="btn btn-sm btn-outline-secondary shadow-sm disabled" disabled title="معلق: بانتظار تسديد الرسوم في الكاشير">
-                                                        <i class="fas fa-lock text-danger"></i>
-                                                    </button>
-                                                @else
-                                                    <a href="{{ route('emergency.medical-report', $emergency) }}" target="_blank" class="btn btn-sm btn-outline-danger shadow-sm" title="التقرير الطبي للحالة (طباعة / PDF / QR)">
-                                                        <i class="fas fa-print"></i>
-                                                    </a>
-                                                @endif
-                                            @else
-                                                <a href="{{ route('emergency.show', $emergency) }}" class="btn btn-sm btn-success fw-bold shadow-sm d-inline-flex align-items-center" title="فتح محطة كشف الطوارئ">
-                                                    <i class="fas fa-stethoscope me-1"></i>
-                                                    <span>فتح ملف الكشف</span>
-                                                </a>
-                                                @if($isRowUnpaid)
-                                                    <button type="button" class="btn btn-sm btn-outline-secondary shadow-sm disabled" disabled title="معلق: بانتظار تسديد الرسوم في الكاشير">
-                                                        <i class="fas fa-lock text-danger"></i>
-                                                    </button>
-                                                @else
-                                                    <a href="{{ route('emergency.medical-report', $emergency) }}" target="_blank" class="btn btn-sm btn-outline-danger shadow-sm" title="التقرير الطبي للحالة (طباعة / PDF / QR)">
-                                                        <i class="fas fa-print"></i>
-                                                    </a>
-                                                @endif
-                                            @endif
+                                            </p>
                                         </div>
-                                    </td>
-                                </tr>
-                                @empty
-                                <tr>
-                                    <td colspan="6" class="text-center py-4">
-                                        <i class="fas fa-ambulance fa-3x text-muted mb-3"></i>
-                                        <p class="text-muted">لا توجد حالات طوارئ حالياً</p>
-                                    </td>
-                                </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if($emergencies->hasPages())
-                    <div class="d-flex justify-content-center mt-4">
-                        {{ $emergencies->links() }}
-                    </div>
-                    @endif
-                </div>
+                                        <div class="mb-3">
+                                            <label class="form-label"><strong>تاريخ الطلب</strong></label>
+                                            <p class="form-control-plaintext">{{ $request->created_at->format('d/m/Y H:i') }}</p>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        @if($request->status === 'pending')
+                                            <form method="POST" action="{{ route('emergency.nursing-request.update', $request) }}" style="display: inline;">
+                                                @csrf
+                                                @method('PUT')
+                                                <input type="hidden" name="status" value="in_progress">
+                                                <button type="submit" class="btn btn-primary" onclick="return confirm('تأكيد بدء تنفيذ الخدمة؟')">
+                                                    <i class="fas fa-play me-1"></i>بدء التنفيذ
+                                                </button>
+                                            </form>
+                                        @elseif($request->status === 'in_progress')
+                                            <form method="POST" action="{{ route('emergency.nursing-request.update', $request) }}" style="display: inline;">
+                                                @csrf
+                                                @method('PUT')
+                                                <input type="hidden" name="status" value="completed">
+                                                <button type="submit" class="btn btn-success" onclick="return confirm('تأكيد إنهاء الخدمة؟')">
+                                                    <i class="fas fa-check me-1"></i>إنهاء الخدمة
+                                                </button>
+                                            </form>
+                                        @endif
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-5">
+                                <i class="fas fa-heartbeat fa-3x text-muted opacity-50 mb-2"></i>
+                                <p class="text-muted mb-0">لا توجد طلبات خدمات تمريضية حالياً</p>
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
+    @else
+    <div class="card border-0 shadow-sm" style="border-radius: 16px;">
+        <div class="card-body p-0">
+            <div class="table-responsive" style="overflow: visible;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 50px;">#</th>
+                            <th>المريض</th>
+                            <th class="text-center">الأولوية</th>
+                            <th class="text-center">الحالة السريرية</th>
+                            <th class="text-center">الحالة المالية</th>
+                            <th>الطبيب والدخول</th>
+                            <th class="text-center pe-3">الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($emergencies as $emergency)
+                        @php
+                            $patientRowName = $emergency->patient?->user?->name ?? $emergency->emergencyPatient?->name ?? 'مريض غير معروف';
+                            $firstChar = mb_substr(trim($patientRowName), 0, 1, 'UTF-8') ?: '؟';
+                            $surgeryBooking = $emergency->latestSurgery;
+                            $bedBooking = $emergency->latestBedReservation;
+                            $isRowUnpaid = ($emergency->payment_status !== 'paid' && $emergency->payment_status !== 'waived') && $emergency->hasUnpaidDues();
 
-    <!-- قسم طلبات الخدمات التمريضية -->
-    @if($nursingRequests && $nursingRequests->count() > 0)
-    <div class="row mt-4">
-        <div class="col-12">
-            <div class="card shadow-sm border-success">
-                <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0">
-                        <i class="fas fa-heartbeat me-2"></i>
-                        طلبات الخدمات التمريضية {{ request('filter') === 'discharged' ? '(المكتملة)' : (request('filter') === 'all' ? '(كافة الحالات)' : '(الجارية والمعلقة)') }}
-                        <span class="badge bg-light text-success ms-2">{{ $nursingRequests->count() }}</span>
-                    </h5>
-                    @if(request('filter') !== 'discharged')
-                        <small class="text-white-50"><i class="fas fa-check-circle me-1"></i>تختفي الحالات تلقائياً فور إنهاء الخدمة وتنتقل إلى تبويب المغادرين</small>
-                    @endif
-                </div>
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-hover table-sm">
-                            <thead class="table-light">
-                                <tr>
-                                    <th style="width: 60px;">رقم</th>
-                                    <th>المريض</th>
-                                    <th>الطبيب</th>
-                                    <th style="width: 200px;">الخدمات</th>
-                                    <th style="width: 100px;">الحالة</th>
-                                    <th style="width: 100px;">الإجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($nursingRequests as $request)
-                                <tr>
-                                    <td>#{{ $request->id }}</td>
-                                    <td>
-                                        <strong>{{ $request->visit->patient->user->name ?? 'غير محدد' }}</strong><br>
-                                        <small class="text-muted">{{ $request->visit->patient->phone ?? '' }}</small>
-                                    </td>
-                                    <td>د. {{ $request->visit->doctor->user->name ?? 'غير محدد' }}</td>
-                                    <td>
-                                        @php
-                                            $nursingDetails = $request->details;
-                                            if (is_string($nursingDetails)) {
-                                                $nursingDetails = json_decode($nursingDetails, true);
-                                            }
-                                            $serviceNames = $nursingDetails['nursing_service_names'] ?? [];
-                                        @endphp
-                                        <div class="d-flex flex-column gap-1">
-                                            @foreach($serviceNames as $serviceName)
-                                                <span class="badge bg-info">{{ $serviceName }}</span>
-                                            @endforeach
+                            $priorityMap = [
+                                'critical' => ['label' => 'حرج', 'class' => 'bg-danger text-white', 'icon' => 'fa-exclamation-circle'],
+                                'urgent' => ['label' => 'عاجل', 'class' => 'bg-warning text-dark', 'icon' => 'fa-bolt'],
+                                'high' => ['label' => 'عاجل', 'class' => 'bg-warning text-dark', 'icon' => 'fa-bolt'],
+                                'semi_urgent' => ['label' => 'شبه عاجل', 'class' => 'bg-info-subtle text-info-emphasis border border-info-subtle', 'icon' => 'fa-clock'],
+                                'non_urgent' => ['label' => 'عادي', 'class' => 'bg-light text-secondary border', 'icon' => 'fa-check'],
+                            ];
+                            $prio = $priorityMap[$emergency->priority] ?? ['label' => 'غير محدد', 'class' => 'bg-light text-muted border', 'icon' => 'fa-minus'];
+                        @endphp
+                        <tr class="{{ $emergency->status === 'cancelled' ? 'opacity-75 bg-light' : '' }}">
+                            <td class="ps-3 text-muted fw-bold">{{ $loop->iteration }}</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2.5">
+                                    <div class="rounded-circle {{ $emergency->priority === 'critical' ? 'bg-danger' : 'bg-primary' }} text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 36px; height: 36px; font-size: 0.9rem;">
+                                        {{ $firstChar }}
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark">
+                                            {{ $patientRowName }}
+                                            @if(!$emergency->patient && $emergency->emergencyPatient)
+                                                <small class="text-muted fw-normal">(طوارئ)</small>
+                                            @endif
                                         </div>
-                                    </td>
-                                    <td>
-                                        @if($request->status === 'pending')
-                                            <span class="badge bg-warning text-dark">معلق</span>
-                                        @elseif($request->status === 'in_progress')
-                                            <span class="badge bg-info">قيد التنفيذ</span>
-                                        @elseif($request->status === 'completed')
-                                            <span class="badge bg-success">مكتمل</span>
-                                        @else
-                                            <span class="badge bg-secondary">{{ $request->status }}</span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <div class="btn-group btn-group-sm">
-                                            <button type="button" 
-                                                    class="btn btn-outline-primary"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#nursingDetailsModal{{ $request->id }}"
-                                                    title="عرض التفاصيل">
-                                                <i class="fas fa-eye"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-
-                                <!-- modal for nursing request details -->
-                                <div class="modal fade" id="nursingDetailsModal{{ $request->id }}" tabindex="-1">
-                                    <div class="modal-dialog modal-dialog-centered">
-                                        <div class="modal-content">
-                                            <div class="modal-header bg-success text-white">
-                                                <h5 class="modal-title">تفاصيل طلب الخدمة التمريضية</h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                            </div>
-                                            <div class="modal-body">
-                                                <div class="mb-3">
-                                                    <label class="form-label"><strong>رقم الطلب</strong></label>
-                                                    <p class="form-control-plaintext">#{{ $request->id }}</p>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label class="form-label"><strong>الخدمات المطلوبة</strong></label>
-                                                    <div class="d-flex flex-column gap-2">
-                                                        @foreach($serviceNames as $serviceName)
-                                                            <span class="badge bg-info" style="width: fit-content;">{{ $serviceName }}</span>
-                                                        @endforeach
-                                                    </div>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label class="form-label"><strong>الحالة الحالية</strong></label>
-                                                    <p class="form-control-plaintext">
-                                                        @if($request->status === 'pending')
-                                                            <span class="badge bg-warning text-dark">معلق</span>
-                                                        @elseif($request->status === 'in_progress')
-                                                            <span class="badge bg-info">قيد التنفيذ</span>
-                                                        @elseif($request->status === 'completed')
-                                                            <span class="badge bg-success">مكتمل</span>
-                                                        @endif
-                                                    </p>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label class="form-label"><strong>تاريخ الطلب</strong></label>
-                                                    <p class="form-control-plaintext">{{ $request->created_at->format('d/m/Y H:i') }}</p>
-                                                </div>
-                                            </div>
-                                            <div class="modal-footer">
-                                                @if($request->status === 'pending')
-                                                    <form method="POST" action="{{ route('emergency.nursing-request.update', $request) }}" style="display: inline;">
-                                                        @csrf
-                                                        @method('PUT')
-                                                        <input type="hidden" name="status" value="in_progress">
-                                                        <button type="submit" class="btn btn-primary" onclick="return confirm('تأكيد بدء تنفيذ الخدمة؟')">
-                                                            <i class="fas fa-play me-1"></i>بدء التنفيذ
-                                                        </button>
-                                                    </form>
-                                                @elseif($request->status === 'in_progress')
-                                                    <form method="POST" action="{{ route('emergency.nursing-request.update', $request) }}" style="display: inline;">
-                                                        @csrf
-                                                        @method('PUT')
-                                                        <input type="hidden" name="status" value="completed">
-                                                        <button type="submit" class="btn btn-success" onclick="return confirm('تأكيد إنهاء الخدمة؟')">
-                                                            <i class="fas fa-check me-1"></i>إنهاء الخدمة
-                                                        </button>
-                                                    </form>
-                                                @endif
-                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
-                                            </div>
+                                        <div class="d-flex align-items-center gap-1 flex-wrap mt-0.5">
+                                            <small class="text-muted font-monospace">#{{ $emergency->id }}</small>
+                                            @if($emergency->patient?->healthInsuranceCategory || ($emergency->patient?->insurance_type && $emergency->patient?->insurance_type !== 'none'))
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0" style="font-size: 0.68rem;">
+                                                    <i class="fas fa-shield-alt me-1"></i>{{ $emergency->patient?->healthInsuranceCategory?->name ?? 'ضمان صحي' }}
+                                                </span>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge {{ $prio['class'] }} rounded-pill px-2.5 py-1">
+                                    <i class="fas {{ $prio['icon'] }} me-1"></i>{{ $prio['label'] }}
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                @if($emergency->requires_surgery && $surgeryBooking)
+                                    <div class="d-flex flex-column align-items-center">
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1">
+                                            <i class="fas fa-procedures me-1"></i> محول لعمليات #{{ $surgeryBooking->id }}
+                                        </span>
+                                        @if($surgeryBooking->room)
+                                            <small class="text-muted mt-0.5" style="font-size: 0.72rem;">غ {{ $surgeryBooking->room->room_number }}</small>
+                                        @endif
+                                    </div>
+                                @elseif($emergency->requires_admission && $bedBooking)
+                                    <div class="d-flex flex-column align-items-center">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-bold">
+                                            <i class="fas fa-bed me-1"></i> محول لرقود
+                                        </span>
+                                        @if($bedBooking->room)
+                                            <small class="text-muted mt-0.5" style="font-size: 0.72rem;">غ {{ $bedBooking->room->room_number }}</small>
+                                        @endif
+                                    </div>
+                                @elseif($emergency->status === 'discharged')
+                                    <div class="d-flex flex-column align-items-center">
+                                        @if($emergency->discharge_type === 'recovered')
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1">
+                                                <i class="fas fa-check-circle me-1"></i> خرج متعافي
+                                            </span>
+                                        @elseif($emergency->discharge_type === 'against_medical_advice')
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 fw-bold">
+                                                <i class="fas fa-exclamation-triangle me-1"></i> على مسؤوليته
+                                            </span>
+                                        @elseif($emergency->discharge_type === 'transferred_to_consultation')
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2.5 py-1 fw-bold">
+                                                <i class="fas fa-clinic-medical me-1"></i> تحويل استشارية
+                                            </span>
+                                        @elseif($emergency->discharge_type === 'deceased')
+                                            <span class="badge bg-dark text-white rounded-pill px-2.5 py-1 fw-bold">
+                                                <i class="fas fa-heart-broken me-1 text-danger"></i> متوفي
+                                            </span>
+                                        @else
+                                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1">
+                                                <i class="fas fa-sign-out-alt me-1"></i> تم الخروج
+                                            </span>
+                                        @endif
+                                        @if($emergency->discharge_time)
+                                            <small class="text-muted mt-0.5" style="font-size: 0.72rem;">خروج: {{ $emergency->discharge_time->format('H:i') }}</small>
+                                        @endif
+                                    </div>
+                                @elseif($emergency->status === 'cancelled')
+                                    <span class="badge bg-secondary text-white rounded-pill px-2.5 py-1">
+                                        <i class="fas fa-ban me-1"></i> ملغاة
+                                    </span>
+                                @else
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2.5 py-1">
+                                        <i class="fas fa-notes-medical me-1"></i> قيد المتابعة
+                                    </span>
+                                @endif
+                            </td>
+                            <td class="text-center">
+                                @if($emergency->status === 'cancelled')
+                                    <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1">ملغاة</span>
+                                @elseif($emergency->payment_status === 'waived')
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1">معفى</span>
+                                @elseif(!$isRowUnpaid)
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1">
+                                        <i class="fas fa-check me-1"></i> مسدد
+                                    </span>
+                                @else
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1">
+                                        <i class="fas fa-clock me-1"></i> غير مسدد
+                                    </span>
+                                @endif
+                            </td>
+                            <td>
+                                @if($emergency->doctor)
+                                    <div class="fw-semibold text-dark small"><i class="fas fa-user-md text-primary me-1"></i>{{ $emergency->doctor->user->name ?? $emergency->doctor->name ?? 'غير محدد' }}</div>
+                                @else
+                                    <div class="text-muted small">بدون طبيب</div>
+                                @endif
+                                <small class="text-muted font-monospace">{{ $emergency->created_at->format('Y-m-d H:i') }}</small>
+                            </td>
+                            <td class="text-center pe-3">
+                                <div class="d-flex align-items-center justify-content-center gap-1">
+                                    @if($emergency->status === 'cancelled')
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill disabled" disabled title="هذه الحالة ملغاة ومغلقة نهائياً">
+                                            <i class="fas fa-lock me-1 text-danger"></i> ملغاة
+                                        </button>
+                                    @elseif($emergency->status === 'discharged')
+                                        <a href="{{ route('emergency.show', $emergency) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" title="عرض ملف الحالة وسجل الفحص">
+                                            <i class="fas fa-file-medical me-1"></i> ملف الكشف
+                                        </a>
+                                        @if($isRowUnpaid)
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill disabled" disabled title="معلق: بانتظار تسديد الرسوم في الكاشير">
+                                                <i class="fas fa-lock text-danger"></i>
+                                            </button>
+                                        @else
+                                            <a href="{{ route('emergency.medical-report', $emergency) }}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill" title="التقرير الطبي للحالة (طباعة / PDF / QR)">
+                                                <i class="fas fa-print"></i>
+                                            </a>
+                                        @endif
+                                    @else
+                                        <a href="{{ route('emergency.show', $emergency) }}" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" title="فتح محطة كشف الطوارئ">
+                                            <i class="fas fa-stethoscope me-1"></i> فتح الكشف
+                                        </a>
+                                        @if($isRowUnpaid)
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill disabled" disabled title="معلق: بانتظار تسديد الرسوم في الكاشير">
+                                                <i class="fas fa-lock text-danger"></i>
+                                            </button>
+                                        @else
+                                            <a href="{{ route('emergency.medical-report', $emergency) }}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill" title="التقرير الطبي للحالة (طباعة / PDF / QR)">
+                                                <i class="fas fa-print"></i>
+                                            </a>
+                                        @endif
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="7" class="text-center py-5">
+                                <i class="fas fa-ambulance fa-3x text-muted opacity-50 mb-2"></i>
+                                <p class="text-muted mb-0">لا توجد حالات طوارئ مطابقة حالياً</p>
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
+
+            @if($emergencies->hasPages())
+            <div class="d-flex justify-content-center p-3 border-top">
+                {{ $emergencies->links() }}
+            </div>
+            @endif
         </div>
     </div>
     @endif

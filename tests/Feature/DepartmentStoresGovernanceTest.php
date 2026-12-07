@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Location;
-use App\Models\LocationCustodianHistory;
 use App\Models\Product;
 use App\Models\StockBatch;
 use App\Models\StockMovement;
@@ -31,7 +30,7 @@ class DepartmentStoresGovernanceTest extends TestCase
         $this->actingAs($receptionist)->get(route('lab-store.index'))->assertForbidden();
     }
 
-    public function test_emergency_staff_can_view_dispense_and_assign_custodian_for_emergency_store(): void
+    public function test_emergency_staff_can_view_and_dispense_for_emergency_store(): void
     {
         $emergencyUser = User::factory()->create(['name' => 'أحمد الطوارئ', 'role' => 'emergency_staff', 'is_active' => true]);
         $emergencyUser->assignRole('emergency_staff');
@@ -40,6 +39,7 @@ class DepartmentStoresGovernanceTest extends TestCase
         $response->assertOk();
         $response->assertSee('مخزن وعُهدة قسم الطوارئ');
         $response->assertSee('مخزن وعُهدة الطوارئ');
+        $response->assertDontSee('تكليف أمين العهدة');
 
         $location = Location::where('code', Location::CODE_EMERGENCY_STORE)->first();
         $this->assertNotNull($location);
@@ -77,17 +77,6 @@ class DepartmentStoresGovernanceTest extends TestCase
             'type' => 'dispense',
             'user_id' => $emergencyUser->id,
         ]);
-
-        $custodianResp = $this->actingAs($emergencyUser)->post(route('emergency-store.assign-custodian', $location), [
-            'custodian_id' => $emergencyUser->id,
-            'sync_user_location' => '1',
-            'notes' => 'تكليف رسمي بعهدة الطوارئ',
-        ]);
-        $custodianResp->assertRedirect();
-
-        $this->assertSame($emergencyUser->id, $location->fresh()->custodian_id);
-        $this->assertSame($location->id, $emergencyUser->fresh()->location_id);
-        $this->assertTrue(LocationCustodianHistory::where('location_id', $location->id)->where('user_id', $emergencyUser->id)->exists());
     }
 
     public function test_lab_staff_can_view_and_dispense_internal_kits_from_lab_store(): void

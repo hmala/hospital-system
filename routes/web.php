@@ -316,7 +316,6 @@ Route::middleware(['auth'])->group(function () {
     // إدارة ورقابة مخزن وعُهد قسم الطوارئ المربوط بالمخزن الرئيسي
     Route::prefix('emergency-store')->name('emergency-store.')->group(function () {
         Route::get('/', [\App\Http\Controllers\EmergencyStoreController::class, 'index'])->name('index');
-        Route::post('/{location}/assign-custodian', [\App\Http\Controllers\EmergencyStoreController::class, 'assignCustodian'])->name('assign-custodian');
         Route::post('/{location}/dispense', [\App\Http\Controllers\EmergencyStoreController::class, 'dispenseDepartmentItem'])->name('dispense');
         Route::get('/{location}', [\App\Http\Controllers\EmergencyStoreController::class, 'show'])->name('show');
     });
@@ -324,7 +323,6 @@ Route::middleware(['auth'])->group(function () {
     // إدارة ورقابة مخزن وعُهد قسم المختبر المربوط بالمخزن الرئيسي
     Route::prefix('lab-store')->name('lab-store.')->group(function () {
         Route::get('/', [\App\Http\Controllers\LabStoreController::class, 'index'])->name('index');
-        Route::post('/{location}/assign-custodian', [\App\Http\Controllers\LabStoreController::class, 'assignCustodian'])->name('assign-custodian');
         Route::post('/{location}/dispense', [\App\Http\Controllers\LabStoreController::class, 'dispenseDepartmentItem'])->name('dispense');
         Route::get('/{location}', [\App\Http\Controllers\LabStoreController::class, 'show'])->name('show');
     });

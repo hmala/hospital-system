@@ -130,6 +130,10 @@ class EmergencyController extends Controller
             'discharged' => (clone $statsQuery)->where('status', 'discharged')->count(),
             'transferred' => (clone $statsQuery)->where('status', 'transferred')->count(),
             'total' => (clone $statsQuery)->count(),
+            'nursing' => \App\Models\Request::where('type', 'nursing')
+                ->where('payment_status', 'paid')
+                ->whereIn('status', ['pending', 'in_progress'])
+                ->count(),
         ];
 
         $emergencyServices = EmergencyService::where('is_active', true)
@@ -146,27 +150,25 @@ class EmergencyController extends Controller
 
         $icd10Codes = ICD10Code::orderBy('code')->get();
 
-        // جلب طلبات الخدمات التمريضية من جدول requests بعد الدفع
-        $nursingQuery = \App\Models\Request::where('type', 'nursing')
-            ->where('payment_status', 'paid')
-            ->with(['visit.patient.user', 'visit.doctor.user']);
+        // جلب طلبات الخدمات التمريضية من جدول requests عند اختيار تبويب الطلبات التمريضية
+        if ($filter === 'nursing') {
+            $nursingQuery = \App\Models\Request::where('type', 'nursing')
+                ->where('payment_status', 'paid')
+                ->with(['visit.patient.user', 'visit.doctor.user']);
 
-        if ($date) {
-            $nursingQuery->whereDate('created_at', $date);
-        } else {
-            if ($filter === 'today' || $filter === 'active') {
-                // في حالات اليوم والنشطة: تظهر فقط الطلبات المعلقة وقيد التنفيذ التي تتطلب إجراءً
-                $nursingQuery->whereIn('status', ['pending', 'in_progress']);
-            } elseif ($filter === 'discharged') {
-                // في تبويب المغادرين: تظهر الطلبات المكتملة
-                $nursingQuery->where('status', 'completed');
-            } elseif ($filter === 'all') {
-                // السجل الكامل
+            if ($date) {
+                $nursingQuery->whereDate('created_at', $date);
+            } else {
                 $nursingQuery->whereIn('status', ['pending', 'in_progress', 'completed']);
             }
-        }
 
-        $nursingRequests = $nursingQuery->orderBy('created_at', 'desc')->get();
+            $nursingRequests = $nursingQuery
+                ->orderByRaw("CASE status WHEN 'pending' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 4 END")
+                ->orderBy('created_at', 'desc')
+                ->get();
+        } else {
+            $nursingRequests = collect();
+        }
 
         // جلب إحالات الطوارئ والتمريض الواردة من العيادات الاستشارية (المرضى العامين / كاش)
         $pendingClinicReferrals = \App\Models\Request::where('type', 'nursing')
