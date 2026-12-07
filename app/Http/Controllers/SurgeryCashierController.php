@@ -1057,6 +1057,8 @@ class SurgeryCashierController extends Controller
             'pay_room' => 'nullable',
             'room_payment_type' => 'nullable|in:full,partial',
             'room_custom_amount' => 'nullable|numeric|min:1',
+            'custom_room_fee' => 'nullable|numeric|min:0',
+            'room_fee_override_reason' => 'nullable|string|max:500',
             'pay_lab_tests' => 'nullable|array',
             'pay_radiology_tests' => 'nullable|array',
             'pay_extra_services' => 'nullable|array',
@@ -1253,12 +1255,17 @@ class SurgeryCashierController extends Controller
             $isStayIns = $isInsurance && ($stayDetails['is_insurance_calculated'] ?? false);
             $isRoomPackageIncluded = $isInclusive || ($request->has('package_included.room') && $request->input('package_included.room') == '1');
 
+            $roomFeeOverridden = false;
+            $roomOverrideReason = trim((string) $request->input('room_fee_override_reason', ''));
+
             if ($payRoom) {
                 $remainingRoomFee = $isStayIns
                     ? max(0, ($stayDetails['patient_stay_share'] ?? 0) - ($surgery->room_fee_paid_amount ?? 0))
                     : max(0, ($surgery->room_fee ?? 0) - ($surgery->room_fee_paid_amount ?? 0));
 
-                if ($remainingRoomFee > 0 || $isStayIns) {
+                $hasCustomRoomOverride = $request->filled('custom_room_fee') && abs((float) $request->input('custom_room_fee') - (float) $remainingRoomFee) > 0.01;
+
+                if ($remainingRoomFee > 0 || $isStayIns || $hasCustomRoomOverride) {
                     if ($isRoomPackageIncluded) {
                         $roomFeePaidThisTime = 0;
                         $roomApproved = (float) $remainingRoomFee;
@@ -1278,7 +1285,12 @@ class SurgeryCashierController extends Controller
                         ];
                         $paidItems[] = 'أجور الغرفة والإقامة (مشمولة بالكامل ضمن باقة العملية - 0 د.ع)'.(! $isInsurance && $roomDeductPrice > 0 ? ' [استقطاع جراح: '.number_format($roomDeductPrice, 0).' د.ع]' : '');
                     } else {
-                        $roomFeePaidThisTime = $remainingRoomFee;
+                        if ($hasCustomRoomOverride) {
+                            $roomFeePaidThisTime = max(0.0, (float) $request->input('custom_room_fee'));
+                            $roomFeeOverridden = true;
+                        } else {
+                            $roomFeePaidThisTime = $remainingRoomFee;
+                        }
                         $actualAmount += $roomFeePaidThisTime;
                         if ($isInsurance) {
                             if ($isStayIns) {
@@ -1295,7 +1307,17 @@ class SurgeryCashierController extends Controller
                             $roomPatientShare = $roomApproved;
                             $roomInsuranceShare = 0.0;
                         }
-                        $paidItems[] = 'أجور الغرفة والإقامة - مدفوع: '.number_format($roomPatientShare, 0).' د.ع';
+                        $roomPaidItem = 'أجور الغرفة والإقامة - مدفوع: '.number_format($roomPatientShare, 0).' د.ع';
+                        if ($roomFeeOverridden) {
+                            $roomPaidItem .= ' (تعديل يدوي من '.number_format($remainingRoomFee, 0).' د.ع';
+                            if ($roomOverrideReason !== '') {
+                                $roomPaidItem .= ' - السبب: '.$roomOverrideReason;
+                            }
+                            $roomPaidItem .= ')';
+                        } elseif ($roomOverrideReason !== '') {
+                            $roomPaidItem .= ' (ملاحظة: '.$roomOverrideReason.')';
+                        }
+                        $paidItems[] = $roomPaidItem;
                     }
                 }
             }
@@ -1687,7 +1709,19 @@ class SurgeryCashierController extends Controller
                     'doctor_deductions_amount' => $doctorDeductionsAmount,
                     'included_package_items' => $includedPackageItems,
                     'description' => $description,
-                    'notes' => $request->notes,
+                    'notes' => (static function () use ($request, $roomFeeOverridden, $roomOverrideReason, $roomFeePaidThisTime, $remainingRoomFee) {
+                        $baseNotes = trim((string) $request->notes);
+                        if ($roomFeeOverridden || $roomOverrideReason !== '') {
+                            $parts = ['تعديل أجور الغرفة: '.number_format($roomFeePaidThisTime, 0).' د.ع (بدلاً من '.number_format($remainingRoomFee ?? 0, 0).' د.ع)'];
+                            if ($roomOverrideReason !== '') {
+                                $parts[] = 'السبب: '.$roomOverrideReason;
+                            }
+                            $roomLine = implode(' | ', $parts);
+                            $baseNotes = $baseNotes !== '' ? $baseNotes."\n".$roomLine : $roomLine;
+                        }
+
+                        return $baseNotes !== '' ? $baseNotes : null;
+                    })(),
                     'is_inclusive' => $isInclusive,
                     'paid_at' => Carbon::now(),
                 ]);
@@ -1776,7 +1810,9 @@ class SurgeryCashierController extends Controller
                 if ($roomFeePaidThisTime > 0) {
                     $surgeryUpdates['room_fee_paid_amount'] = ($surgery->room_fee_paid_amount ?? 0) + $roomFeePaidThisTime;
                 }
-                if (isset($targetRoomFee) && $targetRoomFee > 0) {
+                if ($roomFeeOverridden) {
+                    $surgeryUpdates['room_fee'] = ($surgery->room_fee_paid_amount ?? 0) + $roomFeePaidThisTime;
+                } elseif (isset($targetRoomFee) && $targetRoomFee > 0) {
                     $surgeryUpdates['room_fee'] = $targetRoomFee;
                 }
                 if ($isRoomPackageIncluded) {

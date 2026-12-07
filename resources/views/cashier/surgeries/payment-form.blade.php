@@ -1413,7 +1413,30 @@
                                                 {{ number_format($roomFee, 0) }} {{ __('د.ع') }}
                                             </td>
                                             <td class="text-end fw-bold text-success fs-6">
-                                                <strong id="room_fee_display">{{ number_format($remainingRoomFee, 0) }}</strong> {{ __('د.ع') }}
+                                                <div class="input-group input-group-sm justify-content-end" id="custom_room_fee_group" style="max-width: 170px; margin-right: auto;">
+                                                    <input type="number"
+                                                           name="custom_room_fee"
+                                                           id="custom_room_fee_input"
+                                                           class="form-control form-control-sm text-end fw-bold text-success"
+                                                           value="{{ (float) $remainingRoomFee }}"
+                                                           data-default-value="{{ (float) $remainingRoomFee }}"
+                                                           min="0"
+                                                           step="any"
+                                                           autocomplete="off">
+                                                    <span class="input-group-text bg-light text-muted small">{{ __('د.ع') }}</span>
+                                                </div>
+                                                <div id="room_fee_included_zero" class="d-none">
+                                                    <strong id="room_fee_display">0</strong> {{ __('د.ع') }}
+                                                </div>
+                                                <div id="room_fee_override_reason_wrap" class="mt-1 d-none">
+                                                    <input type="text"
+                                                           name="room_fee_override_reason"
+                                                           id="room_fee_override_reason"
+                                                           class="form-control form-control-sm border-warning"
+                                                           placeholder="{{ __('سبب/ملاحظة تعديل أجور الغرفة...') }}"
+                                                           maxlength="500"
+                                                           autocomplete="off">
+                                                </div>
                                                 <input type="hidden" id="room_fee_value" value="{{ $remainingRoomFee }}">
                                             </td>
                                             <td class="text-end text-muted fw-bold" id="room_insurance_display">
@@ -2430,6 +2453,14 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
+        const customRoomInput = document.getElementById('custom_room_fee_input');
+        const customRoomGroup = document.getElementById('custom_room_fee_group');
+        const roomIncludedZero = document.getElementById('room_fee_included_zero');
+        const roomReasonWrap = document.getElementById('room_fee_override_reason_wrap');
+        if (customRoomInput && !customRoomInput.dataset.userEdited) {
+            customRoomInput.value = effectiveRemainingRoom;
+        }
+
         if (payRoomCheckbox && payRoomCheckbox.checked) {
             const feeDisp = document.getElementById('room_fee_display');
             const insDisp = document.getElementById('room_insurance_display');
@@ -2439,13 +2470,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 let rInsShare = isIns ? roomInsuranceShareVal : 0;
                 totalApprovedPayable += rInsShare;
                 totalInsuranceShare += rInsShare;
+                if (customRoomGroup) customRoomGroup.classList.add('d-none');
+                if (customRoomInput) customRoomInput.disabled = true;
+                if (roomIncludedZero) roomIncludedZero.classList.remove('d-none');
+                if (roomReasonWrap) roomReasonWrap.classList.add('d-none');
                 if (feeDisp) feeDisp.textContent = '0';
                 if (insDisp) insDisp.textContent = numberFormat(rInsShare) + '{{ __(' د.ع') }}';
                 selectedCount++;
             } else {
-                // منفصل: يحسب بالكامل
-                roomPaidThisTime = effectiveRemainingRoom;
-                if (roomPaidThisTime > 0) {
+                // منفصل: يحسب بالكامل (مع إمكانية التعديل اليدوي)
+                if (customRoomGroup) customRoomGroup.classList.remove('d-none');
+                if (customRoomInput) customRoomInput.disabled = false;
+                if (roomIncludedZero) roomIncludedZero.classList.add('d-none');
+
+                const parsedCustomRoom = (customRoomInput && customRoomInput.value !== '') ? parseFloat(customRoomInput.value) : NaN;
+                roomPaidThisTime = !isNaN(parsedCustomRoom) ? Math.max(0, parsedCustomRoom) : effectiveRemainingRoom;
+                const isRoomOverridden = Math.abs(roomPaidThisTime - effectiveRemainingRoom) > 0.01;
+                if (roomReasonWrap) roomReasonWrap.classList.toggle('d-none', !isRoomOverridden);
+                if (customRoomInput) customRoomInput.classList.toggle('border-warning', isRoomOverridden);
+
+                if (roomPaidThisTime > 0 || isRoomOverridden) {
                     let rPatShare = roomPaidThisTime;
                     let rInsShare = 0;
                     if (isIns) {
@@ -2472,6 +2516,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
         } else if (payRoomCheckbox) {
+            if (customRoomGroup) customRoomGroup.classList.remove('d-none');
+            if (customRoomInput) customRoomInput.disabled = true;
+            if (roomIncludedZero) roomIncludedZero.classList.add('d-none');
+            if (roomReasonWrap) roomReasonWrap.classList.add('d-none');
             if (!isRoomIncluded && effectiveRemainingRoom > 0) {
                 let rPatShare = effectiveRemainingRoom;
                 if (isIns && !isInsuranceStayCalculated) {
@@ -3019,6 +3067,14 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
+
+    const customRoomFeeInput = document.getElementById('custom_room_fee_input');
+    if (customRoomFeeInput) {
+        customRoomFeeInput.addEventListener('input', function() {
+            this.dataset.userEdited = '1';
+            calculateSelectedAmount();
+        });
+    }
 
     function updateGroupCheckbox(itemClass, groupCheckboxId) {
         const items = document.querySelectorAll('.' + itemClass);
