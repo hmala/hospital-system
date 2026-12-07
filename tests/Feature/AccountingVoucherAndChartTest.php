@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\Accounting\Account;
 use App\Models\Accounting\AuditLog;
 use App\Models\Accounting\CostCenter;
+use App\Models\Accounting\CreditorCompany;
 use App\Models\Accounting\Currency;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
 use App\Models\Accounting\JournalEntryLine;
 use App\Models\User;
+use App\Services\Accounting\FinancialRoutingService;
 use Database\Seeders\AccountingDatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -599,5 +601,282 @@ class AccountingVoucherAndChartTest extends TestCase
             ->delete(route('accounting.chart.destroy', $subParent->id))
             ->assertSessionHas('error');
         $this->assertDatabaseHas('acc_accounts', ['id' => $subParent->id]);
+    }
+
+    public function test_create_voucher_rejects_same_account_on_both_sides_but_allows_different_cash_transfer(): void
+    {
+        $cash1 = Account::where('code', '134111')->firstOrFail();
+        $cash2 = Account::where('code', '134112')->firstOrFail();
+
+        // Same account in Debit and Credit (Receipt) -> rejected
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-06',
+            'description' => 'سند قبض مكرر الحساب',
+            'voucher_type' => 'receipt',
+            'lines' => [
+                ['account_id' => $cash1->id, 'debit' => 50000, 'credit' => 0],
+                ['account_id' => $cash1->id, 'debit' => 0, 'credit' => 50000],
+            ],
+        ])->assertSessionHasErrors(['lines']);
+
+        // Same account in Debit and Credit (Payment) -> rejected
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-06',
+            'description' => 'سند صرف مكرر الحساب',
+            'voucher_type' => 'payment',
+            'lines' => [
+                ['account_id' => $cash1->id, 'debit' => 25000, 'credit' => 0],
+                ['account_id' => $cash1->id, 'debit' => 0, 'credit' => 25000],
+            ],
+        ])->assertSessionHasErrors(['lines']);
+
+        // Different cash accounts -> allowed
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-06',
+            'description' => 'تحويل بين صندوقين مختلفين',
+            'voucher_type' => 'journal',
+            'lines' => [
+                ['account_id' => $cash2->id, 'debit' => 30000, 'credit' => 0],
+                ['account_id' => $cash1->id, 'debit' => 0, 'credit' => 30000],
+            ],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+    }
+
+    public function test_voucher_omni_search_does_not_duplicate_creditor_company_accounts(): void
+    {
+        $routing = app(FinancialRoutingService::class);
+        $companyAcc = $routing->createCreditorCompanySubAccount('شركة الأمل للأدوية');
+
+        CreditorCompany::create([
+            'name' => 'شركة الأمل للأدوية',
+            'account_id' => $companyAcc->id,
+            'is_active' => true,
+            'created_by' => $this->user->id,
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('accounting.vouchers.create', 'payment'));
+        $response->assertStatus(200);
+
+        $omni = collect($response->viewData('omniSearchData'));
+        $matches = $omni->where('account_id', $companyAcc->id)->values();
+
+        $this->assertCount(1, $matches);
+        $this->assertSame('company', $matches[0]['type']);
+    }
+
+    public function test_cannot_reverse_a_reversal_entry(): void
+    {
+        $cash = Account::where('code', '134111')->firstOrFail();
+        $rev = Account::where('account_type', 'revenue')->where('is_postable', true)->firstOrFail();
+        $year = FiscalYear::first();
+
+        $entry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => '2026-12-06',
+            'fiscal_year_id' => $year?->id,
+            'description' => 'قيد أصلي للعكس',
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $this->user->id,
+            'company_id' => 1,
+        ]);
+
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $cash->id,
+            'debit' => 20000,
+            'credit' => 0,
+        ]);
+        JournalEntryLine::create([
+            'journal_entry_id' => $entry->id,
+            'account_id' => $rev->id,
+            'debit' => 0,
+            'credit' => 20000,
+        ]);
+
+        $reversal = $entry->reverse($this->user->id, 'خطأ بالإدخال');
+        $this->assertTrue($reversal->isReversalEntry());
+
+        // Attempting to reverse the reversal entry via HTTP must fail
+        $this->actingAs($this->user)->post(route('accounting.vouchers.reverse', $reversal->id), [
+            'reason' => 'محاولة عكس العكس',
+        ])->assertSessionHas('error');
+
+        $this->assertSame('posted', $reversal->fresh()->status);
+        $this->assertNull($reversal->fresh()->reversed_by_entry_id);
+
+        // Index UI must label it 'قيد عكسي' and not show reverse button for it
+        $indexResponse = $this->actingAs($this->user)->get(route('accounting.vouchers.index'));
+        $indexResponse->assertStatus(200);
+        $indexResponse->assertSee('قيد عكسي');
+        $indexResponse->assertDontSee("openReverseModal({$reversal->id},");
+    }
+
+    public function test_chart_rename_toggle_active_level_and_export_work_safely(): void
+    {
+        $origin = Account::where('code', '134111')->firstOrFail(); // level 6
+        $rev = Account::where('account_type', 'revenue')->where('is_postable', true)->firstOrFail();
+
+        // Store branch under level 6 -> gets level 7 (not capped at 6)
+        $this->actingAs($this->user)->post(route('accounting.chart.store'), [
+            'parent_id' => $origin->id,
+            'code' => '1341115',
+            'name' => 'صندوق تجريبي أولي',
+        ])->assertRedirect(route('accounting.chart.index'));
+
+        $sub = Account::where('code', '1341115')->firstOrFail();
+        $this->assertSame(7, $sub->level);
+
+        // Rename account
+        $this->actingAs($this->user)->put(route('accounting.chart.update', $sub->id), [
+            'name' => 'صندوق تجريبي معدل',
+        ])->assertRedirect(route('accounting.chart.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSame('صندوق تجريبي معدل', $sub->fresh()->name);
+
+        // Toggle inactive -> blocks posting
+        $this->actingAs($this->user)->patch(route('accounting.chart.toggle', $sub->id))
+            ->assertRedirect(route('accounting.chart.index'));
+        $this->assertFalse($sub->fresh()->is_active);
+        $this->assertFalse($sub->fresh()->canReceiveEntries());
+
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-06',
+            'description' => 'محاولة قيد على حساب موقوف',
+            'voucher_type' => 'receipt',
+            'lines' => [
+                ['account_id' => $sub->id, 'debit' => 10000, 'credit' => 0],
+                ['account_id' => $rev->id, 'debit' => 0, 'credit' => 10000],
+            ],
+        ])->assertSessionHasErrors(['lines']);
+
+        // Toggle back active
+        $this->actingAs($this->user)->patch(route('accounting.chart.toggle', $sub->id))
+            ->assertRedirect(route('accounting.chart.index'));
+        $this->assertTrue($sub->fresh()->is_active);
+
+        // Protected account cannot be renamed or toggled
+        $protected = Account::where('code', '2326111')->firstOrFail();
+        $this->actingAs($this->user)->put(route('accounting.chart.update', $protected->id), [
+            'name' => 'اسم غير مسموح',
+        ])->assertSessionHas('error');
+        $this->actingAs($this->user)->patch(route('accounting.chart.toggle', $protected->id))
+            ->assertSessionHas('error');
+
+        // Export CSV
+        $exportResponse = $this->actingAs($this->user)->get(route('accounting.chart.export'));
+        $exportResponse->assertStatus(200);
+        $this->assertStringContainsString('text/csv', (string) $exportResponse->headers->get('Content-Type'));
+    }
+
+    public function test_subtree_balances_statement_print_and_excel_export_work_with_opening_balance(): void
+    {
+        $cashParent = Account::where('code', '134')->firstOrFail();
+        $cash1 = Account::where('code', '134111')->firstOrFail();
+        $cash2 = Account::where('code', '134112')->firstOrFail();
+        $rev = Account::where('code', '431217')->firstOrFail();
+
+        // قيد قبل الفترة المحددة (رصيد أول المدة = 100,000)
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-01',
+            'description' => 'قيد أول المدة على الصندوق الأول',
+            'voucher_type' => 'receipt',
+            'lines' => [
+                ['account_id' => $cash1->id, 'debit' => 100000, 'credit' => 0],
+                ['account_id' => $rev->id, 'debit' => 0, 'credit' => 100000],
+            ],
+        ])->assertRedirect();
+
+        // قيد داخل الفترة المحددة على الصندوق الثاني (مدين = 50,000)
+        $this->actingAs($this->user)->post(route('accounting.vouchers.store'), [
+            'date' => '2026-12-05',
+            'description' => 'حركة داخل الفترة على الصندوق الثاني',
+            'voucher_type' => 'receipt',
+            'lines' => [
+                ['account_id' => $cash2->id, 'debit' => 50000, 'credit' => 0],
+                ['account_id' => $rev->id, 'debit' => 0, 'credit' => 50000],
+            ],
+        ])->assertRedirect();
+
+        $detailsRes = $this->actingAs($this->user)
+            ->getJson(route('accounting.chart.details', [
+                'account' => $cashParent->id,
+                'from_date' => '2026-12-03',
+                'to_date' => '2026-12-07',
+            ]))
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'account' => [
+                    'code' => '134',
+                    'opening_balance' => 100000,
+                    'period_debit' => 50000,
+                    'period_credit' => 0,
+                    'closing_balance' => 150000,
+                ],
+            ]);
+
+        $subtree = collect($detailsRes->json('account.subtree_balances'));
+        $this->assertTrue($subtree->contains('code', '134'));
+        $this->assertTrue($subtree->contains('code', '134111'));
+        $this->assertTrue($subtree->contains('code', '134112'));
+        $this->assertFalse($subtree->contains('code', '431217'));
+
+        $nodeCash1 = $subtree->firstWhere('code', '134111');
+        $this->assertEquals(100000.0, (float) $nodeCash1['opening_balance']);
+        $this->assertEquals(100000.0, (float) $nodeCash1['closing_balance']);
+
+        $nodeCash2 = $subtree->firstWhere('code', '134112');
+        $this->assertEquals(0.0, (float) $nodeCash2['opening_balance']);
+        $this->assertEquals(50000.0, (float) $nodeCash2['period_debit']);
+        $this->assertEquals(50000.0, (float) $nodeCash2['closing_balance']);
+
+        // طباعة كشف الأرصدة التدرجي + كشف الحركات
+        $this->actingAs($this->user)
+            ->get(route('accounting.chart.statement', [
+                'account' => $cashParent->id,
+                'mode' => 'balances',
+                'from_date' => '2026-12-03',
+                'to_date' => '2026-12-07',
+            ]))
+            ->assertOk()
+            ->assertSee('كشف أرصدة الحسابات التدرجي')
+            ->assertSee('134111')
+            ->assertSee('134112');
+
+        $this->actingAs($this->user)
+            ->get(route('accounting.chart.statement', [
+                'account' => $cashParent->id,
+                'mode' => 'statement',
+                'from_date' => '2026-12-03',
+                'to_date' => '2026-12-07',
+            ]))
+            ->assertOk()
+            ->assertSee('رصيد أول المدة')
+            ->assertSee('حركة داخل الفترة على الصندوق الثاني');
+
+        // تصدير Excel التدرجي + تصدير Excel الحركات (.xlsx)
+        $expBalances = $this->actingAs($this->user)
+            ->get(route('accounting.chart.export-ledger', [
+                'account' => $cashParent->id,
+                'mode' => 'balances',
+                'from_date' => '2026-12-03',
+                'to_date' => '2026-12-07',
+            ]));
+        $expBalances->assertOk();
+        $this->assertStringContainsString('tree_balances_134_', (string) $expBalances->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.xlsx', (string) $expBalances->headers->get('Content-Disposition'));
+
+        $expStatement = $this->actingAs($this->user)
+            ->get(route('accounting.chart.export-ledger', [
+                'account' => $cashParent->id,
+                'mode' => 'statement',
+                'from_date' => '2026-12-03',
+                'to_date' => '2026-12-07',
+            ]));
+        $expStatement->assertOk();
+        $this->assertStringContainsString('account_statement_134_', (string) $expStatement->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.xlsx', (string) $expStatement->headers->get('Content-Disposition'));
     }
 }

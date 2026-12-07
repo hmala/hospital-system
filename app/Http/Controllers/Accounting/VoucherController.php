@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Accounting;
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\Account;
 use App\Models\Accounting\CostCenter;
+use App\Models\Accounting\CreditorCompany;
 use App\Models\Accounting\Currency;
 use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
@@ -108,9 +109,18 @@ class VoucherController extends Controller
         $supplierPayableAcc = $routingService->resolveSupplierPayableAccount();
 
         // تجهيز بيانات البحث الشامل Omni-Search (حسابات + أطباء + مساعدين + شركات دائنة ومجهزين)
+        $companyAccountIds = CreditorCompany::whereNotNull('account_id')
+            ->pluck('account_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
         $omniSearchData = [];
 
         foreach ($accounts as $acc) {
+            if (in_array((int) $acc->id, $companyAccountIds, true)) {
+                continue;
+            }
+
             $omniSearchData[] = [
                 'account_id' => $acc->id,
                 'doctor_id' => null,
@@ -218,21 +228,52 @@ class VoucherController extends Controller
             'lines.*.account_id.required' => 'يجب اختيار حساب لكل طرف في القيد.',
         ]);
 
-        // Calculate totals
+        // Calculate totals and validate lines
         $totalDebit = 0;
         $totalCredit = 0;
+        $debitKeys = [];
+        $creditKeys = [];
 
         foreach ($validated['lines'] as $line) {
-            $totalDebit += (float) $line['debit'];
-            $totalCredit += (float) $line['credit'];
+            $debit = (float) $line['debit'];
+            $credit = (float) $line['credit'];
 
-            // Ensure account is postable and has no child branches
-            $acc = Account::find($line['account_id']);
-            if ($acc && ! $acc->canReceiveEntries()) {
+            if ($debit > 0 && $credit > 0) {
                 return back()->withInput()->withErrors([
-                    'lines' => "الحساب ({$acc->name} - {$acc->code}) هو حساب أصل تجميعي (أو متفرّع) ولا يقبل التقييد المباشر. يرجى اختيار فرع تحليلي نهائي (مستوى 5 أو 6 بدون فروع).",
+                    'lines' => 'لا يمكن إدخال مبلغ مدين ومبلغ دائن في نفس السطر المحاسبي.',
                 ]);
             }
+
+            $totalDebit += $debit;
+            $totalCredit += $credit;
+
+            $acc = Account::find($line['account_id']);
+            if ($acc && ! $acc->is_active) {
+                return back()->withInput()->withErrors([
+                    'lines' => "الحساب ({$acc->name} - {$acc->code}) موقوف حالياً ولا يقبل قيوداً جديدة.",
+                ]);
+            }
+
+            // Ensure account is postable and has no child branches
+            if ($acc && ! $acc->canReceiveEntries()) {
+                return back()->withInput()->withErrors([
+                    'lines' => "الحساب ({$acc->name} - {$acc->code}) هو حساب أصل تجميعي (أو متفرّع) ولا يقبل التقييد المباشر. يرجى اختيار فرع تحليلي نهائي (مستوى 5 فأعلى بدون فروع).",
+                ]);
+            }
+
+            $sideKey = (int) $line['account_id'].':'.($line['doctor_id'] ?? '');
+            if ($debit > 0) {
+                $debitKeys[$sideKey] = true;
+            }
+            if ($credit > 0) {
+                $creditKeys[$sideKey] = true;
+            }
+        }
+
+        if (! empty(array_intersect_key($debitKeys, $creditKeys))) {
+            return back()->withInput()->withErrors([
+                'lines' => 'لا يمكن استخدام نفس الحساب في الطرف المدين والطرف الدائن معاً.',
+            ]);
         }
 
         if (round($totalDebit, 2) !== round($totalCredit, 2)) {
@@ -294,7 +335,7 @@ class VoucherController extends Controller
                     'currency_id' => $currencyId,
                     'exchange_rate' => $exchangeRate,
                     'currency_amount' => $currencyId && $exchangeRate > 0 ? (max($line['debit'], $line['credit']) / $exchangeRate) : null,
-                    'description' => $line['description'] ?: $validated['description'],
+                    'description' => ($line['description'] ?? null) ?: $validated['description'],
                 ]);
             }
 
@@ -337,6 +378,6 @@ class VoucherController extends Controller
         $amount = (float) $request->query('amount', 0);
         $words = TafqeetService::inIraqiDinars($amount);
 
-        return response()->json(['words' => $words]);
+        return response()->json(['success' => true, 'words' => $words]);
     }
 }

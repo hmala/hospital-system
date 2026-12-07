@@ -127,7 +127,11 @@
                             </span>
                         </td>
                         <td>
-                            @if($entry->status === 'posted')
+                            @if($entry->status === 'posted' && $entry->isReversalEntry())
+                                <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1" title="قيد ناتج عن عكس قيد سابق ولا يُعكس مرة أخرى">
+                                    <i class="fas fa-exchange-alt me-1"></i> قيد عكسي
+                                </span>
+                            @elseif($entry->status === 'posted')
                                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                                     <i class="fas fa-check me-1"></i> معتمد ومرحل
                                 </span>
@@ -147,7 +151,7 @@
                                 <a href="{{ route('accounting.vouchers.print', $entry->id) }}" class="btn btn-sm btn-outline-secondary rounded-2 px-2" title="معاينة وطباعة A4">
                                     <i class="fas fa-print"></i>
                                 </a>
-                                @if($entry->status === 'posted')
+                                @if($entry->status === 'posted' && ! $entry->isReversalEntry())
                                     <button type="button" class="btn btn-sm btn-outline-danger rounded-2 px-2" 
                                             onclick="openReverseModal({{ $entry->id }}, '{{ $entry->entry_number }}')" 
                                             title="عكس القيد رقابياً">

@@ -97,6 +97,11 @@ class JournalEntry extends Model
         return $prefix.str_pad((string) $nextSeq, 6, '0', STR_PAD_LEFT);
     }
 
+    public function isReversalEntry(): bool
+    {
+        return $this->reference_type === self::class && ! empty($this->reference_id);
+    }
+
     /**
      * Reverse this journal entry with a new reversal entry (Audit-compliant)
      */
@@ -104,6 +109,10 @@ class JournalEntry extends Model
     {
         if ($this->status !== 'posted') {
             throw new \Exception('لا يمكن عكس قيد غير معتمد ومرحل.');
+        }
+
+        if ($this->isReversalEntry()) {
+            throw new \Exception('لا يمكن عكس قيد عكسي؛ في حال وجود خطأ يرجى إنشاء قيد جديد صحيح.');
         }
 
         return DB::transaction(function () use ($userId, $reason) {

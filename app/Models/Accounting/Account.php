@@ -52,7 +52,9 @@ class Account extends Model
 
     public function scopePostable($query)
     {
-        return $query->where('is_postable', true)->doesntHave('children');
+        return $query->where('is_postable', true)
+            ->where('is_active', true)
+            ->doesntHave('children');
     }
 
     public function hasJournalLines(): bool
@@ -62,7 +64,7 @@ class Account extends Model
 
     public function canReceiveEntries(): bool
     {
-        return $this->is_postable && ! $this->children()->exists();
+        return $this->is_active && $this->is_postable && ! $this->children()->exists();
     }
 
     public function scopeHeaders($query)
@@ -137,5 +139,60 @@ class Account extends Model
         }
 
         return $totalCredit - $totalDebit;
+    }
+
+    /**
+     * حساب الأرصدة التراكمية لكافة حسابات الشركة باستعلام واحد وجمع تدرجي للأصول
+     *
+     * @return array<int, float>
+     */
+    public static function getCompanyBalancesMap(int $companyId = 1, ?string $startDate = null, ?string $endDate = null): array
+    {
+        $accounts = self::where('company_id', $companyId)
+            ->get(['id', 'parent_id', 'level', 'nature'])
+            ->keyBy('id');
+
+        $lineAggQuery = JournalEntryLine::query()
+            ->selectRaw('acc_journal_entry_lines.account_id, COALESCE(SUM(acc_journal_entry_lines.debit), 0) as sum_debit, COALESCE(SUM(acc_journal_entry_lines.credit), 0) as sum_credit')
+            ->join('acc_journal_entries', 'acc_journal_entries.id', '=', 'acc_journal_entry_lines.journal_entry_id')
+            ->where('acc_journal_entries.company_id', $companyId)
+            ->where('acc_journal_entries.status', 'posted');
+
+        if ($startDate) {
+            $lineAggQuery->where('acc_journal_entries.date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $lineAggQuery->where('acc_journal_entries.date', '<=', $endDate);
+        }
+
+        $sums = $lineAggQuery->groupBy('acc_journal_entry_lines.account_id')->get()->keyBy('account_id');
+
+        $debitTotals = [];
+        $creditTotals = [];
+
+        foreach ($accounts as $id => $acc) {
+            $row = $sums->get($id);
+            $debitTotals[$id] = (float) ($row->sum_debit ?? 0);
+            $creditTotals[$id] = (float) ($row->sum_credit ?? 0);
+        }
+
+        // Roll up bottom-up from deepest level to roots
+        $orderedIds = $accounts->sortByDesc('level')->keys();
+        foreach ($orderedIds as $id) {
+            $parentId = $accounts[$id]->parent_id;
+            if ($parentId && isset($debitTotals[$parentId])) {
+                $debitTotals[$parentId] += $debitTotals[$id];
+                $creditTotals[$parentId] += $creditTotals[$id];
+            }
+        }
+
+        $balances = [];
+        foreach ($accounts as $id => $acc) {
+            $d = $debitTotals[$id] ?? 0.0;
+            $c = $creditTotals[$id] ?? 0.0;
+            $balances[$id] = round($acc->nature === 'debit' ? ($d - $c) : ($c - $d), 2);
+        }
+
+        return $balances;
     }
 }

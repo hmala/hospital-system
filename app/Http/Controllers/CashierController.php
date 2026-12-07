@@ -1170,6 +1170,12 @@ class CashierController extends Controller
                 'payment_id' => $payment->id,
             ]);
 
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing error for pharmacy payment #'.$payment->id.': '.$e->getMessage());
+            }
+
             DB::commit();
 
             return redirect()->route('cashier.receipt.print', $payment->id)
@@ -2535,13 +2541,6 @@ class CashierController extends Controller
                 'radiology_request_ids' => json_encode($actuallyPaidRequests->where('type', 'radiology')->pluck('id')->values()->toArray()),
             ]);
 
-            // توليد قيد المقبوضات المحاسبي اليومي في المنظومة المالية الموحدة
-            try {
-                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
-            } catch (\Throwable $e) {
-                \Log::warning('Financial routing error for request payment #'.$payment->id.': '.$e->getMessage());
-            }
-
             \Log::info('Payment created successfully: #'.$payment->id);
 
             // تحديث حالة الخدمات الإضافية إلى مدفوعة وربطها بسند القبض
@@ -2651,6 +2650,13 @@ class CashierController extends Controller
                 \Log::info('Visit and linked appointment status handled after request payment');
             } else {
                 \Log::warning('Cannot update visit status: visit is null for request #'.$request->id);
+            }
+
+            // توليد قيد المقبوضات المحاسبي اليومي في المنظومة المالية الموحدة بعد ربط كافة الطلبات والخدمات الإضافية وحصة الطبيب
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing error for request payment #'.$payment->id.': '.$e->getMessage());
             }
 
             // إذا كان أي من الطلبات المدفوعة أشعة، إنشاء سجلات في radiology_requests إن لم تكن موجودة
@@ -4368,6 +4374,12 @@ class CashierController extends Controller
                 if ($emergencyFresh) {
                     app(\App\Http\Controllers\EmergencyController::class)->upsertUnifiedEmergencyPayment($emergencyFresh);
                 }
+            }
+
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing error for emergency payment #'.$payment->id.': '.$e->getMessage());
             }
 
             DB::commit();

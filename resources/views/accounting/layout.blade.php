@@ -49,6 +49,10 @@
                class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.chart.*') ? 'btn-primary' : 'btn-light text-dark' }}">
                 <i class="fas fa-sitemap me-1"></i> شجرة الحسابات والدليل الموحد
             </a>
+            <a href="{{ route('accounting.revenue-mappings.index') }}" 
+               class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.revenue-mappings.*') ? 'btn-primary' : 'btn-light text-dark' }}">
+                <i class="fas fa-project-diagram me-1"></i> ربط الخدمات والإيرادات
+            </a>
             <a href="{{ route('accounting.cost-centers.index') }}" 
                class="btn btn-sm rounded-pill px-3 py-2 fw-semibold {{ request()->routeIs('accounting.cost-centers.*') ? 'btn-primary' : 'btn-light text-dark' }}">
                 <i class="fas fa-layer-group me-1"></i> مراكز التكلفة (32 مركزاً)

@@ -118,6 +118,8 @@
                                            placeholder="اكتب كود الحساب أو اسم الطبيب/المساعد..."
                                            value="{{ $type === 'receipt' ? ($cashAccounts->first()?->code.' - '.$cashAccounts->first()?->name) : '' }}"
                                            autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary omni-clear-btn" title="مسح"><i class="fas fa-times"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary omni-toggle-btn" title="فتح القائمة"><i class="fas fa-chevron-down"></i></button>
                                 </div>
                                 <div class="omni-dropdown-results shadow border rounded-3 bg-white position-absolute w-100 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;"></div>
                             </div>
@@ -179,6 +181,8 @@
                                            placeholder="اكتب كود الحساب أو اختر صندوق النقدية..."
                                            value="{{ $type === 'payment' ? ($cashAccounts->first()?->code.' - '.$cashAccounts->first()?->name) : '' }}"
                                            autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary omni-clear-btn" title="مسح"><i class="fas fa-times"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary omni-toggle-btn" title="فتح القائمة"><i class="fas fa-chevron-down"></i></button>
                                 </div>
                                 <div class="omni-dropdown-results shadow border rounded-3 bg-white position-absolute w-100 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;"></div>
                             </div>
@@ -242,6 +246,26 @@
     // Omni-Search Master Data passed from Controller
     const omniDataset = @json($omniSearchData ?? [], JSON_UNESCAPED_UNICODE);
 
+    function getOppositeSelectedKey(card) {
+        const thisSide = card.dataset.side;
+        const oppositeSide = thisSide === 'debit' ? 'credit' : 'debit';
+        const oppositeCard = document.querySelector(`.entry-side-card[data-side="${oppositeSide}"]`);
+        if (!oppositeCard) return null;
+        const oppAccId = (oppositeCard.querySelector('.side-account-id')?.value || '').trim();
+        if (!oppAccId) return null;
+        const oppDocId = (oppositeCard.querySelector('.side-doctor-id')?.value || '').trim();
+        return `${oppAccId}:${oppDocId}`;
+    }
+
+    function escapeOmniHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     function setupOmniSearch() {
         document.querySelectorAll('.entry-side-card').forEach(card => {
             const searchInput = card.querySelector('.omni-search-input');
@@ -251,28 +275,34 @@
             const balanceIndicator = card.querySelector('.omni-balance-indicator');
             const descInput = card.querySelector('.side-desc-input');
             const voucherDesc = document.getElementById('voucherDescription');
+            const clearBtn = card.querySelector('.omni-clear-btn');
+            const toggleBtn = card.querySelector('.omni-toggle-btn');
 
             if (!searchInput || !dropdown) return;
 
-            searchInput.addEventListener('input', function () {
-                const query = this.value.trim().toLowerCase();
-                if (query.length < 1) {
+            function renderMatches(query, showAllWhenEmpty = false) {
+                if (!showAllWhenEmpty && query.length < 1) {
                     dropdown.classList.add('d-none');
                     dropdown.innerHTML = '';
                     return;
                 }
 
-                const matches = omniDataset.filter(item => {
-                    return item.search_text.toLowerCase().includes(query) ||
-                           item.name.toLowerCase().includes(query) ||
-                           item.code.includes(query);
-                }).slice(0, 15);
+                const matches = (query.length === 0 && showAllWhenEmpty
+                    ? omniDataset
+                    : omniDataset.filter(item => {
+                        return item.search_text.toLowerCase().includes(query) ||
+                               item.name.toLowerCase().includes(query) ||
+                               item.code.includes(query);
+                    })
+                ).slice(0, 20);
 
                 if (matches.length === 0) {
                     dropdown.innerHTML = '<div class="p-2 text-muted small text-center">لا توجد نتائج مطابقة</div>';
                     dropdown.classList.remove('d-none');
                     return;
                 }
+
+                const oppKey = getOppositeSelectedKey(card);
 
                 let html = '<div class="list-group list-group-flush small">';
                 matches.forEach(m => {
@@ -298,21 +328,25 @@
                         typeLabel = 'مورد';
                     }
 
+                    const itemKey = `${m.account_id}:${m.doctor_id || ''}`;
+                    const isOppositeSelected = oppKey !== null && oppKey === itemKey;
                     const formattedBal = new Intl.NumberFormat('en-US').format(m.balance) + ' د.ع';
 
                     html += `
-                        <a href="javascript:void(0)" class="list-group-item list-group-item-action p-2 omni-item"
+                        <a href="javascript:void(0)" class="list-group-item list-group-item-action p-2 omni-item ${isOppositeSelected ? 'disabled bg-light opacity-50' : ''}"
+                           data-disabled="${isOppositeSelected ? '1' : '0'}"
                            data-account-id="${m.account_id}"
                            data-doctor-id="${m.doctor_id || ''}"
-                           data-code="${m.code}"
-                           data-name="${m.name}"
+                           data-code="${escapeOmniHtml(m.code)}"
+                           data-name="${escapeOmniHtml(m.name)}"
                            data-balance="${m.balance}">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div>
                                     <span class="badge ${badgeClass} me-1"><i class="fas ${badgeIcon} me-1"></i>${typeLabel}</span>
-                                    <strong class="text-dark">${m.name}</strong>
-                                    <span class="text-muted font-monospace ms-1">[${m.code}]</span>
-                                    <div class="text-muted" style="font-size: 11px;">${m.subtitle}</div>
+                                    <strong class="text-dark">${escapeOmniHtml(m.name)}</strong>
+                                    <span class="text-muted font-monospace ms-1">[${escapeOmniHtml(m.code)}]</span>
+                                    ${isOppositeSelected ? '<span class="badge bg-danger ms-1">مختار في الطرف المقابل</span>' : ''}
+                                    <div class="text-muted" style="font-size: 11px;">${escapeOmniHtml(m.subtitle)}</div>
                                 </div>
                                 <div class="text-end">
                                     <div class="fw-bold font-monospace text-primary">${formattedBal}</div>
@@ -328,6 +362,10 @@
 
                 dropdown.querySelectorAll('.omni-item').forEach(itemBtn => {
                     itemBtn.addEventListener('click', function () {
+                        if (this.dataset.disabled === '1') {
+                            return;
+                        }
+
                         const accId = this.dataset.accountId;
                         const docId = this.dataset.doctorId;
                         const name = this.dataset.name;
@@ -350,9 +388,45 @@
                         if (voucherDesc && !voucherDesc.value) {
                             voucherDesc.value = `سند محاسبي لصالح (${name})`;
                         }
+
+                        recalculateTAccount();
                     });
                 });
+            }
+
+            searchInput.addEventListener('input', function () {
+                const query = this.value.trim().toLowerCase();
+                if (query === '') {
+                    accountIdInput.value = '';
+                    doctorIdInput.value = '';
+                    if (balanceIndicator) balanceIndicator.innerHTML = '';
+                    recalculateTAccount();
+                }
+                renderMatches(query, false);
             });
+
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function () {
+                    searchInput.value = '';
+                    accountIdInput.value = '';
+                    doctorIdInput.value = '';
+                    if (balanceIndicator) balanceIndicator.innerHTML = '';
+                    dropdown.classList.add('d-none');
+                    recalculateTAccount();
+                    searchInput.focus();
+                });
+            }
+
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    if (!dropdown.classList.contains('d-none')) {
+                        dropdown.classList.add('d-none');
+                    } else {
+                        renderMatches(searchInput.value.trim().toLowerCase(), true);
+                        searchInput.focus();
+                    }
+                });
+            }
 
             // Close dropdown when clicking outside
             document.addEventListener('click', function (e) {
@@ -383,6 +457,16 @@
             }
         });
 
+        const debitCard = document.querySelector('.entry-side-card[data-side="debit"]');
+        const creditCard = document.querySelector('.entry-side-card[data-side="credit"]');
+        const debitAccId = (debitCard?.querySelector('.side-account-id')?.value || '').trim();
+        const debitDocId = (debitCard?.querySelector('.side-doctor-id')?.value || '').trim();
+        const creditAccId = (creditCard?.querySelector('.side-account-id')?.value || '').trim();
+        const creditDocId = (creditCard?.querySelector('.side-doctor-id')?.value || '').trim();
+
+        const hasBothAccounts = debitAccId !== '' && creditAccId !== '';
+        const isSameAccountSelected = hasBothAccounts && (`${debitAccId}:${debitDocId}` === `${creditAccId}:${creditDocId}`);
+
         const debitBadge = document.getElementById('debitSideTotalBadge');
         const creditBadge = document.getElementById('creditSideTotalBadge');
         const totalDebitText = document.getElementById('totalDebitText');
@@ -400,7 +484,15 @@
 
         const diff = Math.abs(totalDebit - totalCredit);
 
-        if (totalDebit > 0 && diff < 0.005) {
+        if (isSameAccountSelected) {
+            balanceBadge.className = 'badge bg-danger fs-6 px-3 py-2 rounded-pill shadow-sm';
+            balanceBadge.innerHTML = '<i class="fas fa-ban me-1"></i> لا يمكن اختيار نفس الحساب في الطرفين';
+            submitBtn.setAttribute('disabled', 'disabled');
+        } else if (!hasBothAccounts) {
+            balanceBadge.className = 'badge bg-warning text-dark fs-6 px-3 py-2 rounded-pill shadow-sm';
+            balanceBadge.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i> يرجى اختيار الحساب في الطرفين';
+            submitBtn.setAttribute('disabled', 'disabled');
+        } else if (totalDebit > 0 && diff < 0.005) {
             balanceBadge.className = 'badge bg-success fs-6 px-3 py-2 rounded-pill shadow-sm';
             balanceBadge.innerHTML = '<i class="fas fa-check-circle me-1"></i> متوازن 100% وجاهز للترحيل';
             submitBtn.removeAttribute('disabled');
@@ -442,7 +534,7 @@
         fetch(`{{ route('accounting.vouchers.tafqeet') }}?amount=${amount}`)
             .then(res => res.json())
             .then(data => {
-                if (data.success && data.words) {
+                if (data.words) {
                     document.getElementById('tafqeetDisplay').textContent = data.words;
                 }
             })

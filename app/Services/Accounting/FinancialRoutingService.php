@@ -4,6 +4,7 @@ namespace App\Services\Accounting;
 
 use App\Models\Accounting\Account;
 use App\Models\Accounting\AuditLog;
+use App\Models\Accounting\ClearingSyncItem;
 use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
@@ -638,7 +639,7 @@ class FinancialRoutingService
                 ]);
             }
 
-            // 3. السطر الدائن: إقفال في حساب مقبوضات المرضى الوسيط (2326111)
+            // 3. السطر الدائن: إقفال في حساب مقبوضات المرضى الوسيط (2326111) دائماً (المرحلة الأولى الموحدة)
             JournalEntryLine::create([
                 'journal_entry_id' => $entry->id,
                 'account_id' => $clearingAcc->id,
@@ -647,6 +648,9 @@ class FinancialRoutingService
                 'description' => "قيد وسيط أمانات ومقبوضات المريض ({$patientName}) - وصل: {$receiptNum}",
                 'patient_id' => $payment->patient_id,
             ]);
+
+            // 3-ب. المرحلة الثانية التلقائية: تحويل البنود المربوطة من الوسيط (2326111) إلى حساباتها في الشجرة فوراً
+            $this->postClearingTransferForPayment($payment, $entry, $clearingAcc, $totalAmount, $userId);
 
             // 4. مزامنة دفتر الخزينة المساعد (FinancialTransaction) تلقائياً للمقبوضات النقدية الفعلية
             $actualCashCollected = (float) $payment->amount;
@@ -674,6 +678,99 @@ class FinancialRoutingService
 
             return $entry;
         });
+    }
+
+    /**
+     * المرحلة الثانية: ترحيل قيد التحويل التلقائي من الوسيط (2326111) إلى حسابات الإيرادات المربوطة وأمانات الأطباء
+     */
+    public function postClearingTransferForPayment(
+        Payment $payment,
+        JournalEntry $receiptEntry,
+        Account $clearingAcc,
+        float $totalAmount,
+        ?int $userId = null
+    ): ?JournalEntry {
+        $alreadyCleared = JournalEntry::whereIn('reference_type', ['ClearingTransfer', 'ClearingReclassification'])
+            ->where('reference_id', $payment->id)
+            ->where('status', 'posted')
+            ->exists();
+
+        if ($alreadyCleared) {
+            return null;
+        }
+
+        $companyId = $receiptEntry->company_id ?? 1;
+        $creditLines = app(HospitalRevenueCatalogService::class)
+            ->decomposePaymentToCreditLines($payment, $totalAmount, $companyId);
+
+        $targetLines = array_values(array_filter(
+            $creditLines,
+            fn ($line) => (int) $line['account_id'] !== (int) $clearingAcc->id && (float) ($line['amount'] ?? 0) > 0
+        ));
+
+        if (empty($targetLines)) {
+            return null;
+        }
+
+        $transferTotal = round(array_sum(array_column($targetLines, 'amount')), 2);
+        if ($transferTotal <= 0) {
+            return null;
+        }
+
+        $receiptNum = $payment->receipt_number ?? "REC-{$payment->id}";
+        $patientName = $payment->patient?->name ?? 'غير محدد';
+
+        $transferEntry = JournalEntry::create([
+            'entry_number' => JournalEntry::generateEntryNumber(),
+            'date' => $receiptEntry->date,
+            'fiscal_year_id' => $receiptEntry->fiscal_year_id,
+            'fiscal_period_id' => $receiptEntry->fiscal_period_id,
+            'reference_type' => 'ClearingTransfer',
+            'reference_id' => $payment->id,
+            'description' => "تحويل وتوزيع إيرادات من الوسيط 2326111 - وصل ({$receiptNum}) - المريض: {$patientName}",
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by' => $userId ?? auth()->id(),
+            'company_id' => $companyId,
+        ]);
+
+        // الطرف المدين: تخفيض/إقفال الوسيط 2326111 بمقدار البنود الموزعة فقط
+        JournalEntryLine::create([
+            'journal_entry_id' => $transferEntry->id,
+            'account_id' => $clearingAcc->id,
+            'debit' => $transferTotal,
+            'credit' => 0.00,
+            'description' => "توزيع من حساب مقبوضات المرضى الوسيط - وصل: {$receiptNum}",
+            'patient_id' => $payment->patient_id,
+        ]);
+
+        // الأطراف الدائنة: كل خدمة لحسابها المربوط + حصة الطبيب
+        foreach ($targetLines as $tLine) {
+            JournalEntryLine::create([
+                'journal_entry_id' => $transferEntry->id,
+                'account_id' => $tLine['account_id'],
+                'cost_center_id' => $tLine['cost_center_id'],
+                'doctor_id' => $tLine['doctor_id'],
+                'debit' => 0.00,
+                'credit' => $tLine['amount'],
+                'description' => $tLine['description'],
+                'patient_id' => $payment->patient_id,
+            ]);
+
+            if (Schema::hasTable('acc_clearing_sync_items')) {
+                ClearingSyncItem::create([
+                    'company_id' => $companyId,
+                    'journal_entry_id' => $transferEntry->id,
+                    'payment_id' => $payment->id,
+                    'account_id' => $tLine['account_id'],
+                    'cost_center_id' => $tLine['cost_center_id'],
+                    'doctor_id' => $tLine['doctor_id'],
+                    'amount' => $tLine['amount'],
+                ]);
+            }
+        }
+
+        return $transferEntry;
     }
 
     /**
@@ -716,9 +813,9 @@ class FinancialRoutingService
                 }
             }
 
-            // 2. البحث عن القيد المحاسبي الأصلي في شجرة الحسابات لعكسه بدقة (المدين يصبح دائناً والدائن يصبح مديناً)
+            // 2. البحث عن قيد القبض الأصلي وقيد التحويل من الوسيط (إن وجد) لعكسهما معاً بدقة تامة
             $originalEntries = JournalEntry::with('lines')
-                ->where('reference_type', Payment::class)
+                ->whereIn('reference_type', [Payment::class, 'ClearingTransfer', 'ClearingReclassification'])
                 ->where('reference_id', $payment->id)
                 ->where('status', 'posted')
                 ->where('description', 'not like', 'قيد عكسي%')
@@ -778,6 +875,62 @@ class FinancialRoutingService
                 }
 
                 $lastReversalEntry = $revEntry;
+            }
+
+            // عكس بنود المزامنة المجمعة (ClearingSyncBatch) الخاصة بهذا الوصل فقط دون المساس ببقية وصولات الدفعة
+            if (Schema::hasTable('acc_clearing_sync_items')) {
+                $batchItems = ClearingSyncItem::with('journalEntry')
+                    ->where('payment_id', $payment->id)
+                    ->whereHas('journalEntry', fn ($q) => $q->where('reference_type', 'ClearingSyncBatch')->where('status', 'posted'))
+                    ->get();
+
+                $alreadyBatchRev = JournalEntry::where('reference_type', 'ClearingBatchItemReversal')
+                    ->where('reference_id', $payment->id)
+                    ->exists();
+
+                if ($batchItems->isNotEmpty() && ! $alreadyBatchRev) {
+                    $clearingAcc = $this->resolveClearingAccount();
+                    $batchTotal = round((float) $batchItems->sum('amount'), 2);
+                    if ($batchTotal > 0) {
+                        $batchRevEntry = JournalEntry::create([
+                            'entry_number' => JournalEntry::generateEntryNumber(),
+                            'date' => $now->toDateString(),
+                            'fiscal_year_id' => $fiscalYear?->id,
+                            'fiscal_period_id' => $fiscalPeriod?->id,
+                            'reference_type' => 'ClearingBatchItemReversal',
+                            'reference_id' => $payment->id,
+                            'description' => "قيد عكسي لبنود مزامنة سابقة للوصل ({$oldReceipt}) - {$actionLabel}",
+                            'status' => 'posted',
+                            'posted_at' => $now,
+                            'posted_by' => $userId ?? auth()->id(),
+                            'company_id' => $batchItems->first()->company_id ?? 1,
+                        ]);
+
+                        foreach ($batchItems as $bi) {
+                            JournalEntryLine::create([
+                                'journal_entry_id' => $batchRevEntry->id,
+                                'account_id' => $bi->account_id,
+                                'cost_center_id' => $bi->cost_center_id,
+                                'doctor_id' => $bi->doctor_id,
+                                'debit' => (float) $bi->amount,
+                                'credit' => 0.00,
+                                'description' => "عكس بند مزامنة - وصل ({$oldReceipt})",
+                                'patient_id' => $payment->patient_id,
+                            ]);
+                        }
+
+                        JournalEntryLine::create([
+                            'journal_entry_id' => $batchRevEntry->id,
+                            'account_id' => $clearingAcc->id,
+                            'debit' => 0.00,
+                            'credit' => $batchTotal,
+                            'description' => "إعادة تسوية الوسيط 2326111 بعد إبطال الوصل ({$oldReceipt})",
+                            'patient_id' => $payment->patient_id,
+                        ]);
+
+                        $lastReversalEntry = $batchRevEntry;
+                    }
+                }
             }
 
             return $lastReversalEntry;
@@ -867,7 +1020,7 @@ class FinancialRoutingService
                 'company_id' => $fiscalYear?->company_id ?? 1,
             ]);
 
-            // الطرف المدين: عكس وتخفيض حساب مقبوضات المرضى الوسيط (2326111)
+            // الطرف المدين: عكس وتخفيض حساب مقبوضات المرضى الوسيط (2326111) (تطابق تام مع قيد القبض الأول)
             JournalEntryLine::create([
                 'journal_entry_id' => $entry->id,
                 'account_id' => $clearingAcc->id,
@@ -899,6 +1052,119 @@ class FinancialRoutingService
                     'description' => "إلغاء مطالبة الجهة الضامنة للمريض ({$patientName}) بعد الاسترجاع - وصل: {$receiptNum}",
                     'patient_id' => $refundPayment->patient_id,
                 ]);
+            }
+
+            // إذا كان للوصل الأصلي قيد تحويل من الوسيط (ClearingTransfer)، نعكس حصته النسبية حتى يبقى الوسيط 2326111 متوازناً
+            $origPayment = ! empty($refundPayment->original_receipt_number)
+                ? Payment::where('receipt_number', $refundPayment->original_receipt_number)->first()
+                : null;
+
+            if ($origPayment) {
+                $origReceiptEntry = JournalEntry::with('lines')
+                    ->where('reference_type', Payment::class)
+                    ->where('reference_id', $origPayment->id)
+                    ->where('status', 'posted')
+                    ->where('description', 'not like', 'قيد عكسي%')
+                    ->latest('id')
+                    ->first();
+
+                $transferEntries = JournalEntry::with('lines')
+                    ->whereIn('reference_type', ['ClearingTransfer', 'ClearingReclassification'])
+                    ->where('reference_id', $origPayment->id)
+                    ->where('status', 'posted')
+                    ->get();
+
+                $transferCreditLines = $transferEntries->flatMap(fn ($te) => $te->lines->where('credit', '>', 0))->values();
+                $trackedEntryIds = $transferEntries->pluck('id')->all();
+
+                if (Schema::hasTable('acc_clearing_sync_items')) {
+                    $batchSyncItems = ClearingSyncItem::where('payment_id', $origPayment->id)
+                        ->whereNotIn('journal_entry_id', $trackedEntryIds)
+                        ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted'))
+                        ->get();
+
+                    foreach ($batchSyncItems as $bsi) {
+                        $transferCreditLines->push((object) [
+                            'account_id' => $bsi->account_id,
+                            'cost_center_id' => $bsi->cost_center_id,
+                            'doctor_id' => $bsi->doctor_id,
+                            'credit' => (float) $bsi->amount,
+                        ]);
+                    }
+                }
+
+                $origReceiptTotal = $origReceiptEntry ? (float) $origReceiptEntry->lines->sum('credit') : (float) ($origPayment->amount + $origPayment->insurance_share);
+
+                if ($transferCreditLines->isNotEmpty() && $origReceiptTotal > 0) {
+                    $ratio = min(1.0, $totalDebitClearing / $origReceiptTotal);
+                    $transferReversalTotal = round((float) $transferCreditLines->sum('credit') * $ratio, 2);
+
+                    if ($transferReversalTotal > 0) {
+                        $adjEntry = JournalEntry::create([
+                            'entry_number' => JournalEntry::generateEntryNumber(),
+                            'date' => $paymentDate->toDateString(),
+                            'fiscal_year_id' => $fiscalYear?->id,
+                            'fiscal_period_id' => $fiscalPeriod?->id,
+                            'reference_type' => 'ClearingTransferReversal',
+                            'reference_id' => $refundPayment->id,
+                            'description' => "عكس نسبي لتحويل الإيرادات من الوسيط - استرجاع وصل ({$receiptNum})",
+                            'status' => 'posted',
+                            'posted_at' => now(),
+                            'posted_by' => $userId ?? $refundPayment->cashier_id ?? auth()->id(),
+                            'company_id' => $fiscalYear?->company_id ?? 1,
+                        ]);
+
+                        $allocated = 0.0;
+                        $debits = [];
+                        $largestIdx = 0;
+                        $largestAmt = -1.0;
+
+                        foreach ($transferCreditLines as $idx => $tLine) {
+                            $portion = round((float) $tLine->credit * $ratio, 2);
+                            $debits[$idx] = [
+                                'account_id' => $tLine->account_id,
+                                'cost_center_id' => $tLine->cost_center_id,
+                                'doctor_id' => $tLine->doctor_id,
+                                'amount' => $portion,
+                            ];
+                            $allocated = round($allocated + $portion, 2);
+                            if ($portion > $largestAmt) {
+                                $largestAmt = $portion;
+                                $largestIdx = $idx;
+                            }
+                        }
+
+                        $diff = round($transferReversalTotal - $allocated, 2);
+                        if ($diff != 0.0 && isset($debits[$largestIdx])) {
+                            $debits[$largestIdx]['amount'] = round($debits[$largestIdx]['amount'] + $diff, 2);
+                        }
+
+                        foreach ($debits as $dLine) {
+                            if ($dLine['amount'] <= 0) {
+                                continue;
+                            }
+                            JournalEntryLine::create([
+                                'journal_entry_id' => $adjEntry->id,
+                                'account_id' => $dLine['account_id'],
+                                'cost_center_id' => $dLine['cost_center_id'],
+                                'doctor_id' => $dLine['doctor_id'],
+                                'debit' => $dLine['amount'],
+                                'credit' => 0.00,
+                                'description' => "تخفيض إيراد/أمانة بعد الاسترجاع - وصل: {$receiptNum}",
+                                'patient_id' => $refundPayment->patient_id,
+                            ]);
+                        }
+
+                        JournalEntryLine::create([
+                            'journal_entry_id' => $adjEntry->id,
+                            'account_id' => $clearingAcc->id,
+                            'debit' => 0.00,
+                            'credit' => $transferReversalTotal,
+                            'description' => "إعادة تسوية الوسيط 2326111 بعد الاسترجاع - وصل: {$receiptNum}",
+                            'patient_id' => $refundPayment->patient_id,
+                        ]);
+                    }
+                }
             }
 
             return $entry;

@@ -1693,6 +1693,7 @@ class SurgeryCashierController extends Controller
                     ->first()
                 : null;
 
+            $createdNewPayment = false;
             if ($existingPositivePayment) {
                 $payment = $existingPositivePayment;
                 $includedItemsOnly = array_values(array_filter(
@@ -1707,6 +1708,7 @@ class SurgeryCashierController extends Controller
                     ]);
                 }
             } else {
+                $createdNewPayment = false;
                 // إنشاء سجل الدفع
                 $payment = Payment::create([
                     'patient_id' => $surgery->patient_id,
@@ -1748,13 +1750,7 @@ class SurgeryCashierController extends Controller
                     'is_inclusive' => $isInclusive,
                     'paid_at' => Carbon::now(),
                 ]);
-
-                // توليد قيد المقبوضات المحاسبي اليومي في المنظومة المالية الموحدة
-                try {
-                    app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
-                } catch (\Throwable $e) {
-                    \Log::warning('Financial routing error for surgery payment #'.$payment->id.': '.$e->getMessage());
-                }
+                $createdNewPayment = true;
             }
 
             // تحديث مبالغ وحالة رسوم العملية والعمليات الإضافية
@@ -1974,6 +1970,15 @@ class SurgeryCashierController extends Controller
             }
 
             $surgery->update($surgeryUpdatesOnPay);
+
+            // توليد قيد المقبوضات المحاسبي + تحويل البنود غير المشمولة من الوسيط بعد ربط كافة الخدمات بالوصل
+            if (! empty($createdNewPayment)) {
+                try {
+                    app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($payment, $user->id);
+                } catch (\Throwable $e) {
+                    \Log::warning('Financial routing error for surgery payment #'.$payment->id.': '.$e->getMessage());
+                }
+            }
 
             // تحديث حالة الطلبات المرتبطة إذا تم الدفع الكامل
             if ($allPaid && $surgery->visit_id) {

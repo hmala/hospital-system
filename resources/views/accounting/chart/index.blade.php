@@ -26,11 +26,12 @@
         color: #1d4ed8 !important;
     }
 
-    /* Slide-over Details Drawer (rendered outside .main-content in modals stack) */
+    /* Centered Wide Account Details & Statements Modal (rendered outside .main-content in modals stack) */
     .coa-drawer-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.35);
+        background: rgba(15, 23, 42, 0.52);
+        backdrop-filter: blur(2px);
         z-index: 1052;
         opacity: 0;
         pointer-events: none;
@@ -42,20 +43,27 @@
     }
     .coa-drawer {
         position: fixed;
-        top: 0;
-        left: 0;
-        bottom: 0;
-        width: min(460px, 94vw);
+        top: 50%;
+        left: 50%;
+        width: min(1160px, 95vw);
+        max-height: 90vh;
+        max-height: 90dvh;
         background: #ffffff;
         z-index: 1053;
-        box-shadow: 8px 0 32px rgba(15, 23, 42, 0.16);
-        transform: translateX(-100%);
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        border-radius: 18px;
+        box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+        transform: translate(-50%, -46%) scale(0.96);
+        opacity: 0;
+        pointer-events: none;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
     }
     .coa-drawer.show {
-        transform: translateX(0);
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+        pointer-events: auto;
     }
 
     /* Fullscreen Flowchart Overlay (rendered directly under <body> in modals stack) */
@@ -262,6 +270,9 @@
             <button type="button" class="btn btn-outline-secondary btn-sm rounded-3 px-3 d-none" id="btnResetRoot">
                 <i class="fas fa-home me-1"></i> الأصول الرئيسية
             </button>
+            <a href="{{ route('accounting.chart.export') }}" class="btn btn-outline-success btn-sm rounded-3 px-3" title="تصدير دليل الحسابات والأرصدة">
+                <i class="fas fa-file-csv me-1"></i> تصدير Excel
+            </a>
             <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 shadow-sm d-flex align-items-center gap-2" id="btnOpenFullscreen">
                 <i class="fas fa-project-diagram"></i>
                 <span>وضع النافذة الكاملة (المخطط الشجري)</span>
@@ -305,10 +316,16 @@
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary rounded-3" id="btnFocusedDetails">
-                        <i class="fas fa-eye me-1"></i> تفاصيل ورصيد الأصل
+                        <i class="fas fa-eye me-1"></i> فتح الكشف والتفاصيل
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-dark rounded-3" id="btnFocusedFullscreen">
-                        <i class="fas fa-sitemap me-1"></i> عرض المسار في المخطط الكامل
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-dark rounded-3" id="btnFocusedPrintBalances">
+                        <i class="fas fa-print me-1"></i> كشف الأرصدة (لآخر فرع)
+                    </a>
+                    <a href="#" class="btn btn-sm btn-outline-success rounded-3" id="btnFocusedExportBalances">
+                        <i class="fas fa-file-excel me-1"></i> تصدير أرصدة Excel
+                    </a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" id="btnFocusedFullscreen">
+                        <i class="fas fa-sitemap me-1"></i> المخطط الكامل
                     </button>
                     <button type="button" class="btn btn-sm btn-success rounded-3" id="btnFocusedAddBranch">
                         <i class="fas fa-plus-circle me-1"></i> + إضافة فرع
@@ -338,22 +355,59 @@
 @endsection
 
 @push('modals')
-<!-- Slide-Over Details Drawer -->
+<!-- Large Centered Account Statement & Subtree Balances Modal -->
 <div class="coa-drawer-backdrop" id="detailsDrawerBackdrop"></div>
 <aside class="coa-drawer" id="detailsDrawer" dir="rtl" aria-hidden="true">
-    <div class="p-3 p-md-4 border-bottom d-flex justify-content-between align-items-center bg-light">
-        <div class="d-flex align-items-center gap-2">
+    <div class="px-4 py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 bg-light">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="badge bg-primary fs-6 font-monospace px-3 py-1 rounded-pill" id="detailCode">-</span>
+            <h5 class="fw-bold text-dark mb-0" id="detailName">اسم الحساب</h5>
             <span class="badge" id="detailPostableBadge">-</span>
         </div>
         <button type="button" class="btn-close" id="btnCloseDrawer" aria-label="إغلاق"></button>
     </div>
 
     <div class="p-3 p-md-4 overflow-auto flex-grow-1">
-        <h5 class="fw-bold text-dark mb-2" id="detailName">اسم الحساب</h5>
         <div class="small text-muted mb-3" id="detailChainText"></div>
 
-        <!-- Action Buttons inside Drawer -->
+        <!-- Date Range Filter + Statement / Subtree Print & Excel Bar -->
+        <div class="bg-light border rounded-4 p-3 mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1">من تاريخ:</label>
+                    <input type="date" class="form-control form-control-sm bg-white" id="detailFromDate">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1">إلى تاريخ:</label>
+                    <input type="date" class="form-control form-control-sm bg-white" id="detailToDate">
+                </div>
+                <div class="col-12 col-md-auto d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-primary rounded-3 px-3" id="btnDetailApplyFilter">
+                        <i class="fas fa-filter me-1"></i> عرض الفترة
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-2" id="btnDetailClearFilter" title="مسح التاريخ">
+                        <i class="fas fa-undo"></i>
+                    </button>
+                </div>
+
+                <div class="col-12 col-md d-flex flex-wrap justify-content-md-end gap-2 mt-2 mt-md-0">
+                    <a href="#" target="_blank" class="btn btn-sm btn-dark rounded-3 fw-semibold" id="btnDetailPrintBalances">
+                        <i class="fas fa-print me-1"></i> طباعة كشف الأرصدة
+                    </a>
+                    <a href="#" class="btn btn-sm btn-success rounded-3 fw-semibold" id="btnDetailExportBalances">
+                        <i class="fas fa-file-excel me-1"></i> إكسل أرصدة الشجرة
+                    </a>
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" id="btnDetailPrintStatement">
+                        <i class="fas fa-print me-1"></i> طباعة كشف الحركات
+                    </a>
+                    <a href="#" class="btn btn-sm btn-outline-success rounded-3 fw-semibold" id="btnDetailExportStatement">
+                        <i class="fas fa-file-excel me-1"></i> إكسل الحركات
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Management Action Buttons inside Modal -->
         <div class="d-flex flex-wrap gap-2 mb-3">
             <button type="button" class="btn btn-sm btn-success rounded-3 d-flex align-items-center gap-1 shadow-sm" id="btnAddSubAccount">
                 <i class="fas fa-plus-circle"></i>
@@ -363,6 +417,18 @@
                 <i class="fas fa-project-diagram"></i>
                 <span>عرض في المخطط الكامل</span>
             </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 d-flex align-items-center gap-1 d-none" id="btnEditAccountName">
+                <i class="fas fa-edit"></i>
+                <span>تعديل الاسم</span>
+            </button>
+            <form id="toggleActiveAccountForm" method="POST" action="" class="d-inline d-none">
+                @csrf
+                @method('PATCH')
+                <button type="submit" class="btn btn-sm rounded-3 d-flex align-items-center gap-1" id="btnToggleActiveAccount">
+                    <i class="fas fa-power-off"></i>
+                    <span id="btnToggleActiveLabel">إيقاف</span>
+                </button>
+            </form>
             <form id="deleteAccountForm" method="POST" action="" class="d-inline d-none" onsubmit="return confirm('هل أنت متأكد من حذف هذا الحساب الفرعي نهائياً من شجرة الحسابات؟');">
                 @csrf
                 @method('DELETE')
@@ -389,54 +455,101 @@
             </div>
         </div>
 
-        <div class="bg-light p-3 rounded-3 mb-3 border">
-            <div class="row g-2 small">
-                <div class="col-6">
-                    <span class="text-muted d-block">رتبة المستوى:</span>
-                    <span class="fw-semibold text-dark" id="detailLevel">-</span>
+        <!-- Account Info & 4 KPI Balance Cards -->
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-lg-3">
+                <div class="bg-light p-2 px-3 rounded-3 border h-100">
+                    <span class="text-muted small d-block">رصيد أول المدة</span>
+                    <div class="fw-bold font-monospace fs-6 text-secondary mt-1" id="detailOpeningBalance">0.00 د.ع</div>
                 </div>
-                <div class="col-6">
-                    <span class="text-muted d-block">طبيعة الحساب:</span>
-                    <span class="fw-semibold text-dark" id="detailNature">-</span>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="bg-light p-2 px-3 rounded-3 border h-100">
+                    <span class="text-muted small d-block">إجمالي المدين</span>
+                    <div class="fw-bold font-monospace fs-6 text-dark mt-1" id="detailPeriodDebit">0.00 د.ع</div>
                 </div>
-                <div class="col-6">
-                    <span class="text-muted d-block">النوع / التبويب:</span>
-                    <span class="fw-semibold text-dark" id="detailType">-</span>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="bg-light p-2 px-3 rounded-3 border h-100">
+                    <span class="text-muted small d-block">إجمالي الدائن</span>
+                    <div class="fw-bold font-monospace fs-6 text-dark mt-1" id="detailPeriodCredit">0.00 د.ع</div>
                 </div>
-                <div class="col-6">
-                    <span class="text-muted d-block">الحساب الأصل:</span>
-                    <span class="fw-semibold text-dark text-truncate d-block" id="detailParent">-</span>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="bg-primary bg-opacity-10 border border-primary border-opacity-25 rounded-3 p-2 px-3 h-100">
+                    <span class="text-primary small fw-semibold d-block">الرصيد الختامي / الحالي</span>
+                    <div class="fw-bold font-monospace fs-5 text-primary mt-1" id="detailBalance">0.00 د.ع</div>
                 </div>
             </div>
         </div>
 
-        <!-- Instant Balance Box -->
-        <div class="bg-primary bg-opacity-10 border border-primary border-opacity-25 rounded-3 p-3 mb-3 text-center">
-            <span class="text-muted small d-block">الرصيد الفعلي اللحظي للحساب</span>
-            <h3 class="fw-bold text-primary mb-0" id="detailBalance">0.00 د.ع</h3>
+        <div class="bg-light px-3 py-2 rounded-3 mb-3 border d-flex flex-wrap gap-4 small">
+            <div><span class="text-muted">المستوى:</span> <strong id="detailLevel">-</strong></div>
+            <div><span class="text-muted">الطبيعة:</span> <strong id="detailNature">-</strong></div>
+            <div><span class="text-muted">التبويب:</span> <strong id="detailType">-</strong></div>
+            <div><span class="text-muted">الحساب الأصل:</span> <strong id="detailParent">-</strong></div>
         </div>
 
-        <!-- Recent Transactions -->
-        <h6 class="fw-bold text-dark mb-2">
-            <i class="fas fa-history me-1 text-muted"></i> آخر الحركات المحاسبية المسجلة:
-        </h6>
-        <div class="table-responsive border rounded-3 overflow-hidden">
-            <table class="table table-sm table-hover mb-0 small text-center align-middle">
-                <thead class="table-light">
-                    <tr>
-                        <th>رقم القيد</th>
-                        <th>التاريخ</th>
-                        <th>البيان</th>
-                        <th>مدين</th>
-                        <th>دائن</th>
-                    </tr>
-                </thead>
-                <tbody id="detailTransactionsTable">
-                    <tr>
-                        <td colspan="5" class="text-muted py-3">لا توجد حركات مسجلة على هذا الحساب حالياً</td>
-                    </tr>
-                </tbody>
-            </table>
+        <!-- Tabs Switcher: Subtree Balances vs Detailed Ledger -->
+        <ul class="nav nav-pills gap-2 mb-3" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link active fw-semibold rounded-3 py-2 px-3" id="tabBtnBalances" data-detail-tab="balances">
+                    <i class="fas fa-sitemap me-1"></i> أرصدة الشجرة التدرجية (<span id="detailSubtreeCount">0</span>)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link fw-semibold rounded-3 py-2 px-3" id="tabBtnTransactions" data-detail-tab="transactions">
+                    <i class="fas fa-history me-1"></i> كشف الحركات والقيود (<span id="detailTxCount">0</span>)
+                </button>
+            </li>
+        </ul>
+
+        <!-- Pane 1: Hierarchical Subtree Balances -->
+        <div id="detailPaneBalances">
+            <div class="table-responsive border rounded-3 overflow-hidden" style="max-height: 370px; overflow-y: auto;">
+                <table class="table table-sm table-hover mb-0 small align-middle">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>الكود</th>
+                            <th>اسم الحساب / التدرج الشجري</th>
+                            <th class="text-center">المستوى</th>
+                            <th class="text-center">النوع</th>
+                            <th class="text-end">أول المدة</th>
+                            <th class="text-end">مدين</th>
+                            <th class="text-end">دائن</th>
+                            <th class="text-end">الرصيد الختامي</th>
+                            <th class="text-center">فتح</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailSubtreeTable"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Pane 2: Detailed Ledger Transactions -->
+        <div id="detailPaneTransactions" class="d-none">
+            <div id="detailTruncatedNote" class="alert alert-info py-2 px-3 small rounded-3 d-none mb-2"></div>
+            <div class="table-responsive border rounded-3 overflow-hidden" style="max-height: 370px; overflow-y: auto;">
+                <table class="table table-sm table-hover mb-0 small text-center align-middle">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>رقم القيد</th>
+                            <th>التاريخ</th>
+                            <th>الفرع</th>
+                            <th class="text-start">البيان / الوصف</th>
+                            <th>مركز الكلفة</th>
+                            <th class="text-end">مدين</th>
+                            <th class="text-end">دائن</th>
+                            <th class="text-end">الرصيد التراكمي</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailTransactionsTable">
+                        <tr>
+                            <td colspan="8" class="text-muted py-3">لا توجد حركات مسجلة على هذا الحساب حالياً</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </aside>
@@ -650,15 +763,51 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit Account Name -->
+<div class="modal fade" id="editAccountModal" tabindex="-1" aria-labelledby="editAccountModalLabel" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form id="editAccountForm" method="POST" action="">
+                @csrf
+                @method('PUT')
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold text-dark" id="editAccountModalLabel">
+                        <i class="fas fa-edit text-primary me-1"></i> تعديل اسم الحساب
+                    </h5>
+                    <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-3">
+                    <div class="alert alert-light border rounded-3 p-2 mb-3 small">
+                        <span class="text-muted">كود الحساب:</span>
+                        <strong class="font-monospace text-primary" id="editAccountCodeLabel">-</strong>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-dark">الاسم الجديد للحساب:</label>
+                        <input type="text" name="name" id="editAccountNameInput" class="form-control" required maxlength="255">
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3 px-3" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary rounded-3 px-4 shadow-sm">حفظ التعديل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endpush
 
 @push('scripts')
 <script>
     const ALL_ACCOUNTS = @json($treeAccounts);
     const DETAILS_URL_TEMPLATE = "{{ route('accounting.chart.details', ':id') }}";
+    const STATEMENT_URL_TEMPLATE = "{{ route('accounting.chart.statement', ':id') }}";
+    const EXPORT_LEDGER_URL_TEMPLATE = "{{ route('accounting.chart.export-ledger', ':id') }}";
     const SUGGEST_CODE_URL = "{{ route('accounting.chart.suggest-code') }}";
     const SPLIT_URL_TEMPLATE = "{{ route('accounting.chart.split', ':id') }}";
     const RECLASSIFY_LINE_URL_TEMPLATE = "{{ route('accounting.chart.reclassify-line', ':id') }}";
+    const UPDATE_URL_TEMPLATE = "{{ route('accounting.chart.update', ':id') }}";
+    const TOGGLE_URL_TEMPLATE = "{{ route('accounting.chart.toggle', ':id') }}";
     const DESTROY_URL_TEMPLATE = "{{ route('accounting.chart.destroy', ':id') }}";
     const CSRF_TOKEN = "{{ csrf_token() }}";
 
@@ -790,21 +939,27 @@
                 : '';
 
             const isBlockedFromBranch = acc.lines_count > 0;
+            const balVal = Number(acc.balance || 0);
+            const balFormatted = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(balVal) + ' د.ع';
 
             col.innerHTML = `
-                <div class="card h-100 rounded-4 border shadow-sm coa-card ${currentSelectedAccountId === acc.id ? 'is-selected' : ''}" data-account-id="${acc.id}">
+                <div class="card h-100 rounded-4 border shadow-sm coa-card ${!acc.is_active ? 'opacity-75 bg-light' : ''} ${currentSelectedAccountId === acc.id ? 'is-selected' : ''}" data-account-id="${acc.id}">
                     <div class="card-body d-flex flex-column justify-content-between p-3">
                         <div>
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <span class="badge ${hasChildren ? 'bg-primary' : (acc.is_postable ? 'bg-success' : 'bg-secondary')} font-monospace px-2 py-1 fs-6">
                                     ${escapeHtml(acc.code)}
                                 </span>
-                                <span class="badge bg-light text-muted border small">مستوى ${acc.level}</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    ${!acc.is_active ? '<span class="badge bg-danger">موقوف</span>' : ''}
+                                    <span class="badge bg-light text-muted border small">مستوى ${acc.level}</span>
+                                </div>
                             </div>
                             <h6 class="fw-bold text-dark mb-1">${escapeHtml(acc.name)}</h6>
                             ${chainText ? `<div class="small text-muted mb-2 text-truncate" title="${escapeHtml(chainText)}">${escapeHtml(chainText)}</div>` : ''}
-                            <div class="mt-2">
+                            <div class="mt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span class="badge ${badge.cls} small">${badge.text}</span>
+                                <span class="font-monospace small fw-bold ${balVal !== 0 ? 'text-primary' : 'text-muted'}">${balFormatted}</span>
                             </div>
                         </div>
 
@@ -931,11 +1086,64 @@
         document.getElementById('btnFocusedDetails').onclick = () => selectAccount(acc.id);
         document.getElementById('btnFocusedFullscreen').onclick = () => openFullscreenAt(acc.id);
         addBtn.onclick = () => openAddBranchModal(acc.id);
+
+        const stmtUrl = STATEMENT_URL_TEMPLATE.replace(':id', acc.id);
+        const expUrl = EXPORT_LEDGER_URL_TEMPLATE.replace(':id', acc.id);
+        document.getElementById('btnFocusedPrintBalances').href = `${stmtUrl}?mode=balances`;
+        document.getElementById('btnFocusedExportBalances').href = `${expUrl}?mode=balances`;
     }
 
     // ==========================================
-    // 2. DETAILS DRAWER & ADD BRANCH MODAL
+    // 2. LARGE CENTERED DETAILS & STATEMENTS MODAL
     // ==========================================
+    function switchDetailTab(tabName) {
+        const isBalances = tabName === 'balances';
+        document.getElementById('tabBtnBalances').classList.toggle('active', isBalances);
+        document.getElementById('tabBtnTransactions').classList.toggle('active', !isBalances);
+        document.getElementById('detailPaneBalances').classList.toggle('d-none', !isBalances);
+        document.getElementById('detailPaneTransactions').classList.toggle('d-none', isBalances);
+    }
+
+    document.querySelectorAll('[data-detail-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchDetailTab(btn.dataset.detailTab));
+    });
+
+    function buildDetailQueryParams() {
+        const params = new URLSearchParams();
+        const fd = document.getElementById('detailFromDate')?.value || '';
+        const td = document.getElementById('detailToDate')?.value || '';
+        if (fd) params.set('from_date', fd);
+        if (td) params.set('to_date', td);
+        return params;
+    }
+
+    function refreshDetailExportLinks(accountId) {
+        const baseStmt = STATEMENT_URL_TEMPLATE.replace(':id', accountId);
+        const baseExp = EXPORT_LEDGER_URL_TEMPLATE.replace(':id', accountId);
+        const q = buildDetailQueryParams();
+        const qStr = q.toString();
+        const sep = qStr ? `&${qStr}` : '';
+
+        document.getElementById('btnDetailPrintBalances').href = `${baseStmt}?mode=balances${sep}`;
+        document.getElementById('btnDetailExportBalances').href = `${baseExp}?mode=balances${sep}`;
+        document.getElementById('btnDetailPrintStatement').href = `${baseStmt}?mode=statement${sep}`;
+        document.getElementById('btnDetailExportStatement').href = `${baseExp}?mode=statement${sep}`;
+    }
+
+    document.getElementById('btnDetailApplyFilter').addEventListener('click', () => {
+        if (currentSelectedAccountId) {
+            selectAccount(currentSelectedAccountId, false);
+        }
+    });
+
+    document.getElementById('btnDetailClearFilter').addEventListener('click', () => {
+        document.getElementById('detailFromDate').value = '';
+        document.getElementById('detailToDate').value = '';
+        if (currentSelectedAccountId) {
+            selectAccount(currentSelectedAccountId, false);
+        }
+    });
+
     function openDrawer() {
         document.getElementById('detailsDrawerBackdrop').classList.add('show');
         document.getElementById('detailsDrawer').classList.add('show');
@@ -949,20 +1157,24 @@
     document.getElementById('btnCloseDrawer').addEventListener('click', closeDrawer);
     document.getElementById('detailsDrawerBackdrop').addEventListener('click', closeDrawer);
 
-    function selectAccount(accountId) {
+    function selectAccount(accountId, autoChooseTab = true) {
         currentSelectedAccountId = accountId;
 
         document.querySelectorAll('.coa-card').forEach(el => {
             el.classList.toggle('is-selected', Number(el.dataset.accountId) === accountId);
         });
 
-        const detailsUrl = DETAILS_URL_TEMPLATE.replace(':id', accountId);
+        const baseDetailsUrl = DETAILS_URL_TEMPLATE.replace(':id', accountId);
+        const qStr = buildDetailQueryParams().toString();
+        const detailsUrl = qStr ? `${baseDetailsUrl}?${qStr}` : baseDetailsUrl;
 
         fetch(detailsUrl)
             .then(res => res.json())
             .then(data => {
                 if (!data.success) return;
                 const acc = data.account;
+                const fmtMoney = val => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0) + ' د.ع';
+                const fmtNum = val => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0);
 
                 document.getElementById('detailCode').textContent = acc.code;
                 document.getElementById('detailName').textContent = acc.name;
@@ -981,6 +1193,7 @@
 
                 const chain = getAncestorChain(acc.id);
                 document.getElementById('detailChainText').textContent = chain.map(n => n.name).join(' ⬇ ');
+                refreshDetailExportLinks(acc.id);
 
                 const postableBadge = document.getElementById('detailPostableBadge');
                 if (acc.has_children) {
@@ -1015,6 +1228,41 @@
                     openFullscreenAt(acc.id);
                 };
 
+                const btnEditName = document.getElementById('btnEditAccountName');
+                if (btnEditName) {
+                    if (acc.can_edit_name) {
+                        btnEditName.classList.remove('d-none');
+                        btnEditName.onclick = () => {
+                            document.getElementById('editAccountForm').action = UPDATE_URL_TEMPLATE.replace(':id', acc.id);
+                            document.getElementById('editAccountCodeLabel').textContent = acc.code;
+                            document.getElementById('editAccountNameInput').value = acc.name;
+                            new bootstrap.Modal(document.getElementById('editAccountModal')).show();
+                        };
+                    } else {
+                        btnEditName.classList.add('d-none');
+                    }
+                }
+
+                const toggleForm = document.getElementById('toggleActiveAccountForm');
+                const btnToggle = document.getElementById('btnToggleActiveAccount');
+                const lblToggle = document.getElementById('btnToggleActiveLabel');
+                if (toggleForm && btnToggle && lblToggle) {
+                    if (acc.can_toggle_active) {
+                        toggleForm.action = TOGGLE_URL_TEMPLATE.replace(':id', acc.id);
+                        toggleForm.classList.remove('d-none');
+                        if (acc.is_active) {
+                            btnToggle.className = 'btn btn-sm btn-outline-warning text-dark rounded-3 d-flex align-items-center gap-1';
+                            lblToggle.textContent = 'إيقاف الحساب';
+                        } else {
+                            btnToggle.className = 'btn btn-sm btn-outline-success rounded-3 d-flex align-items-center gap-1';
+                            lblToggle.textContent = 'تفعيل الحساب';
+                        }
+                    } else {
+                        toggleForm.action = '';
+                        toggleForm.classList.add('d-none');
+                    }
+                }
+
                 const deleteForm = document.getElementById('deleteAccountForm');
                 const deleteBlockNote = document.getElementById('detailDeleteBlockNote');
                 const deleteBlockText = document.getElementById('detailDeleteBlockText');
@@ -1035,14 +1283,80 @@
                     }
                 }
 
-                document.getElementById('detailBalance').textContent =
-                    new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(acc.balance) + ' د.ع';
+                document.getElementById('detailOpeningBalance').textContent = fmtMoney(acc.opening_balance);
+                document.getElementById('detailPeriodDebit').textContent = fmtMoney(acc.period_debit);
+                document.getElementById('detailPeriodCredit').textContent = fmtMoney(acc.period_credit);
+                document.getElementById('detailBalance').textContent = fmtMoney(acc.closing_balance);
+
+                // Populate Subtree Balances Table
+                const subtreeRows = acc.subtree_balances || [];
+                document.getElementById('detailSubtreeCount').textContent = subtreeRows.length;
+                const subtreeTbody = document.getElementById('detailSubtreeTable');
+                if (subtreeRows.length > 0) {
+                    subtreeTbody.innerHTML = subtreeRows.map(row => {
+                        const pad = 8 + (Number(row.depth || 0) * 18);
+                        const rowCls = row.has_children ? 'table-light fw-bold' : '';
+                        const typeBadge = row.has_children
+                            ? `<span class="badge bg-primary bg-opacity-10 text-primary border">أصل (${row.children_count})</span>`
+                            : (row.is_postable
+                                ? '<span class="badge bg-success bg-opacity-10 text-success border">فرع نهائي</span>'
+                                : '<span class="badge bg-secondary bg-opacity-10 text-secondary border">تجميعي</span>');
+                        return `
+                            <tr class="${rowCls}">
+                                <td class="font-monospace fw-bold text-primary">${escapeHtml(row.code)}</td>
+                                <td style="padding-right:${pad}px;">
+                                    ${row.depth > 0 ? '<span class="text-muted me-1">↳</span>' : ''}
+                                    ${escapeHtml(row.name)}
+                                </td>
+                                <td class="text-center">${row.level}</td>
+                                <td class="text-center">${typeBadge}</td>
+                                <td class="text-end font-monospace">${fmtNum(row.opening_balance)}</td>
+                                <td class="text-end font-monospace text-dark">${fmtNum(row.period_debit)}</td>
+                                <td class="text-end font-monospace text-dark">${fmtNum(row.period_credit)}</td>
+                                <td class="text-end font-monospace fw-bold text-primary">${fmtNum(row.closing_balance)}</td>
+                                <td class="text-center">
+                                    ${row.id !== acc.id
+                                        ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-2" onclick="selectAccount(${row.id}, false)"><i class="fas fa-eye"></i></button>`
+                                        : '<span class="badge bg-primary">الحالي</span>'}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                } else {
+                    subtreeTbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">لا توجد حسابات تابعة</td></tr>';
+                }
+
+                // Populate Detailed Ledger Transactions Table
+                const txs = acc.recent_transactions || [];
+                document.getElementById('detailTxCount').textContent = acc.total_transactions_count ?? txs.length;
+                const truncNote = document.getElementById('detailTruncatedNote');
+                if (acc.is_truncated) {
+                    truncNote.textContent = `يتم عرض آخر ${txs.length} حركة داخل النافذة من أصل ${acc.total_transactions_count}. استخدم «طباعة كشف الحركات» أو «إكسل الحركات» لعرض السجل الكامل.`;
+                    truncNote.classList.remove('d-none');
+                } else {
+                    truncNote.classList.add('d-none');
+                }
 
                 const tbody = document.getElementById('detailTransactionsTable');
                 const siblings = acc.sibling_branches || [];
-                if (acc.recent_transactions && acc.recent_transactions.length > 0) {
+                if (txs.length > 0) {
                     tbody.innerHTML = '';
-                    acc.recent_transactions.forEach(t => {
+                    if ((acc.from_date || Number(acc.opening_balance || 0) !== 0) && !acc.is_truncated) {
+                        const openTr = document.createElement('tr');
+                        openTr.className = 'table-light fw-semibold';
+                        openTr.innerHTML = `
+                            <td>-</td>
+                            <td class="font-monospace text-muted">${escapeHtml(acc.from_date || '-')}</td>
+                            <td class="font-monospace">${escapeHtml(acc.code)}</td>
+                            <td class="text-start" colspan="2">رصيد أول المدة (ما قبل الفترة)</td>
+                            <td class="text-end">-</td>
+                            <td class="text-end">-</td>
+                            <td class="text-end font-monospace fw-bold text-primary">${fmtNum(acc.opening_balance)}</td>
+                        `;
+                        tbody.appendChild(openTr);
+                    }
+
+                    txs.forEach(t => {
                         const tr = document.createElement('tr');
                         let moveHtml = '';
                         if (!acc.has_children && siblings.length === 1) {
@@ -1059,31 +1373,53 @@
                             const opts = siblings.map(s => `<option value="${s.id}">${escapeHtml(s.code)} - ${escapeHtml(s.name)}</option>`).join('');
                             moveHtml = `
                                 <div class="mt-1 d-flex gap-1 align-items-center">
-                                    <select class="form-select form-select-sm py-0 px-1" style="font-size:10px;max-width:110px;" id="reclassSel_${t.id}">${opts}</select>
+                                    <select class="form-select form-select-sm py-0 px-1" style="font-size:10px;max-width:130px;" id="reclassSel_${t.id}">${opts}</select>
                                     <button type="button" class="btn btn-outline-primary py-0 px-1 rounded-2" style="font-size:10px;"
                                             onclick="const sel=document.getElementById('reclassSel_${t.id}'); reclassifyEntryLine(${t.id}, sel.value, sel.options[sel.selectedIndex].text, ${acc.id})">
                                         نقل
                                     </button>
                                 </div>
                             `;
-                        } else if (acc.has_children && t.account_code) {
-                            moveHtml = `<div><span class="badge bg-light text-secondary border font-monospace" style="font-size:9px;">${escapeHtml(t.account_code)}</span></div>`;
                         }
 
+                        const entryLink = t.print_url
+                            ? `<a href="${escapeHtml(t.print_url)}" target="_blank" class="badge bg-light text-primary border font-monospace text-decoration-none" title="فتح القيد">${escapeHtml(t.entry_number)}</a>`
+                            : `<span class="badge bg-light text-dark border font-monospace">${escapeHtml(t.entry_number)}</span>`;
+
                         tr.innerHTML = `
-                            <td><span class="badge bg-light text-dark border font-monospace">${escapeHtml(t.entry_number)}</span></td>
-                            <td class="text-muted small">${escapeHtml(t.date)}</td>
-                            <td class="text-start small" style="max-width: 165px;">
-                                <div class="text-truncate" title="${escapeHtml(t.description)}">${escapeHtml(t.description)}</div>
+                            <td>${entryLink}</td>
+                            <td class="text-muted small font-monospace">${escapeHtml(t.date)}</td>
+                            <td class="small">
+                                <span class="badge bg-light text-secondary border font-monospace">${escapeHtml(t.account_code)}</span>
+                                <div class="text-muted" style="font-size:10px;">${escapeHtml(t.account_name || '')}</div>
+                            </td>
+                            <td class="text-start small" style="max-width: 280px;">
+                                <div>${escapeHtml(t.description)}</div>
                                 ${moveHtml}
                             </td>
-                            <td class="text-success fw-semibold">${t.debit > 0 ? new Intl.NumberFormat('en-US').format(t.debit) : '-'}</td>
-                            <td class="text-danger fw-semibold">${t.credit > 0 ? new Intl.NumberFormat('en-US').format(t.credit) : '-'}</td>
+                            <td class="small text-muted">${escapeHtml(t.cost_center)}</td>
+                            <td class="text-end font-monospace text-success fw-semibold">${t.debit > 0 ? fmtNum(t.debit) : '-'}</td>
+                            <td class="text-end font-monospace text-danger fw-semibold">${t.credit > 0 ? fmtNum(t.credit) : '-'}</td>
+                            <td class="text-end font-monospace fw-bold text-primary">${fmtNum(t.running_balance)}</td>
                         `;
                         tbody.appendChild(tr);
                     });
+
+                    const totalTr = document.createElement('tr');
+                    totalTr.className = 'table-light fw-bold';
+                    totalTr.innerHTML = `
+                        <td colspan="5" class="text-end">إجمالي الفترة والرصيد الختامي:</td>
+                        <td class="text-end font-monospace text-success">${fmtNum(acc.period_debit)}</td>
+                        <td class="text-end font-monospace text-danger">${fmtNum(acc.period_credit)}</td>
+                        <td class="text-end font-monospace text-primary">${fmtNum(acc.closing_balance)}</td>
+                    `;
+                    tbody.appendChild(totalTr);
                 } else {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-muted py-3">لا توجد حركات مسجلة على هذا الحساب</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-muted py-3">لا توجد حركات مسجلة على هذا الحساب خلال هذه الفترة</td></tr>';
+                }
+
+                if (autoChooseTab) {
+                    switchDetailTab(acc.has_children ? 'balances' : 'transactions');
                 }
 
                 openDrawer();
@@ -1245,10 +1581,16 @@
     document.getElementById('btnFsFloatingClose').addEventListener('click', closeFullscreen);
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && document.getElementById('fullscreenOverlay').classList.contains('show')) {
-            const modalOpen = document.querySelector('.modal.show');
-            if (!modalOpen) {
-                closeFullscreen();
+        if (e.key === 'Escape') {
+            if (document.getElementById('detailsDrawer').classList.contains('show')) {
+                closeDrawer();
+                return;
+            }
+            if (document.getElementById('fullscreenOverlay').classList.contains('show')) {
+                const modalOpen = document.querySelector('.modal.show');
+                if (!modalOpen) {
+                    closeFullscreen();
+                }
             }
         }
     });

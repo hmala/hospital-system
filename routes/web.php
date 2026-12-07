@@ -1560,12 +1560,25 @@ Route::get('/storage/{path}', function (string $path) {
 Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(function () {
     // شجرة الحسابات
     Route::get('/chart-of-accounts', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'index'])->name('chart.index');
+    Route::get('/chart-of-accounts/export', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'exportCsv'])->name('chart.export');
     Route::get('/chart-of-accounts/details/{account}', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'getDetails'])->name('chart.details');
+    Route::get('/chart-of-accounts/{account}/statement', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'printStatement'])->name('chart.statement');
+    Route::get('/chart-of-accounts/{account}/export-ledger', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'exportLedger'])->name('chart.export-ledger');
     Route::get('/chart-of-accounts/suggest-code', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'suggestCode'])->name('chart.suggest-code');
     Route::post('/chart-of-accounts', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'store'])->name('chart.store');
+    Route::put('/chart-of-accounts/{account}', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'update'])->name('chart.update');
+    Route::patch('/chart-of-accounts/{account}/toggle', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'toggleActive'])->name('chart.toggle');
     Route::post('/chart-of-accounts/{account}/split', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'splitWithEntries'])->name('chart.split');
     Route::post('/chart-of-accounts/lines/{line}/reclassify', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'reclassifyLine'])->name('chart.reclassify-line');
     Route::delete('/chart-of-accounts/{account}', [\App\Http\Controllers\Accounting\ChartOfAccountsController::class, 'destroy'])->name('chart.destroy');
+
+    // ربط الخدمات والأقسام بشجرة الحسابات
+    Route::get('/revenue-mappings', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'index'])->name('revenue-mappings.index');
+    Route::post('/revenue-mappings/upsert', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'upsert'])->name('revenue-mappings.upsert');
+    Route::get('/revenue-mappings/retroactive-preview', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'previewRetroactiveClear'])->name('revenue-mappings.retroactive-preview');
+    Route::post('/revenue-mappings/retroactive-execute', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'executeRetroactiveClear'])->name('revenue-mappings.retroactive-execute');
+    Route::get('/revenue-mappings/migrate-preview', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'previewAccountMigration'])->name('revenue-mappings.migrate-preview');
+    Route::post('/revenue-mappings/migrate-execute', [\App\Http\Controllers\Accounting\RevenueMappingController::class, 'executeAccountMigration'])->name('revenue-mappings.migrate-execute');
 
     // مراكز التكلفة
     Route::get('/cost-centers', [\App\Http\Controllers\Accounting\CostCenterController::class, 'index'])->name('cost-centers.index');

@@ -2,23 +2,28 @@
 
 namespace App\Http\Controllers\Accounting;
 
+use App\Exports\AccountLedgerExport;
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\Account;
 use App\Models\Accounting\AuditLog;
 use App\Models\Accounting\CreditorCompany;
 use App\Models\Accounting\Currency;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\Accounting\RevenueMapping;
 use App\Models\Department;
 use App\Models\DoctorSettlement;
 use App\Models\Location;
 use App\Models\OperationTheater;
 use App\Models\SurgerySettlement;
 use App\Services\Accounting\FinancialRoutingService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ChartOfAccountsController extends Controller
 {
@@ -107,7 +112,11 @@ class ChartOfAccountsController extends Controller
             }
         }
 
-        return compact('creditorCompanies', 'departments', 'locations', 'theaters', 'doctorSettlements', 'settlements');
+        $revenueMappings = Schema::hasTable('acc_revenue_mappings')
+            ? RevenueMapping::where('is_active', true)->pluck('account_id')->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            : [];
+
+        return compact('creditorCompanies', 'departments', 'locations', 'theaters', 'doctorSettlements', 'settlements', 'revenueMappings');
     }
 
     /**
@@ -154,6 +163,10 @@ class ChartOfAccountsController extends Controller
             return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لارتباطه بشيت تصفية عملية جراحية محفوظ.'];
         }
 
+        if (isset($maps['revenueMappings'][$account->id])) {
+            return ['can_delete' => false, 'reason' => 'لا يمكن حذف هذا الحساب لارتباطه بقاعدة توجيه خدمات وإيرادات فعّالة.'];
+        }
+
         return ['can_delete' => true, 'reason' => null];
     }
 
@@ -169,8 +182,9 @@ class ChartOfAccountsController extends Controller
             ->get();
 
         $linkedMaps = $this->loadLinkedAccountMaps();
+        $balancesMap = Account::getCompanyBalancesMap(1);
 
-        $treeAccounts = $accounts->map(function (Account $acc) use ($linkedMaps) {
+        $treeAccounts = $accounts->map(function (Account $acc) use ($linkedMaps, $balancesMap) {
             $delCheck = $this->evaluateDeletionEligibility($acc, $linkedMaps);
 
             return [
@@ -182,8 +196,10 @@ class ChartOfAccountsController extends Controller
                 'account_type' => $acc->account_type,
                 'nature' => $acc->nature,
                 'is_postable' => $acc->is_postable && $acc->children_count === 0,
+                'is_active' => (bool) $acc->is_active,
                 'children_count' => $acc->children_count,
                 'lines_count' => $acc->lines_count,
+                'balance' => $balancesMap[$acc->id] ?? 0.0,
                 'can_delete' => $delCheck['can_delete'],
             ];
         })->values();
@@ -214,40 +230,23 @@ class ChartOfAccountsController extends Controller
         ));
     }
 
-    public function getDetails(Account $account): JsonResponse
+    public function getDetails(Request $request, Account $account): JsonResponse
     {
         $account->load(['parent', 'children'])
             ->loadCount(['children', 'lines']);
 
-        $balance = $account->getBalance();
+        [$fromDate, $toDate] = $this->normalizeDateRange(
+            $request->query('from_date'),
+            $request->query('to_date')
+        );
+
+        $statementData = $this->buildAccountStatementData($account, $fromDate, $toDate, 200);
+        $subtreeData = $this->buildSubtreeBalancesData($account, $fromDate, $toDate);
+
         $hasChildren = $account->children_count > 0;
         $hasTransactions = $account->lines_count > 0;
         $canPost = $account->is_postable && ! $hasChildren;
         $canAddBranch = ! $hasTransactions;
-
-        // Recent 30 transactions (if header/origin, aggregate actual tree descendants by parent_id)
-        $linesQuery = $hasChildren
-            ? JournalEntryLine::with(['entry', 'costCenter', 'account'])
-                ->whereIn('account_id', $account->getDescendantIds(true))
-            : $account->lines()->with(['entry', 'costCenter', 'account']);
-
-        $recentLines = $linesQuery
-            ->latest('id')
-            ->take(30)
-            ->get()
-            ->map(function ($line) {
-                return [
-                    'id' => $line->id,
-                    'account_code' => $line->account?->code,
-                    'entry_number' => $line->entry ? $line->entry->entry_number : '-',
-                    'date' => $line->entry ? $line->entry->date->format('Y-m-d') : '-',
-                    'description' => $line->description ?: ($line->entry ? $line->entry->description : ''),
-                    'cost_center' => $line->costCenter ? $line->costCenter->name : '-',
-                    'debit' => (float) $line->debit,
-                    'credit' => (float) $line->credit,
-                    'status' => $line->entry ? $line->entry->status : 'posted',
-                ];
-            });
 
         $siblingBranches = [];
         if ($account->parent_id && $canPost) {
@@ -266,6 +265,7 @@ class ChartOfAccountsController extends Controller
         }
 
         $deleteCheck = $this->evaluateDeletionEligibility($account);
+        $isProtected = in_array($account->code, self::PROTECTED_SYSTEM_CODES, true);
 
         return response()->json([
             'success' => true,
@@ -277,6 +277,9 @@ class ChartOfAccountsController extends Controller
                 'account_type' => $account->account_type,
                 'nature' => $account->nature,
                 'is_postable' => $canPost,
+                'is_active' => (bool) $account->is_active,
+                'can_edit_name' => $account->level >= 5 && ! $isProtected,
+                'can_toggle_active' => $account->level >= 5 && ! $hasChildren && ! $isProtected,
                 'has_children' => $hasChildren,
                 'has_transactions' => $hasTransactions,
                 'can_add_branch' => $canAddBranch,
@@ -292,11 +295,279 @@ class ChartOfAccountsController extends Controller
                 ] : null,
                 'children_count' => $account->children_count,
                 'lines_count' => $account->lines_count,
-                'balance' => $balance,
-                'recent_transactions' => $recentLines,
+                'balance' => $account->getBalance(),
+                'from_date' => $fromDate,
+                'to_date' => $toDate,
+                'opening_balance' => $statementData['opening_balance'],
+                'period_debit' => $statementData['period_debit'],
+                'period_credit' => $statementData['period_credit'],
+                'closing_balance' => $statementData['closing_balance'],
+                'total_transactions_count' => $statementData['total_count'],
+                'is_truncated' => $statementData['is_truncated'],
+                'recent_transactions' => $statementData['lines'],
+                'subtree_balances' => $subtreeData['rows'],
                 'sibling_branches' => $siblingBranches,
+                'statement_url' => route('accounting.chart.statement', $account->id),
+                'export_ledger_url' => route('accounting.chart.export-ledger', $account->id),
             ],
         ]);
+    }
+
+    /**
+     * طباعة كشف حساب أو كشف أرصدة الشجرة التدرجي من أي موضع في الشجرة
+     */
+    public function printStatement(Request $request, Account $account)
+    {
+        $mode = $request->query('mode') === 'balances' ? 'balances' : 'statement';
+        [$fromDate, $toDate] = $this->normalizeDateRange(
+            $request->query('from_date'),
+            $request->query('to_date')
+        );
+
+        $statementData = $this->buildAccountStatementData($account, $fromDate, $toDate);
+        $subtreeData = $this->buildSubtreeBalancesData($account, $fromDate, $toDate);
+
+        $summary = [
+            'opening_balance' => $statementData['opening_balance'],
+            'period_debit' => $statementData['period_debit'],
+            'period_credit' => $statementData['period_credit'],
+            'closing_balance' => $statementData['closing_balance'],
+        ];
+
+        return view('accounting.chart.statement-print', compact(
+            'account',
+            'mode',
+            'fromDate',
+            'toDate',
+            'statementData',
+            'subtreeData',
+            'summary'
+        ));
+    }
+
+    /**
+     * تصدير إكسل حقيقي (كشف الحركات أو كشف أرصدة الشجرة التدرجي) للحساب أو الفرع الحالي وكل ما تحته
+     */
+    public function exportLedger(Request $request, Account $account)
+    {
+        $mode = $request->query('mode') === 'balances' ? 'balances' : 'statement';
+        [$fromDate, $toDate] = $this->normalizeDateRange(
+            $request->query('from_date'),
+            $request->query('to_date')
+        );
+
+        $data = $mode === 'balances'
+            ? $this->buildSubtreeBalancesData($account, $fromDate, $toDate)
+            : $this->buildAccountStatementData($account, $fromDate, $toDate);
+
+        $prefix = $mode === 'balances' ? 'tree_balances_' : 'account_statement_';
+        $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', $account->code);
+        $filename = $prefix.$safeCode.'_'.now()->format('Y-m-d').'.xlsx';
+
+        return Excel::download(
+            new AccountLedgerExport($account, $mode, $data, $fromDate, $toDate),
+            $filename
+        );
+    }
+
+    /**
+     * تنقية وتوحيد مدى التاريخ (من - إلى)
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function normalizeDateRange(mixed $from, mixed $to): array
+    {
+        $fromDate = is_string($from) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) ? $from : null;
+        $toDate = is_string($to) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) ? $to : null;
+
+        if ($fromDate && $toDate && $fromDate > $toDate) {
+            [$fromDate, $toDate] = [$toDate, $fromDate];
+        }
+
+        return [$fromDate, $toDate];
+    }
+
+    /**
+     * بناء كشف الحركات والقيود التفصيلي للحساب (أو تجميعاً لكل فروع الأصل) مع رصيد أول المدة والرصيد التراكمي
+     */
+    private function buildAccountStatementData(Account $account, ?string $fromDate = null, ?string $toDate = null, ?int $limit = null): array
+    {
+        $targetIds = $account->getDescendantIds(true);
+        $openingBalance = $fromDate
+            ? round($account->getBalance(null, Carbon::parse($fromDate)->subDay()->toDateString()), 2)
+            : 0.0;
+
+        $lines = JournalEntryLine::query()
+            ->select('acc_journal_entry_lines.*')
+            ->join('acc_journal_entries', 'acc_journal_entries.id', '=', 'acc_journal_entry_lines.journal_entry_id')
+            ->whereIn('acc_journal_entry_lines.account_id', $targetIds)
+            ->where('acc_journal_entries.status', 'posted')
+            ->when($fromDate, fn ($q) => $q->where('acc_journal_entries.date', '>=', $fromDate))
+            ->when($toDate, fn ($q) => $q->where('acc_journal_entries.date', '<=', $toDate))
+            ->with(['entry', 'costCenter', 'account'])
+            ->orderBy('acc_journal_entries.date')
+            ->orderBy('acc_journal_entry_lines.id')
+            ->get();
+
+        $running = $openingBalance;
+        $periodDebit = 0.0;
+        $periodCredit = 0.0;
+        $formatted = [];
+
+        foreach ($lines as $line) {
+            $debit = (float) $line->debit;
+            $credit = (float) $line->credit;
+            $periodDebit += $debit;
+            $periodCredit += $credit;
+
+            $delta = $account->nature === 'debit' ? ($debit - $credit) : ($credit - $debit);
+            $running = round($running + $delta, 2);
+
+            $formatted[] = [
+                'id' => $line->id,
+                'entry_id' => $line->journal_entry_id,
+                'print_url' => $line->journal_entry_id ? route('accounting.vouchers.print', $line->journal_entry_id) : null,
+                'account_code' => $line->account?->code ?? $account->code,
+                'account_name' => $line->account?->name ?? $account->name,
+                'entry_number' => $line->entry ? $line->entry->entry_number : '-',
+                'date' => $line->entry ? $line->entry->date->format('Y-m-d') : '-',
+                'description' => $line->description ?: ($line->entry ? $line->entry->description : ''),
+                'cost_center' => $line->costCenter ? $line->costCenter->name : '-',
+                'debit' => $debit,
+                'credit' => $credit,
+                'running_balance' => $running,
+                'status' => $line->entry ? $line->entry->status : 'posted',
+            ];
+        }
+
+        $totalCount = count($formatted);
+        $isTruncated = $limit !== null && $totalCount > $limit;
+        if ($isTruncated) {
+            $formatted = array_slice($formatted, -$limit);
+        }
+
+        return [
+            'opening_balance' => $openingBalance,
+            'period_debit' => round($periodDebit, 2),
+            'period_credit' => round($periodCredit, 2),
+            'closing_balance' => round($running, 2),
+            'total_count' => $totalCount,
+            'is_truncated' => $isTruncated,
+            'lines' => $formatted,
+        ];
+    }
+
+    /**
+     * بناء كشف أرصدة الشجرة التدرجي من الحساب المحدد نزولاً إلى آخر فرع
+     */
+    private function buildSubtreeBalancesData(Account $root, ?string $fromDate = null, ?string $toDate = null): array
+    {
+        $descendantIds = $root->getDescendantIds(true);
+        $accounts = Account::whereIn('id', $descendantIds)
+            ->withCount(['children', 'lines'])
+            ->get()
+            ->keyBy('id');
+
+        $openingSums = collect();
+        if ($fromDate) {
+            $beforeDate = Carbon::parse($fromDate)->subDay()->toDateString();
+            $openingSums = JournalEntryLine::query()
+                ->selectRaw('acc_journal_entry_lines.account_id, COALESCE(SUM(acc_journal_entry_lines.debit), 0) as sum_debit, COALESCE(SUM(acc_journal_entry_lines.credit), 0) as sum_credit')
+                ->join('acc_journal_entries', 'acc_journal_entries.id', '=', 'acc_journal_entry_lines.journal_entry_id')
+                ->whereIn('acc_journal_entry_lines.account_id', $descendantIds)
+                ->where('acc_journal_entries.status', 'posted')
+                ->where('acc_journal_entries.date', '<=', $beforeDate)
+                ->groupBy('acc_journal_entry_lines.account_id')
+                ->get()
+                ->keyBy('account_id');
+        }
+
+        $periodSums = JournalEntryLine::query()
+            ->selectRaw('acc_journal_entry_lines.account_id, COALESCE(SUM(acc_journal_entry_lines.debit), 0) as sum_debit, COALESCE(SUM(acc_journal_entry_lines.credit), 0) as sum_credit')
+            ->join('acc_journal_entries', 'acc_journal_entries.id', '=', 'acc_journal_entry_lines.journal_entry_id')
+            ->whereIn('acc_journal_entry_lines.account_id', $descendantIds)
+            ->where('acc_journal_entries.status', 'posted')
+            ->when($fromDate, fn ($q) => $q->where('acc_journal_entries.date', '>=', $fromDate))
+            ->when($toDate, fn ($q) => $q->where('acc_journal_entries.date', '<=', $toDate))
+            ->groupBy('acc_journal_entry_lines.account_id')
+            ->get()
+            ->keyBy('account_id');
+
+        $openDebit = [];
+        $openCredit = [];
+        $perDebit = [];
+        $perCredit = [];
+
+        foreach ($accounts as $id => $acc) {
+            $oRow = $openingSums->get($id);
+            $pRow = $periodSums->get($id);
+            $openDebit[$id] = (float) ($oRow->sum_debit ?? 0);
+            $openCredit[$id] = (float) ($oRow->sum_credit ?? 0);
+            $perDebit[$id] = (float) ($pRow->sum_debit ?? 0);
+            $perCredit[$id] = (float) ($pRow->sum_credit ?? 0);
+        }
+
+        foreach ($accounts->sortByDesc('level') as $id => $acc) {
+            $parentId = $acc->parent_id;
+            if ($parentId && $accounts->has($parentId)) {
+                $openDebit[$parentId] += $openDebit[$id];
+                $openCredit[$parentId] += $openCredit[$id];
+                $perDebit[$parentId] += $perDebit[$id];
+                $perCredit[$parentId] += $perCredit[$id];
+            }
+        }
+
+        $childrenByParent = $accounts->groupBy(fn (Account $a) => (int) ($a->parent_id ?? 0));
+        $rows = [];
+
+        $walk = function (int $nodeId, int $depth) use (&$walk, &$rows, $accounts, $childrenByParent, $openDebit, $openCredit, $perDebit, $perCredit) {
+            /** @var Account|null $acc */
+            $acc = $accounts->get($nodeId);
+            if (! $acc) {
+                return;
+            }
+
+            $oD = $openDebit[$nodeId] ?? 0.0;
+            $oC = $openCredit[$nodeId] ?? 0.0;
+            $pD = $perDebit[$nodeId] ?? 0.0;
+            $pC = $perCredit[$nodeId] ?? 0.0;
+
+            $openBal = $acc->nature === 'debit' ? ($oD - $oC) : ($oC - $oD);
+            $delta = $acc->nature === 'debit' ? ($pD - $pC) : ($pC - $pD);
+            $closeBal = $openBal + $delta;
+
+            $rows[] = [
+                'id' => $acc->id,
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'level' => (int) $acc->level,
+                'depth' => $depth,
+                'nature' => $acc->nature,
+                'account_type' => $acc->account_type,
+                'is_postable' => $acc->is_postable && $acc->children_count === 0,
+                'has_children' => $acc->children_count > 0,
+                'is_active' => (bool) $acc->is_active,
+                'children_count' => (int) $acc->children_count,
+                'lines_count' => (int) $acc->lines_count,
+                'opening_balance' => round($openBal, 2),
+                'period_debit' => round($pD, 2),
+                'period_credit' => round($pC, 2),
+                'closing_balance' => round($closeBal, 2),
+            ];
+
+            $kids = $childrenByParent->get($nodeId, collect())
+                ->sort(fn (Account $a, Account $b) => strnatcasecmp($a->code, $b->code));
+
+            foreach ($kids as $child) {
+                $walk((int) $child->id, $depth + 1);
+            }
+        };
+
+        $walk((int) $root->id, 0);
+
+        return [
+            'rows' => $rows,
+        ];
     }
 
     public function suggestCode(Request $request): JsonResponse
@@ -332,12 +603,13 @@ class ChartOfAccountsController extends Controller
         }
 
         $nextSeq = $maxSeq + 1;
+        $companyId = $parent->company_id ?? 1;
         do {
             $nextCode = $parent->code.$nextSeq;
             $nextSeq++;
-        } while (Account::where('code', $nextCode)->exists());
+        } while (Account::where('company_id', $companyId)->where('code', $nextCode)->exists());
 
-        $level = min(strlen($nextCode), 6);
+        $level = $parent->level + 1;
         $isPostable = ($level >= 5);
 
         return response()->json([
@@ -354,7 +626,12 @@ class ChartOfAccountsController extends Controller
     {
         $validated = $request->validate([
             'parent_id' => 'required|exists:acc_accounts,id',
-            'code' => 'required|string|max:30|unique:acc_accounts,code',
+            'code' => [
+                'required',
+                'string',
+                'max:30',
+                Rule::unique('acc_accounts', 'code')->where('company_id', 1),
+            ],
             'name' => 'required|string|max:255',
         ], [
             'parent_id.required' => 'يجب اختيار الحساب الأصل.',
@@ -371,7 +648,7 @@ class ChartOfAccountsController extends Controller
             ]);
         }
 
-        $level = min(strlen($validated['code']), 6);
+        $level = $parent->level + 1;
         $isPostable = ($level >= 5);
 
         DB::transaction(function () use ($validated, $parent, $level, $isPostable) {
@@ -459,10 +736,23 @@ class ChartOfAccountsController extends Controller
      */
     public function splitWithEntries(Request $request, Account $account)
     {
+        $companyId = $account->company_id ?? 1;
+
         $validated = $request->validate([
-            'branch1_code' => 'required|string|max:30|unique:acc_accounts,code',
+            'branch1_code' => [
+                'required',
+                'string',
+                'max:30',
+                Rule::unique('acc_accounts', 'code')->where('company_id', $companyId),
+            ],
             'branch1_name' => 'required|string|max:255',
-            'branch2_code' => 'required|string|max:30|different:branch1_code|unique:acc_accounts,code',
+            'branch2_code' => [
+                'required',
+                'string',
+                'max:30',
+                'different:branch1_code',
+                Rule::unique('acc_accounts', 'code')->where('company_id', $companyId),
+            ],
             'branch2_name' => 'required|string|max:255',
             'target_branch' => 'required|in:1,2',
         ], [
@@ -481,16 +771,15 @@ class ChartOfAccountsController extends Controller
 
         $movedCount = 0;
 
-        DB::transaction(function () use ($account, $validated, &$movedCount) {
-            $companyId = $account->company_id ?? 1;
-
+        DB::transaction(function () use ($account, $validated, &$movedCount, $companyId) {
             $account->update(['is_postable' => false]);
+            $childLevel = $account->level + 1;
 
             $branch1 = Account::create([
                 'code' => $validated['branch1_code'],
                 'name' => $validated['branch1_name'],
                 'parent_id' => $account->id,
-                'level' => min(strlen($validated['branch1_code']), 6),
+                'level' => $childLevel,
                 'account_type' => $account->account_type,
                 'nature' => $account->nature,
                 'is_postable' => true,
@@ -502,7 +791,7 @@ class ChartOfAccountsController extends Controller
                 'code' => $validated['branch2_code'],
                 'name' => $validated['branch2_name'],
                 'parent_id' => $account->id,
-                'level' => min(strlen($validated['branch2_code']), 6),
+                'level' => $childLevel,
                 'account_type' => $account->account_type,
                 'nature' => $account->nature,
                 'is_postable' => true,
@@ -572,5 +861,131 @@ class ChartOfAccountsController extends Controller
 
         return redirect()->route('accounting.chart.index')
             ->with('success', "تم حذف الحساب الفرعي ({$code} - {$name}) من شجرة الحسابات بنجاح.");
+    }
+
+    /**
+     * تعديل اسم حساب فرعي (مستوى 5 فأعلى غير محمي برمجياً) مع توثيق التدقيق
+     */
+    public function update(Request $request, Account $account)
+    {
+        if ($account->level < 5 || in_array($account->code, self::PROTECTED_SYSTEM_CODES, true)) {
+            return back()->with('error', 'لا يمكن تعديل مسميات الحسابات الرئيسية أو الحسابات النظامية المحمية.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+        ], [
+            'name.required' => 'اسم الحساب مطلوب.',
+        ]);
+
+        $oldName = $account->name;
+        $newName = trim($validated['name']);
+
+        if ($oldName === $newName) {
+            return redirect()->route('accounting.chart.index')
+                ->with('info', 'لم يطرأ تغيير على اسم الحساب.');
+        }
+
+        DB::transaction(function () use ($account, $oldName, $newName) {
+            $account->update(['name' => $newName]);
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'update_account_name',
+                'auditable_type' => Account::class,
+                'auditable_id' => $account->id,
+                'old_values' => ['name' => $oldName],
+                'new_values' => ['name' => $newName],
+                'reason' => "تعديل اسم الحساب ({$account->code}) من ({$oldName}) إلى ({$newName})",
+                'ip_address' => request()?->ip(),
+            ]);
+        });
+
+        return redirect()->route('accounting.chart.index')
+            ->with('success', "تم تعديل اسم الحساب ({$account->code}) إلى ({$newName}) بنجاح.");
+    }
+
+    /**
+     * تفعيل أو إيقاف حساب فرعي نهائي (غير محمي برمجياً) لمنع التقييد الجديد عليه دون المساس بالقيود السابقة
+     */
+    public function toggleActive(Account $account)
+    {
+        if ($account->level < 5 || $account->children()->exists() || in_array($account->code, self::PROTECTED_SYSTEM_CODES, true)) {
+            return back()->with('error', 'لا يمكن إيقاف الحسابات الرئيسية أو المتفرعة أو الحسابات النظامية المحمية.');
+        }
+
+        if ($account->is_active && Schema::hasTable('acc_revenue_mappings') && RevenueMapping::where('account_id', $account->id)->where('is_active', true)->exists()) {
+            return back()->with('error', 'لا يمكن إيقاف هذا الحساب لارتباطه بقاعدة توجيه خدمات وإيرادات؛ يرجى تغيير الربط أولاً.');
+        }
+
+        $oldActive = (bool) $account->is_active;
+        $newActive = ! $oldActive;
+
+        DB::transaction(function () use ($account, $oldActive, $newActive) {
+            $account->update(['is_active' => $newActive]);
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'toggle_account_active',
+                'auditable_type' => Account::class,
+                'auditable_id' => $account->id,
+                'old_values' => ['is_active' => $oldActive],
+                'new_values' => ['is_active' => $newActive],
+                'reason' => ($newActive ? 'إعادة تفعيل' : 'إيقاف')." الحساب ({$account->code} - {$account->name})",
+                'ip_address' => request()?->ip(),
+            ]);
+        });
+
+        $statusLabel = $newActive ? 'تفعيل' : 'إيقاف';
+
+        return redirect()->route('accounting.chart.index')
+            ->with('success', "تم {$statusLabel} الحساب ({$account->code} - {$account->name}) بنجاح.");
+    }
+
+    /**
+     * تصدير دليل الحسابات الكامل مع الأرصدة الحالية بصيغة CSV متوافقة مع Excel العربي
+     */
+    public function exportCsv()
+    {
+        $accounts = Account::where('company_id', 1)
+            ->withCount('children')
+            ->orderBy('code')
+            ->get();
+
+        $balancesMap = Account::getCompanyBalancesMap(1);
+
+        $typeLabels = [
+            'asset' => 'أصول',
+            'liability' => 'التزامات',
+            'equity' => 'حقوق ملكية',
+            'expense' => 'استخدامات / مصروفات',
+            'revenue' => 'موارد / إيرادات',
+        ];
+
+        $filename = 'chart_of_accounts_'.now()->format('Y-m-d').'.csv';
+
+        return response()->streamDownload(function () use ($accounts, $balancesMap, $typeLabels) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['كود الحساب', 'اسم الحساب', 'المستوى', 'التبويب', 'الطبيعة', 'يقبل القيود', 'الحالة', 'الرصيد الحالي (د.ع)']);
+
+            foreach ($accounts as $acc) {
+                $isPostable = $acc->is_postable && $acc->children_count === 0;
+                fputcsv($out, [
+                    $acc->code,
+                    $acc->name,
+                    $acc->level,
+                    $typeLabels[$acc->account_type] ?? $acc->account_type,
+                    $acc->nature === 'debit' ? 'مدين' : 'دائن',
+                    $isPostable ? 'نعم (فرع نهائي)' : 'لا (تجميعي)',
+                    $acc->is_active ? 'فعّال' : 'موقوف',
+                    number_format((float) ($balancesMap[$acc->id] ?? 0), 2, '.', ''),
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 }
