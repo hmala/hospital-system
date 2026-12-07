@@ -376,6 +376,7 @@
             padding: 6px 8px;
             border: 1px solid #e2e8f0;
             font-size: 11.5px;
+            font-weight: 700;
             vertical-align: middle;
         }
         .demographic-table .lbl {
@@ -464,7 +465,7 @@
 
         .clinical-entry-text {
             font-size: 12.5px;
-            font-weight: 500;
+            font-weight: 700;
             color: #0f172a;
             line-height: 1.7;
             white-space: normal;
@@ -693,6 +694,7 @@
             }
             .clinical-entry-text {
                 font-size: 11.8px !important;
+                font-weight: 700 !important;
                 line-height: 1.65 !important;
             }
             .clean-table th, .clean-table td {
