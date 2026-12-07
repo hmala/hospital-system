@@ -3,9 +3,11 @@
     $roomsByFloor = $rc['rooms_by_floor'] ?? collect();
     $waitingList = $rc['waiting_surgeries'] ?? collect();
     $canAssignRoom = auth()->user() && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries'));
+    $canDragAssign = empty($readOnlyWaiting) && $canAssignRoom;
+    $isLargeCards = !empty($largeCards);
 @endphp
 
-<div class="room-calendar-shell">
+<div class="room-calendar-shell {{ $isLargeCards ? 'rc-cal-large' : '' }}">
     <style>
         .rc-cal-header {
             background: #f8fafc;
@@ -109,6 +111,51 @@
             transform: scale(1.03);
             box-shadow: 0 4px 12px rgba(13, 110, 253, 0.18);
         }
+        /* وضع الكارتات الكبيرة لشاشة الإشغال الكاملة */
+        .rc-cal-large .rc-cal-header {
+            padding: 10px 14px;
+            margin-bottom: 12px;
+        }
+        .rc-cal-large .rc-cal-tabs {
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .rc-cal-large .rc-cal-tab {
+            padding: 6px 16px;
+            font-size: 0.85rem;
+        }
+        .rc-cal-large .rc-cal-grid {
+            grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+            gap: 12px;
+        }
+        .rc-cal-large .rc-cal-cell {
+            min-height: 112px;
+            border-radius: 12px;
+            border-width: 1.5px;
+        }
+        .rc-cal-large .rc-cal-cell-top {
+            padding: 7px 10px;
+            font-size: 0.92rem;
+        }
+        .rc-cal-large .rc-cal-cell-body {
+            padding: 10px 10px;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+        .rc-cal-large .rc-dot {
+            width: 9px;
+            height: 9px;
+        }
+        @media (min-width: 768px) {
+            .rc-cal-large .rc-waiting-col {
+                width: 265px;
+                padding: 12px;
+            }
+        }
+        .rc-cal-large .rc-waiting-item {
+            padding: 8px 10px !important;
+            font-size: 0.82rem !important;
+        }
     </style>
 
     {{-- Calendar Top Bar --}}
@@ -121,9 +168,11 @@
                 <span class="fw-bold text-dark" style="font-size: 0.76rem;">{{ __('تقويم الغرف') }}</span>
                 <span class="text-muted" style="font-size: 0.64rem;">• {{ now()->translatedFormat('d M') }}</span>
             </div>
-            <a href="{{ route('inquiry.occupancy') }}" class="btn btn-outline-primary rounded-pill px-2 py-0 fw-semibold" style="font-size: 0.64rem;">
-                <i class="fas fa-expand-arrows-alt me-1"></i>{{ __('الشاشة الكاملة') }}
-            </a>
+            @if(!$isLargeCards)
+                <a href="{{ route('inquiry.occupancy') }}" class="btn btn-outline-primary rounded-pill px-2 py-0 fw-semibold" style="font-size: 0.64rem;">
+                    <i class="fas fa-expand-arrows-alt me-1"></i>{{ __('الشاشة الكاملة') }}
+                </a>
+            @endif
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1.5" style="font-size: 0.63rem;">
             <span class="d-inline-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-0.5 text-success fw-semibold">
@@ -193,7 +242,7 @@
                     @endphp
                     <div class="rc-cal-cell"
                          style="border-color: {{ $borderColor }};"
-                         @if($canAssignRoom && $st === 'available')
+                         @if($canDragAssign && $st === 'available')
                              data-drop-room-id="{{ $rm->id }}"
                              data-drop-room-number="{{ $rm->room_number }}"
                              ondragover="rcRoomDragOver(event)"
@@ -275,15 +324,15 @@
                         <div class="rc-waiting-item d-flex align-items-center gap-1.5 bg-white text-dark border border-warning rounded-2 px-2 py-1.5 fw-bold shadow-xs"
                              style="font-size: 0.73rem; line-height: 1.25; user-select: none;"
                              data-search-name="{{ mb_strtolower($wName) }}"
-                             @if($canAssignRoom)
+                             @if($canDragAssign)
                                  draggable="true"
                                  data-surgery-id="{{ $ws->id }}"
                                  data-patient-name="{{ $wName }}"
                                  ondragstart="rcPatientDragStart(event, this)"
                                  ondragend="rcPatientDragEnd(event, this)"
                              @endif
-                             title="{{ $canAssignRoom ? ($wName . ' — اسحب للغرفة الشاغرة') : $wName }}">
-                            @if($canAssignRoom)
+                             title="{{ $canDragAssign ? ($wName . ' — اسحب للغرفة الشاغرة') : $wName }}">
+                            @if($canDragAssign)
                                 <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.62rem;"></i>
                             @endif
                             <i class="fas fa-user-clock text-warning shrink-0" style="font-size: 0.68rem;"></i>
@@ -298,7 +347,7 @@
         @endif
     </div>
 
-    @if($canAssignRoom)
+    @if($canDragAssign)
         <form id="rcQuickAssignForm" method="POST" style="display: none;">
             @csrf
             <input type="hidden" name="room_id" id="rcQuickAssignRoomId" value="">

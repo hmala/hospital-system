@@ -78,17 +78,21 @@
         $hospitalNameAr = $hospital?->name ?: config('app.name', 'مستشفى الفيحاء الأهلي');
         $hospitalNameEn = $hospital?->name_en ?: 'Al-Fayhaa Hospital';
         $hospitalLogo = $hospital?->logo_url ?: asset('images/1.jpg');
-        $hospitalLogoSrc = $hospitalLogo;
-        if (!empty($hospital?->logo)) {
+        $hospitalLogoSrc = null;
+        if (! empty($hospital?->logo)) {
             $logoRel = ltrim($hospital->logo, '/');
-            if (file_exists(public_path($logoRel))) {
+            if (file_exists(public_path($logoRel)) && filesize(public_path($logoRel)) > 0) {
                 $ext = pathinfo(public_path($logoRel), PATHINFO_EXTENSION);
                 $hospitalLogoSrc = 'data:image/' . ($ext ?: 'jpeg') . ';base64,' . base64_encode(file_get_contents(public_path($logoRel)));
-            } elseif (file_exists(storage_path('app/public/' . $logoRel))) {
+            } elseif (file_exists(storage_path('app/public/' . $logoRel)) && filesize(storage_path('app/public/' . $logoRel)) > 0) {
                 $ext = pathinfo(storage_path('app/public/' . $logoRel), PATHINFO_EXTENSION);
                 $hospitalLogoSrc = 'data:image/' . ($ext ?: 'jpeg') . ';base64,' . base64_encode(file_get_contents(storage_path('app/public/' . $logoRel)));
             }
         }
+        if (! $hospitalLogoSrc && file_exists(public_path('images/1.jpg')) && filesize(public_path('images/1.jpg')) > 0) {
+            $hospitalLogoSrc = 'data:image/jpeg;base64,' . base64_encode(file_get_contents(public_path('images/1.jpg')));
+        }
+        $hospitalLogoSrc = $hospitalLogoSrc ?: $hospitalLogo;
 
         $statusLabel = match($surgery->status) {
             'completed' => __('مكتملة ومُغلقة'),
@@ -198,7 +202,7 @@
 
         .report-page {
             width: 210mm;
-            min-height: 275mm;
+            min-height: 280mm;
             margin: 0 auto 20px auto;
             background: #ffffff;
             padding: 7mm 9mm 6mm 9mm;
@@ -207,11 +211,20 @@
             box-sizing: border-box;
             border: 1px solid #cbd5e1;
             border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
 
         .report-content-wrapper {
             position: relative;
             z-index: 2;
+        }
+
+        .report-bottom-wrapper {
+            position: relative;
+            z-index: 2;
+            margin-top: auto;
         }
 
         /* 1. Official Header */
@@ -339,8 +352,8 @@
         .sec-head {
             background-color: #f1f5f9;
             border-bottom: 1px solid #cbd5e1;
-            padding: 3.5px 8px;
-            font-size: 9.5px;
+            padding: 6px 10px;
+            font-size: 11.5px;
             font-weight: 800;
             color: #005a9c;
             display: flex;
@@ -348,10 +361,10 @@
             justify-content: space-between;
         }
         .sec-head i {
-            margin-inline-end: 4px;
+            margin-inline-end: 5px;
         }
         .sec-body {
-            padding: 5px 8px;
+            padding: 10px 12px;
         }
 
         /* Demographic Table */
@@ -360,9 +373,9 @@
             border-collapse: collapse;
         }
         .demographic-table td {
-            padding: 3px 6px;
+            padding: 6px 8px;
             border: 1px solid #e2e8f0;
-            font-size: 9px;
+            font-size: 11.5px;
             vertical-align: middle;
         }
         .demographic-table .lbl {
@@ -394,65 +407,55 @@
         .team-col {
             flex: 1 1 20%;
             width: 20%;
-            padding: 4px 6px;
+            padding: 7px 8px;
             border-inline-end: 1px solid #e2e8f0;
             display: flex;
             flex-direction: column;
-            gap: 1px;
+            gap: 2px;
             box-sizing: border-box;
         }
         .team-col:last-child {
             border-inline-end: none;
         }
         .team-role {
-            font-size: 8px;
+            font-size: 9.5px;
             font-weight: 700;
             color: #64748b;
         }
         .team-name {
-            font-size: 9.5px;
+            font-size: 11.5px;
             font-weight: 800;
             color: #0f172a;
         }
 
         /* Clinical Notes & Details Box */
         .clinical-entry {
-            margin-bottom: 4px;
-            padding: 4px 7px;
-            border-radius: 3px;
-            border-right: 3px solid #cbd5e1;
-            background-color: #f8fafc;
+            margin-bottom: 8px;
+            padding: 6px 2px;
+            border: none;
+            border-radius: 0;
+            background-color: transparent;
         }
         [dir="ltr"] .clinical-entry {
-            border-right: none;
-            border-left: 3px solid #cbd5e1;
+            border: none;
         }
         .clinical-entry:last-child {
             margin-bottom: 0;
         }
-        .clinical-entry.entry-diagnosis {
-            border-color: #0284c7;
-            background-color: #f0f9ff;
-        }
-        .clinical-entry.entry-postop {
-            border-color: #d97706;
-            background-color: #fffbeb;
-        }
-        .clinical-entry.entry-anesthesia {
-            border-color: #059669;
-            background-color: #f0fdf4;
-        }
+        .clinical-entry.entry-diagnosis,
+        .clinical-entry.entry-postop,
+        .clinical-entry.entry-anesthesia,
         .clinical-entry.entry-plan {
-            border-color: #10b981;
-            background-color: #ecfdf5;
+            border: none;
+            background-color: transparent;
         }
         .clinical-entry-title {
-            font-size: 9px;
+            font-size: 11px;
             font-weight: 800;
-            margin-bottom: 2px;
+            margin-bottom: 5px;
             display: flex;
             align-items: center;
-            gap: 4px;
+            gap: 5px;
         }
         .entry-diagnosis .clinical-entry-title { color: #0369a1; }
         .entry-postop .clinical-entry-title { color: #b45309; }
@@ -460,9 +463,10 @@
         .entry-plan .clinical-entry-title { color: #065f46; }
 
         .clinical-entry-text {
-            font-size: 9.5px;
-            color: #1e293b;
-            line-height: 1.4;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #0f172a;
+            line-height: 1.7;
             white-space: normal;
             overflow-wrap: anywhere;
             word-break: break-word;
@@ -474,11 +478,24 @@
         .dual-grid {
             display: grid;
             grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            gap: 5.5px;
-            margin-bottom: 5.5px;
+            gap: 10px;
+            margin-bottom: 10px;
         }
         .dual-grid > * {
             min-width: 0;
+        }
+        .dual-grid > .sec-card {
+            min-height: 118mm;
+            display: flex;
+            flex-direction: column;
+        }
+        .dual-grid > .sec-card .sec-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .dual-grid > .sec-card .sec-body > .clinical-entry:last-child {
+            flex: 1;
         }
 
         /* Clean Data Tables */
@@ -613,7 +630,8 @@
                 padding: 0 !important;
                 margin: 0 !important;
                 width: 100% !important;
-                min-height: auto !important;
+                min-height: 284mm !important;
+                height: 284mm !important;
                 max-height: 287mm !important;
                 display: flex !important;
                 flex-direction: column !important;
@@ -634,49 +652,52 @@
                 margin-bottom: 3.5px !important;
             }
             .sec-card {
-                margin-bottom: 3px !important;
+                margin-bottom: 6px !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
             }
             .sec-head {
-                padding: 2px 6px !important;
-                font-size: 8.5px !important;
+                padding: 5px 9px !important;
+                font-size: 11px !important;
             }
             .sec-body {
-                padding: 3px 6px !important;
+                padding: 8px 10px !important;
             }
             .demographic-table td {
-                padding: 2px 4px !important;
-                font-size: 8px !important;
+                padding: 5px 7px !important;
+                font-size: 11px !important;
             }
             .team-col {
-                padding: 2px 4px !important;
+                padding: 6px 8px !important;
             }
             .team-role {
-                font-size: 7.5px !important;
+                font-size: 9px !important;
             }
             .team-name {
-                font-size: 8.5px !important;
+                font-size: 11px !important;
             }
             .dual-grid {
-                gap: 3.5px !important;
-                margin-bottom: 3px !important;
+                gap: 8px !important;
+                margin-bottom: 8px !important;
+            }
+            .dual-grid > .sec-card {
+                min-height: 118mm !important;
             }
             .clinical-entry {
-                padding: 2px 5px !important;
-                margin-bottom: 2px !important;
+                padding: 8px 10px !important;
+                margin-bottom: 6px !important;
             }
             .clinical-entry-title {
-                font-size: 8px !important;
-                margin-bottom: 1px !important;
+                font-size: 10.5px !important;
+                margin-bottom: 4px !important;
             }
             .clinical-entry-text {
-                font-size: 8px !important;
-                line-height: 1.3 !important;
+                font-size: 11.8px !important;
+                line-height: 1.65 !important;
             }
             .clean-table th, .clean-table td {
-                padding: 1.8px 4px !important;
-                font-size: 7.8px !important;
+                padding: 3px 5px !important;
+                font-size: 8.8px !important;
             }
             .auth-container {
                 margin-top: 2.5px !important;
@@ -1015,6 +1036,9 @@
                     </div>
                 @endif
 
+            </div>
+
+            <div class="report-bottom-wrapper">
                 <!-- 11. Official Signatures & Seal Block -->
                 <div class="auth-container">
                     <div class="auth-box">
@@ -1065,7 +1089,6 @@
                         <span><i class="fas fa-clock me-1"></i> {{ __('طُبع بتاريخ:') }} {{ now()->format('Y-m-d H:i') }}</span>
                     </div>
                 </div>
-
             </div>
         </div>
     </div>
