@@ -125,9 +125,6 @@
                         @php $isAcctSettled = (bool) ($statement['is_settled'] ?? true); @endphp
                         @if($isAcctSettled)
                             <div class="d-flex gap-2">
-                                <button type="submit" form="acct_print_form" class="btn btn-dark btn-sm fw-bold">
-                                    <i class="fas fa-print me-1"></i> طباعة رسمية
-                                </button>
                                 @can('export statistics')
                                     <a href="{{ route('statistics.patient-account.export', array_merge(request()->query(), ['patient_id' => $patientId])) }}" class="btn btn-outline-success btn-sm fw-bold">
                                         <i class="fas fa-file-excel me-1"></i> Excel
