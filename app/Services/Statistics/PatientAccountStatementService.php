@@ -90,8 +90,8 @@ class PatientAccountStatementService
                 'request',
                 'requests',
                 'emergency',
-                'visitExtraServices.extraService:id,name',
-                'surgeryExtraServices.extraService:id,name',
+                'visitExtraServices.service:id,name',
+                'surgeryExtraServices.service:id,name',
                 'cashier:id,name',
             ])
             ->where('patient_id', $patientId)
@@ -271,13 +271,13 @@ class PatientAccountStatementService
 
         if (empty($services)) {
             foreach ($payment->visitExtraServices as $ves) {
-                $name = $ves->extraService?->name ?? $ves->service_name ?? '';
+                $name = $ves->name ?: ($ves->service?->name ?? '');
                 if ($name !== '') {
                     $services[] = $name;
                 }
             }
             foreach ($payment->surgeryExtraServices as $ses) {
-                $name = $ses->extraService?->name ?? $ses->service_name ?? '';
+                $name = $ses->name ?: ($ses->service?->name ?? '');
                 if ($name !== '') {
                     $services[] = $name;
                 }
