@@ -106,7 +106,7 @@
     <!-- خريطة الغرف (كالندر) مباشرة بدون تبويبات -->
     <div class="card border-0 shadow-sm" style="border-radius: 12px;">
         <div class="card-body p-3">
-            @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true, 'largeCards' => true, 'readOnlyWaiting' => true])
+            @include('inquiry.partials.room-calendar-grid', ['roomCalendar' => $roomCalendar, 'showActions' => true, 'largeCards' => true])
         </div>
     </div>
 </div>
