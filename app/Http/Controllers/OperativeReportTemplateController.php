@@ -27,6 +27,10 @@ class OperativeReportTemplateController extends Controller
     {
         $this->authorizeTemplateManagement();
 
+        if (OperativeReportTemplate::count() === 0) {
+            (new \Database\Seeders\OperativeReportTemplateSeeder)->run();
+        }
+
         $search = trim((string) $request->input('search', ''));
         $status = $request->input('status', 'all');
         $category = trim((string) $request->input('category', ''));

@@ -1399,7 +1399,7 @@
                                 @if($canManageExtraServices)
                                     <form action="{{ route('surgeries.extra-services.add', $surgery) }}" method="POST" class="row g-2 align-items-end mb-2 p-2 rounded-3 bg-light border" onsubmit="if (!document.getElementById('surgery_extra_service_id').value) { const s = document.getElementById('extra_service_search'); if (s) { s.focus(); s.click(); } return false; }">
                                         @csrf
-                                        <div class="col-md-5">
+                                        <div class="col-md-4">
                                             <label for="extra_service_search" class="form-label small fw-bold text-dark mb-1">{{ __('الخدمة من دليل الخدمات') }}</label>
                                             <div class="position-relative" id="extraServiceAutocompleteWrapper">
                                                 <input type="hidden" name="service_id" id="surgery_extra_service_id" value="">
@@ -1416,11 +1416,20 @@
                                                 <div id="extraServicesMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.82rem;"></div>
                                             </div>
                                         </div>
-                                        <div class="col-md-2">
+                                        <div class="col-md-3 d-none" id="extraServicePediatricianWrapper">
+                                            <label for="surgery_extra_service_pediatrician" class="form-label small fw-bold text-primary mb-1">{{ __('اختر طبيب الأطفال') }} <span class="text-danger">*</span></label>
+                                            <select name="pediatrician_doctor_id" id="surgery_extra_service_pediatrician" class="form-select form-select-sm border-info">
+                                                <option value="">{{ __('-- اختر طبيب الأطفال --') }}</option>
+                                                @foreach($pediatricDoctors ?? [] as $pedDoc)
+                                                    <option value="{{ $pedDoc->id }}">{{ $pedDoc->user?->name ?? 'طبيب #' . $pedDoc->id }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-md-1">
                                             <label for="surgery_extra_service_qty" class="form-label small fw-bold text-dark mb-1">{{ __('الكمية') }}</label>
                                             <input type="number" name="quantity" id="surgery_extra_service_qty" class="form-control form-control-sm" value="1" min="1" required>
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-md-2">
                                             <label for="surgery_extra_service_notes" class="form-label small fw-bold text-dark mb-1">{{ __('ملاحظات') }}</label>
                                             <input type="text" name="notes" id="surgery_extra_service_notes" class="form-control form-control-sm" maxlength="500" placeholder="{{ __('اختياري...') }}">
                                         </div>
@@ -3183,6 +3192,17 @@
         const clearBtn = document.getElementById('clearExtraServiceBtn');
         const toggleBtn = document.getElementById('toggleExtraServiceMenuBtn');
         const wrapper = document.getElementById('extraServiceAutocompleteWrapper');
+        const pedWrapper = document.getElementById('extraServicePediatricianWrapper');
+        const pedSelect = document.getElementById('surgery_extra_service_pediatrician');
+
+        function togglePediatricianField(serviceName) {
+            if (!pedWrapper || !pedSelect) return;
+            const n = (serviceName || '').trim();
+            const isPed = n.includes('طبيب') && n.includes('طفال');
+            pedWrapper.classList.toggle('d-none', !isPed);
+            pedSelect.required = isPed;
+            if (!isPed) pedSelect.value = '';
+        }
 
         if (!searchInput || !hiddenIdInput || !menu) return;
 
@@ -3213,6 +3233,7 @@
                     hiddenIdInput.value = this.getAttribute('data-id');
                     searchInput.value = this.getAttribute('data-name');
                     if (priceInput) priceInput.value = this.getAttribute('data-price');
+                    togglePediatricianField(this.getAttribute('data-name'));
                     if (clearBtn) clearBtn.classList.remove('d-none');
                     menu.style.display = 'none';
                 });
@@ -3223,6 +3244,7 @@
         searchInput.addEventListener('focus', () => renderExtraServiceOptions(searchInput.value));
         searchInput.addEventListener('input', () => {
             hiddenIdInput.value = '';
+            togglePediatricianField('');
             if (clearBtn) clearBtn.classList.toggle('d-none', !searchInput.value.trim());
             renderExtraServiceOptions(searchInput.value);
         });
@@ -3241,6 +3263,7 @@
             clearBtn.addEventListener('click', () => {
                 hiddenIdInput.value = '';
                 searchInput.value = '';
+                togglePediatricianField('');
                 if (priceInput) priceInput.value = '';
                 clearBtn.classList.add('d-none');
                 renderExtraServiceOptions('');

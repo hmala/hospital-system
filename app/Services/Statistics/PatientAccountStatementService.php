@@ -11,6 +11,15 @@ use Illuminate\Support\Collection;
 
 class PatientAccountStatementService
 {
+    private function excludeReportIssuanceReceipts($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('payment_type', '!=', 'other')
+                ->orWhereNull('description')
+                ->orWhere('description', 'not like', 'إصدار تقرير%');
+        });
+    }
+
     /**
      * List surgery patients who have non-voided surgery payments within the given period.
      */
@@ -19,14 +28,16 @@ class PatientAccountStatementService
         $start = $from->copy()->startOfDay();
         $end = $to->copy()->endOfDay();
 
-        $rows = Payment::query()
-            ->selectRaw('patient_id, COUNT(*) as receipts_count, SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE amount END) as total_paid, MAX(paid_at) as last_paid_at')
+        $rowsQuery = Payment::query()
+            ->selectRaw('patient_id, COUNT(*) as receipts_count, SUM(amount) as total_paid, MAX(paid_at) as last_paid_at')
             ->whereNull('voided_at')
             ->whereNotNull('paid_at')
             ->where('payment_method', '!=', 'pending')
             ->whereNotNull('patient_id')
             ->when($paymentType && $paymentType !== 'all', fn ($q) => $q->where('payment_type', $paymentType))
-            ->whereBetween('paid_at', [$start, $end])
+            ->whereBetween('paid_at', [$start, $end]);
+
+        $rows = $this->excludeReportIssuanceReceipts($rowsQuery)
             ->groupBy('patient_id')
             ->orderByDesc('last_paid_at')
             ->limit($limit)
@@ -81,7 +92,7 @@ class PatientAccountStatementService
             return null;
         }
 
-        $payments = Payment::query()
+        $paymentsQuery = Payment::query()
             ->with([
                 'surgery.doctor.user:id,name',
                 'surgery.surgicalOperation:id,name',
@@ -99,7 +110,9 @@ class PatientAccountStatementService
             ->whereNotNull('paid_at')
             ->where('payment_method', '!=', 'pending')
             ->when($paymentType && $paymentType !== 'all', fn ($q) => $q->where('payment_type', $paymentType))
-            ->whereBetween('paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->whereBetween('paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()]);
+
+        $payments = $this->excludeReportIssuanceReceipts($paymentsQuery)
             ->orderBy('paid_at')
             ->orderBy('id')
             ->get();
@@ -142,7 +155,7 @@ class PatientAccountStatementService
                 $rowDateObj = $payment->paid_at ?? $payment->created_at;
             }
 
-            $amount = (float) ($payment->total_amount > 0 ? $payment->total_amount : $payment->amount);
+            $amount = (float) $payment->amount;
 
             if (! isset($groups[$groupKey])) {
                 $groups[$groupKey] = [
@@ -165,6 +178,7 @@ class PatientAccountStatementService
                 'payment_method_label' => $this->translatePaymentMethod((string) ($payment->payment_method ?? 'cash')),
                 'service_name' => $serviceLabel,
                 'paid_services' => $this->extractPaidServices($payment, $serviceLabel),
+                'paid_service_items' => $this->extractPaidServiceItems($payment, $serviceLabel, $amount),
                 'description' => trim((string) ($payment->description ?? '')),
                 'cashier_name' => $payment->cashier?->name ?? 'غير محدد',
                 'amount' => $amount,
@@ -256,6 +270,55 @@ class PatientAccountStatementService
             'extra_service', 'extra_services' => 'خدمات إضافية',
             default => $type !== '' ? $type : 'أخرى',
         };
+    }
+
+    /**
+     * Extract non-zero itemized services with their individual amounts for detailed printing.
+     *
+     * @return array<int, array{name: string, amount: float}>
+     */
+    private function extractPaidServiceItems(Payment $payment, string $fallbackLabel, float $receiptAmount): array
+    {
+        $items = [];
+
+        foreach ($payment->getItemizedBreakdown() as $item) {
+            $name = trim((string) ($item['name'] ?? ''));
+            $price = (float) ($item['price'] ?? 0);
+            if ($name !== '') {
+                $items[] = [
+                    'name' => $name,
+                    'amount' => $price,
+                ];
+            }
+        }
+
+        if (empty($items)) {
+            foreach ($payment->visitExtraServices as $ves) {
+                $name = trim((string) ($ves->name ?: ($ves->service?->name ?? '')));
+                $price = (float) ($ves->total_price ?? $ves->price ?? 0);
+                if ($name !== '') {
+                    $items[] = ['name' => $name, 'amount' => $price];
+                }
+            }
+            foreach ($payment->surgeryExtraServices as $ses) {
+                $name = trim((string) ($ses->name ?: ($ses->service?->name ?? '')));
+                $price = (float) ($ses->total_price ?? $ses->price ?? 0);
+                if ($name !== '') {
+                    $items[] = ['name' => $name, 'amount' => $price];
+                }
+            }
+        }
+
+        if (empty($items)) {
+            $items[] = [
+                'name' => $fallbackLabel,
+                'amount' => $receiptAmount,
+            ];
+        } elseif (count($items) === 1) {
+            $items[0]['amount'] = $receiptAmount;
+        }
+
+        return $items;
     }
 
     private function extractPaidServices(Payment $payment, string $fallbackLabel): array

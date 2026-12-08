@@ -1047,6 +1047,16 @@ class SurgeryController extends Controller
             ->orderBy('title_en')
             ->get(['id', 'title_en', 'title_ar', 'category', 'surgical_operation_id', 'body']);
 
+        $pediatricDoctors = Doctor::with(['user:id,name', 'department:id,name'])
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->where('specialization', 'like', '%طفال%')
+                    ->orWhereHas('department', fn ($dq) => $dq->where('name', 'like', '%طفال%'));
+            })
+            ->get()
+            ->sortBy(fn ($d) => optional($d->user)->name ?? '')
+            ->values();
+
         return view('surgeries.show', compact(
             'surgery',
             'patients',
@@ -1070,7 +1080,8 @@ class SurgeryController extends Controller
             'theaterAttendants',
             'occupiedSurgeriesForSwap',
             'availableExtraServices',
-            'operativeReportTemplates'
+            'operativeReportTemplates',
+            'pediatricDoctors'
         ));
     }
 
@@ -3640,6 +3651,7 @@ class SurgeryController extends Controller
 
         $validated = $request->validate([
             'service_id' => 'required|exists:hospital_extra_services,id',
+            'pediatrician_doctor_id' => 'nullable|exists:doctors,id',
             'quantity' => 'nullable|integer|min:1',
             'service_price' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string|max:500',
@@ -3649,6 +3661,20 @@ class SurgeryController extends Controller
         if (! $catalogService->available_in_surgery && ! $isAdmin && ! ($user && $user->can('process surgery payments'))) {
             return redirect()->back()->with('error', 'هذه الخدمة غير مفعّلة للإضافة من قسم العمليات.');
         }
+
+        $isPediatricianService = str_contains($catalogService->name, 'طبيب') && str_contains($catalogService->name, 'طفال');
+        $serviceDisplayName = $catalogService->name;
+        if ($isPediatricianService) {
+            if (empty($validated['pediatrician_doctor_id'])) {
+                return redirect()->back()->with('error', 'يرجى اختيار اسم طبيب الأطفال من القائمة.');
+            }
+            $pedDoctor = Doctor::with('user:id,name')->find($validated['pediatrician_doctor_id']);
+            $pedDoctorName = trim((string) ($pedDoctor?->user?->name ?? ''));
+            if ($pedDoctorName !== '') {
+                $serviceDisplayName .= ' ('.$pedDoctorName.')';
+            }
+        }
+
         $qty = max(1, (int) ($validated['quantity'] ?? 1));
         $canOverridePrice = $isAdmin || ($user && $user->can('process surgery payments'));
         $price = ($canOverridePrice && array_key_exists('service_price', $validated) && $validated['service_price'] !== null)
@@ -3657,7 +3683,7 @@ class SurgeryController extends Controller
 
         $surgery->extraServices()->create([
             'service_id' => $catalogService->id,
-            'name' => $catalogService->name,
+            'name' => $serviceDisplayName,
             'price' => $price,
             'quantity' => $qty,
             'total_amount' => $price * $qty,

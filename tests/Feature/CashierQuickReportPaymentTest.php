@@ -229,5 +229,6 @@ class CashierQuickReportPaymentTest extends TestCase
             ->get(route('statistics.patient-account.index', ['patient_id' => $this->patient->id]));
         $acctAfterResp->assertStatus(200);
         $acctAfterResp->assertSee('طباعة الكشف (A4)');
+        $acctAfterResp->assertDontSee((string) $payment->description);
     }
 }
