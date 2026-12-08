@@ -243,10 +243,13 @@
                             </div>
                         </div>
 
-                        @php $isCertSettled = (bool) ($certificate['is_settled'] ?? true); @endphp
+                        @php
+                            $isCertSettled = (bool) ($certificate['is_settled'] ?? true);
+                            $hasPaidCertReportFee = ! empty($latestReportPayment?->paid_at) && empty($latestReportPayment?->voided_at);
+                        @endphp
                         <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span class="small text-muted"><i class="fas fa-info-circle me-1"></i> التعديلات للطباعة فقط.</span>
-                            <button type="submit" id="mc_print_submit_btn" class="btn btn-print-official {{ $isCertSettled ? '' : 'd-none' }}">
+                            <button type="submit" id="mc_print_submit_btn" class="btn btn-print-official {{ ($isCertSettled && $hasPaidCertReportFee) ? '' : 'd-none' }}">
                                 <i class="fas fa-print me-1"></i> طباعة الشهادة الرسمية (A4)
                             </button>
                         </div>
@@ -304,6 +307,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const emptyBox = document.getElementById('mc_empty_placeholder');
     const listEl = document.getElementById('mc_episodes_list');
     const episodesMap = @json($episodes->keyBy(fn ($ep) => $ep['source_type'] . ':' . $ep['source_id']));
+    const hasPaidCertReportFee = @json(! empty($latestReportPayment?->paid_at) && empty($latestReportPayment?->voided_at));
 
     if (listEl && form) {
         listEl.addEventListener('click', function(e) {
@@ -337,7 +341,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const printBtn = document.getElementById('mc_print_submit_btn');
             if (unpaidAlert) unpaidAlert.classList.toggle('d-none', isSettled);
             if (cashierWrapper) cashierWrapper.classList.toggle('d-none', !isSettled);
-            if (printBtn) printBtn.classList.toggle('d-none', !isSettled);
+            if (printBtn) printBtn.classList.toggle('d-none', !(isSettled && hasPaidCertReportFee));
 
             form.classList.remove('d-none');
             if (emptyBox) emptyBox.classList.add('d-none');

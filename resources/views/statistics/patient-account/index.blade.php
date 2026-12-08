@@ -122,9 +122,17 @@
                             <strong>الدخول:</strong> {{ $statement['entry_date'] }} |
                             <strong>الخروج:</strong> {{ $statement['exit_date'] }}
                         </div>
-                        @php $isAcctSettled = (bool) ($statement['is_settled'] ?? true); @endphp
+                        @php
+                            $isAcctSettled = (bool) ($statement['is_settled'] ?? true);
+                            $hasPaidReportFee = ! empty($latestReportPayment?->paid_at) && empty($latestReportPayment?->voided_at);
+                        @endphp
                         @if($isAcctSettled)
                             <div class="d-flex gap-2">
+                                @if($hasPaidReportFee)
+                                    <button type="submit" form="acct_print_form" class="btn btn-primary btn-sm fw-bold">
+                                        <i class="fas fa-print me-1"></i> طباعة الكشف (A4)
+                                    </button>
+                                @endif
                                 @can('export statistics')
                                     <a href="{{ route('statistics.patient-account.export', array_merge(request()->query(), ['patient_id' => $patientId])) }}" class="btn btn-outline-success btn-sm fw-bold">
                                         <i class="fas fa-file-excel me-1"></i> Excel

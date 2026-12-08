@@ -1177,24 +1177,24 @@
                         </span>
                     </div>
                     @if(isset($paidReportPayments) && $paidReportPayments->isNotEmpty())
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <div class="input-group input-group-sm" style="max-width: 220px;">
+                        <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-1.5">
+                            <div class="input-group input-group-sm" style="width: 185px;">
                                 <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
                                 <input type="text" id="paidReportSearch" class="form-control border-start-0" placeholder="{{ __('بحث بالوصل أو الاسم...') }}" autocomplete="off">
                             </div>
-                            <div class="input-group input-group-sm" style="max-width: 155px;">
-                                <span class="input-group-text bg-light small">{{ __('من') }}</span>
-                                <input type="date" id="paidReportFrom" class="form-control">
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <span class="input-group-text bg-light small px-2">{{ __('من') }}</span>
+                                <input type="date" id="paidReportFrom" class="form-control px-1">
                             </div>
-                            <div class="input-group input-group-sm" style="max-width: 155px;">
-                                <span class="input-group-text bg-light small">{{ __('إلى') }}</span>
-                                <input type="date" id="paidReportTo" class="form-control">
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <span class="input-group-text bg-light small px-2">{{ __('إلى') }}</span>
+                                <input type="date" id="paidReportTo" class="form-control px-1">
                             </div>
-                            <button type="button" id="paidReportResetBtn" class="btn btn-outline-secondary btn-sm rounded-pill px-2" title="{{ __('إعادة تعيين') }}">
+                            <button type="button" id="paidReportResetBtn" class="btn btn-outline-secondary btn-sm py-1 px-2" title="{{ __('إعادة تعيين') }}">
                                 <i class="fas fa-undo"></i>
                             </button>
-                            <a href="{{ route('cashier.surgeries.reports-report') }}" id="paidReportsPrintBtn" target="_blank" class="btn btn-primary btn-sm fw-bold rounded-pill px-3 shadow-xs">
-                                <i class="fas fa-print me-1"></i> {{ __('طباعة كشف الوصولات') }}
+                            <a href="{{ route('cashier.surgeries.reports-report') }}" id="paidReportsPrintBtn" target="_blank" class="btn btn-primary btn-sm py-1 px-2.5 fw-bold text-nowrap" title="{{ __('طباعة كشف الوصولات') }}">
+                                <i class="fas fa-print me-1"></i> {{ __('طباعة') }}
                             </a>
                         </div>
                     @endif

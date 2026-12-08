@@ -175,6 +175,16 @@ class CashierQuickReportPaymentTest extends TestCase
             'status_label' => 'مسدد ومؤهل',
         ]);
 
+        $acctBeforeResp = $this->actingAs($this->statsUser)
+            ->get(route('statistics.patient-account.index', ['patient_id' => $this->patient->id]));
+        $acctBeforeResp->assertStatus(200);
+        $acctBeforeResp->assertDontSee('طباعة الكشف (A4)');
+
+        $certBeforeResp = $this->actingAs($this->statsUser)
+            ->get(route('statistics.medical-certificate.index', ['patient_id' => $this->patient->id]));
+        $certBeforeResp->assertStatus(200);
+        $certBeforeResp->assertSee('id="mc_print_submit_btn" class="btn btn-print-official d-none"', false);
+
         $response = $this->actingAs($this->cashier)->post(route('cashier.other.payment.quick-store'), [
             'patient_id' => $this->patient->id,
             'extra_service_id' => $this->reportService->id,
@@ -199,6 +209,7 @@ class CashierQuickReportPaymentTest extends TestCase
 
         $statsResponse->assertStatus(200);
         $statsResponse->assertSee('مسدد (وصل #'.$payment->receipt_number.')');
+        $statsResponse->assertSee('id="mc_print_submit_btn" class="btn btn-print-official "', false);
 
         $indexResponse = $this->actingAs($this->statsUser)->get(route('statistics.index'));
         $indexResponse->assertStatus(200);
@@ -213,5 +224,10 @@ class CashierQuickReportPaymentTest extends TestCase
         $reportSheetResp->assertStatus(200);
         $reportSheetResp->assertSee('#'.$payment->receipt_number);
         $reportSheetResp->assertSee('كشف وصولات التقارير الطبية المدفوعة');
+
+        $acctAfterResp = $this->actingAs($this->statsUser)
+            ->get(route('statistics.patient-account.index', ['patient_id' => $this->patient->id]));
+        $acctAfterResp->assertStatus(200);
+        $acctAfterResp->assertSee('طباعة الكشف (A4)');
     }
 }
