@@ -255,6 +255,11 @@ class Patient extends Model
         return $this->hasMany(IncubatorReservation::class, 'patient_id');
     }
 
+    public function bedReservations()
+    {
+        return $this->hasMany(BedReservation::class, 'patient_id');
+    }
+
     public function nicuAttachments()
     {
         return $this->hasMany(NicuAttachment::class, 'patient_id')->latest();

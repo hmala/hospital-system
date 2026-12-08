@@ -536,6 +536,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/emergency-request-refund/{type}/{id}', [\App\Http\Controllers\CashierController::class, 'processEmergencyRequestRefund'])->name('emergency.request.refund.process');
         Route::get('/emergency-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'showEmergencyPaymentForm'])->name('emergency.payment.form');
         Route::post('/emergency-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'processEmergencyPayment'])->name('emergency.payment.process');
+        Route::get('/patients/search', [\App\Http\Controllers\CashierController::class, 'searchPatients'])->name('patients.search');
+        Route::post('/other-payment/quick-report', [\App\Http\Controllers\CashierController::class, 'storeQuickReportPayment'])->name('other.payment.quick-store');
         Route::get('/other-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'showOtherPaymentForm'])->name('other.payment.form');
         Route::post('/other-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'processOtherPayment'])->name('other.payment.process');
         Route::post('/other-payment/{payment}/cancel', [\App\Http\Controllers\CashierController::class, 'cancelOtherPayment'])->name('other.payment.cancel');

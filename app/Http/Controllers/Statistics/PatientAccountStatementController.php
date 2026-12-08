@@ -29,6 +29,10 @@ class PatientAccountStatementController extends Controller
         $patientId = $request->filled('patient_id')
             ? (int) $request->input('patient_id')
             : ($patientsList->first()['patient_id'] ?? null);
+
+        if ($request->filled('patient_id')) {
+            $patientsList = $patientsList->where('patient_id', $patientId)->values();
+        }
         $selectedPatient = $patientId ? Patient::with('user:id,name')->find($patientId) : null;
 
         $statement = $patientId

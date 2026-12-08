@@ -134,39 +134,31 @@
                                 @elseif($req->paid_at && !$req->voided_at)
                                     @php
                                         $meta = json_decode((string) $req->notes, true);
+                                        $isPatientAccount = (is_array($meta) && ($meta['report_type'] ?? '') === 'patient_account')
+                                            || str_contains((string) $req->description, 'قائمة حساب');
+
                                         $reportPrintUrl = null;
-                                        if (is_array($meta) && ($meta['report_type'] ?? '') === 'medical_certificate' && !empty($meta['source_type']) && !empty($meta['source_id'])) {
-                                            $reportPrintUrl = route('statistics.medical-certificate.print', [
-                                                'source_type' => $meta['source_type'],
-                                                'source_id' => $meta['source_id'],
-                                                'issue_number' => $req->receipt_number ?: $meta['source_id'],
-                                                'autoprint' => 1,
-                                            ]);
-                                        } elseif (is_array($meta) && ($meta['report_type'] ?? '') === 'patient_account' && $req->patient_id) {
-                                            $reportPrintUrl = route('statistics.patient-account.print', array_filter([
-                                                'patient_id' => $req->patient_id,
-                                                'from' => $meta['from'] ?? null,
-                                                'to' => $meta['to'] ?? null,
-                                                'issue_number' => $req->receipt_number ?: null,
-                                                'autoprint' => 1,
-                                            ]));
-                                        } elseif (str_contains((string) $req->description, 'قائمة حساب') && $req->patient_id) {
-                                            $reportPrintUrl = route('statistics.patient-account.print', [
-                                                'patient_id' => $req->patient_id,
-                                                'issue_number' => $req->receipt_number ?: null,
-                                                'autoprint' => 1,
-                                            ]);
-                                        } elseif ($req->patient_id) {
-                                            $reportPrintUrl = route('statistics.medical-certificate.print', [
-                                                'patient_id' => $req->patient_id,
-                                                'issue_number' => $req->receipt_number ?: null,
-                                                'autoprint' => 1,
-                                            ]);
+                                        if ($req->patient_id) {
+                                            if ($isPatientAccount) {
+                                                $reportPrintUrl = route('statistics.patient-account.index', [
+                                                    'patient_id' => $req->patient_id,
+                                                    'from' => is_array($meta) ? ($meta['from'] ?? now()->subYears(2)->toDateString()) : now()->subYears(2)->toDateString(),
+                                                    'to' => is_array($meta) ? ($meta['to'] ?? now()->addYear()->toDateString()) : now()->addYear()->toDateString(),
+                                                ]);
+                                            } else {
+                                                $reportPrintUrl = route('statistics.medical-certificate.index', array_filter([
+                                                    'patient_id' => $req->patient_id,
+                                                    'source_type' => is_array($meta) ? ($meta['source_type'] ?? null) : null,
+                                                    'source_id' => is_array($meta) ? ($meta['source_id'] ?? null) : null,
+                                                    'from' => now()->subYears(2)->toDateString(),
+                                                    'to' => now()->addYear()->toDateString(),
+                                                ]));
+                                            }
                                         }
                                     @endphp
                                     <div class="d-inline-flex align-items-center gap-1">
                                         @if($reportPrintUrl)
-                                            <a href="{{ $reportPrintUrl }}" target="_blank" class="btn btn-primary btn-sm py-0 px-2 fw-bold">
+                                            <a href="{{ $reportPrintUrl }}" class="btn btn-primary btn-sm py-0 px-2 fw-bold">
                                                 <i class="fas fa-print me-1"></i> طباعة التقرير
                                             </a>
                                         @endif

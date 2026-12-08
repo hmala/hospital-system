@@ -1074,6 +1074,51 @@
 
         {{-- تبويب وصولات التقارير والخدمات الإدارية --}}
         <div class="tab-pane fade {{ $activeTabKey === 'reports' ? 'show active' : '' }}" id="tab-reports-pane" role="tabpanel">
+            @if(isset($reportExtraServices) && $reportExtraServices->isNotEmpty())
+                @php
+                    $defaultReportService = $reportExtraServices->first(fn ($srv) => str_contains($srv->name, 'تقرير')) ?? $reportExtraServices->first();
+                @endphp
+                <div class="p-3 border-bottom bg-light">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fw-bold text-primary small">
+                            <i class="fas fa-bolt me-1"></i> {{ __('إصدار وقبض وصل تقرير مباشر (كاشير ← إحصاء)') }}
+                        </span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill small">
+                            {{ __('الرسم:') }} {{ number_format($defaultReportService->default_price, 0) }} {{ __('د.ع') }} — {{ __('يظهر فوراً للإحصاء للطباعة') }}
+                        </span>
+                    </div>
+                    <form method="POST" action="{{ route('cashier.other.payment.quick-store') }}" class="row g-2 align-items-end" id="quickReportForm">
+                        @csrf
+                        <input type="hidden" name="patient_id" id="quick_report_patient_id" required>
+                        <input type="hidden" name="extra_service_id" value="{{ $defaultReportService->id }}">
+                        <div class="col-md-5 position-relative">
+                            <label class="form-label small fw-bold text-muted mb-1">{{ __('المريض (بحث بالاسم / الرقم / الهاتف)') }}</label>
+                            <input type="text" id="quick_report_patient_search" class="form-control form-control-sm" placeholder="{{ __('اكتب اسم المريض أو رقمه...') }}" autocomplete="off" required>
+                            <div id="quick_report_patient_results" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto;"></div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted mb-1">{{ __('نوع التقرير') }}</label>
+                            <select name="report_type" class="form-select form-select-sm">
+                                <option value="medical_certificate">{{ __('التقرير الطبي (دخول وخروج)') }}</option>
+                                <option value="patient_account">{{ __('قائمة حساب المرضى') }}</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold text-muted mb-1">{{ __('طريقة الدفع') }}</label>
+                            <select name="payment_method" class="form-select form-select-sm">
+                                <option value="cash">{{ __('كاش') }}</option>
+                                <option value="card">{{ __('بطاقة') }}</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold" id="quick_report_submit_btn">
+                                <i class="fas fa-receipt me-1"></i> {{ __('قبض وإصدار') }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            @endif
+
             @if(isset($pendingReportPayments) && $pendingReportPayments->isNotEmpty())
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 apple-soft-table">
@@ -1238,6 +1283,81 @@ document.addEventListener('DOMContentLoaded', function () {
             applyFilterAndSearch();
         });
     });
+
+    // بحث سريع عن المريض لإصدار وصل تقرير مباشر (كاشير ← إحصاء)
+    const qrInput = document.getElementById('quick_report_patient_search');
+    const qrHidden = document.getElementById('quick_report_patient_id');
+    const qrResults = document.getElementById('quick_report_patient_results');
+    const qrForm = document.getElementById('quickReportForm');
+    if (qrInput && qrHidden && qrResults) {
+        let qrTimer = null;
+        qrInput.addEventListener('input', function() {
+            qrHidden.value = '';
+            const q = this.value.trim();
+            clearTimeout(qrTimer);
+            if (q.length < 2) {
+                qrResults.classList.add('d-none');
+                qrResults.innerHTML = '';
+                return;
+            }
+            qrTimer = setTimeout(function() {
+                fetch('{{ route('cashier.patients.search') }}?q=' + encodeURIComponent(q), {
+                    headers: { 'Accept': 'application/json' }
+                })
+                .then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
+                .then(rows => {
+                    qrResults.innerHTML = '';
+                    if (!Array.isArray(rows) || rows.length === 0) {
+                        qrResults.innerHTML = '<div class="list-group-item small text-muted">{{ __('لا توجد نتائج مطابقة') }}</div>';
+                        qrResults.classList.remove('d-none');
+                        return;
+                    }
+                    rows.forEach(p => {
+                        const isEligible = p.eligible !== false;
+                        const item = document.createElement('button');
+                        item.type = 'button';
+                        item.className = 'list-group-item list-group-item-action py-1.5 px-2 small text-end d-flex justify-content-between align-items-center gap-2 ' + (isEligible ? '' : 'list-group-item-light text-muted');
+                        const badgeHtml = isEligible
+                            ? '<span class="badge bg-success-subtle text-success border border-success-subtle">' + (p.status_label || '{{ __('مسدد ومؤهل') }}') + '</span>'
+                            : '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">' + (p.status_label || '{{ __('عليه مستحقات غير مسددة') }}') + '</span>';
+                        item.innerHTML = '<span><strong>' + p.name + '</strong>' + (p.medical_number ? ' <span class="text-muted">(#' + p.medical_number + ')</span>' : '') + '</span>' + badgeHtml;
+                        if (isEligible) {
+                            item.addEventListener('click', function() {
+                                qrHidden.value = p.id;
+                                qrInput.value = p.name + (p.medical_number ? ' (#' + p.medical_number + ')' : '');
+                                qrResults.classList.add('d-none');
+                            });
+                        } else {
+                            item.disabled = true;
+                            item.style.cursor = 'not-allowed';
+                        }
+                        qrResults.appendChild(item);
+                    });
+                    qrResults.classList.remove('d-none');
+                })
+                .catch(() => qrResults.classList.add('d-none'));
+            }, 220);
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!qrResults.contains(e.target) && e.target !== qrInput) {
+                qrResults.classList.add('d-none');
+            }
+        });
+
+        if (qrForm) {
+            qrForm.addEventListener('submit', function(e) {
+                if (!qrHidden.value) {
+                    e.preventDefault();
+                    alert('{{ __('يرجى اختيار المريض من قائمة البحث أولاً') }}');
+                    qrInput.focus();
+                }
+            });
+        }
+    }
 });
 </script>
 @endsection

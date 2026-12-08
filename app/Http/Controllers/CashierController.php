@@ -12,6 +12,7 @@ use App\Models\IncubatorReservation;
 use App\Models\LabTest;
 use App\Models\NicuExtraService;
 use App\Models\NicuPayment;
+use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\RadiologyType;
 use App\Models\Request as MedicalRequest;
@@ -776,6 +777,172 @@ class CashierController extends Controller
         ]);
 
         return back()->with('success', 'تم إلغاء طلب الوصل المعلق بنجاح.');
+    }
+
+    /**
+     * التحقق من وجود حالة دخول/عملية للمريض ومدى تسديدها المالي لإصدار وصل التقرير
+     */
+    private function resolveReportEligibility(Patient $patient): array
+    {
+        $surgeries = $patient->surgeries()->where('status', '!=', 'cancelled')->get();
+        $beds = $patient->bedReservations()->with('surgery')->where('status', '!=', 'cancelled')->get();
+        $nicus = $patient->incubatorReservations()->where('status', '!=', 'cancelled')->get();
+
+        $hasEpisode = $surgeries->isNotEmpty() || $beds->isNotEmpty() || $nicus->isNotEmpty();
+        if (! $hasEpisode) {
+            return ['has_episode' => false, 'is_settled' => false];
+        }
+
+        $hasSettledSurgery = $surgeries->contains(
+            fn (Surgery $s) => $s->payment_status === 'paid' && ! ($s->calculatePendingItemsBreakdown()['has_unpaid_items'] ?? false)
+        );
+        $hasSettledBed = $beds->contains(
+            fn ($b) => ! $b->surgery || ($b->surgery->payment_status === 'paid' && ! ($b->surgery->calculatePendingItemsBreakdown()['has_unpaid_items'] ?? false))
+        );
+        $hasSettledNicu = $nicus->contains(
+            fn (IncubatorReservation $n) => $n->status === 'discharged' || ! is_null($n->final_discharged_at)
+        );
+
+        return [
+            'has_episode' => true,
+            'is_settled' => $hasSettledSurgery || $hasSettledBed || $hasSettledNicu,
+        ];
+    }
+
+    /**
+     * بحث سريع عن المرضى من شاشة الكاشير لإصدار وصل تقرير مباشر
+     */
+    public function searchPatients(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+
+        $patients = Patient::query()
+            ->with('user:id,name,phone')
+            ->where(function ($sub) {
+                $sub->whereHas('surgeries', fn ($sq) => $sq->where('status', '!=', 'cancelled'))
+                    ->orWhereHas('bedReservations', fn ($bq) => $bq->where('status', '!=', 'cancelled'))
+                    ->orWhereHas('incubatorReservations', fn ($nq) => $nq->where('status', '!=', 'cancelled'));
+            })
+            ->where(function ($sub) use ($q) {
+                if (ctype_digit($q)) {
+                    $sub->where('id', (int) $q)
+                        ->orWhere('national_id', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_card_no', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_number', 'LIKE', "%{$q}%");
+                } else {
+                    $sub->where('national_id', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_card_no', 'LIKE', "%{$q}%");
+                }
+                $sub->orWhereHas('user', function ($uq) use ($q) {
+                    $uq->where('name', 'LIKE', "%{$q}%")
+                        ->orWhere('phone', 'LIKE', "%{$q}%");
+                });
+            })
+            ->limit(15)
+            ->get()
+            ->map(function (Patient $patient) {
+                $elig = $this->resolveReportEligibility($patient);
+
+                return [
+                    'id' => $patient->id,
+                    'name' => $patient->user?->name ?? 'مريض #'.$patient->id,
+                    'medical_number' => (string) $patient->id,
+                    'phone' => $patient->user?->phone ?? '',
+                    'eligible' => $elig['is_settled'],
+                    'status_label' => $elig['is_settled'] ? 'مسدد ومؤهل' : 'عليه مستحقات غير مسددة',
+                ];
+            })
+            ->values();
+
+        return response()->json($patients);
+    }
+
+    /**
+     * إصدار وقبض وصل رسوم تقرير إحصائي مباشرة من الكاشير (كاشير ← إحصاء)
+     */
+    public function storeQuickReportPayment(Request $request)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || (! $user->can('process surgery payments') && ! $user->can('process consultation payments') && ! $user->can('view cashier')))) {
+            abort(403, 'غير مصرح لك بإصدار وصولات التقارير من الكاشير');
+        }
+
+        $validated = $request->validate([
+            'patient_id' => 'required|exists:patients,id',
+            'extra_service_id' => 'nullable|exists:hospital_extra_services,id',
+            'report_type' => 'nullable|in:medical_certificate,patient_account',
+            'payment_method' => 'required|in:cash,card,split',
+            'cash_amount' => 'nullable|numeric|min:0',
+            'card_amount' => 'nullable|numeric|min:0',
+            'custom_amount' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $patient = Patient::findOrFail($validated['patient_id']);
+        $elig = $this->resolveReportEligibility($patient);
+        if (! $elig['has_episode']) {
+            return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ليست له عملية أو رقود أو خدج مسجل.');
+        }
+        if (! $elig['is_settled']) {
+            return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ما زالت عليه مستحقات غير مسددة في الكاشير.');
+        }
+
+        $service = ! empty($validated['extra_service_id'])
+            ? HospitalExtraService::findOrFail($validated['extra_service_id'])
+            : HospitalExtraService::active()
+                ->whereIn('department', ['general', 'all'])
+                ->where(function ($q) {
+                    $q->where('category', 'administrative')
+                        ->orWhere('name', 'like', '%تقرير%');
+                })
+                ->orderByRaw("CASE WHEN name LIKE '%تقرير%' THEN 0 ELSE 1 END, id ASC")
+                ->firstOrFail();
+        $amount = isset($validated['custom_amount']) && $validated['custom_amount'] !== '' && $validated['custom_amount'] !== null
+            ? (float) $validated['custom_amount']
+            : (float) $service->default_price;
+
+        $method = $validated['payment_method'];
+        $cashAmt = $method === 'cash' ? $amount : ($method === 'split' ? (float) ($validated['cash_amount'] ?? 0) : 0.0);
+        $cardAmt = $method === 'card' ? $amount : ($method === 'split' ? (float) ($validated['card_amount'] ?? 0) : 0.0);
+
+        $reportType = $validated['report_type'] ?? 'medical_certificate';
+        $reportLabel = $reportType === 'patient_account'
+            ? 'قائمة حساب المرضى (العمليات)'
+            : 'التقرير الطبي (شهادة دخول وخروج)';
+
+        $payment = DB::transaction(function () use ($validated, $service, $amount, $method, $cashAmt, $cardAmt, $reportLabel, $user) {
+            $created = Payment::create([
+                'patient_id' => $validated['patient_id'],
+                'receipt_number' => Payment::generateReceiptNumber(),
+                'payment_type' => 'other',
+                'payment_method' => $method,
+                'amount' => $amount,
+                'total_amount' => $amount,
+                'patient_share' => $amount,
+                'insurance_share' => 0,
+                'cash_amount' => $cashAmt,
+                'card_amount' => $cardAmt,
+                'cashier_id' => $user->id,
+                'paid_at' => now(),
+                'description' => 'إصدار تقرير: '.$reportLabel.' — '.$service->name,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)->recordPaymentReceipt($created->fresh(), $user->id);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Quick report payment accounting routing skipped: '.$e->getMessage());
+            }
+
+            return $created;
+        });
+
+        return redirect()->route('cashier.receipt.print', $payment->id)
+            ->with('success', 'تم إصدار وقبض وصل رسوم التقرير بنجاح. يمكن لمحطة الإحصاء الطباعة مباشرة.');
     }
 
     /**

@@ -95,11 +95,19 @@ class StatisticsContextService
         return Patient::query()
             ->with('user:id,name,phone')
             ->where(function ($sub) use ($q) {
-                $sub->where('medical_number', 'LIKE', "%{$q}%")
-                    ->orWhereHas('user', function ($uq) use ($q) {
-                        $uq->where('name', 'LIKE', "%{$q}%")
-                            ->orWhere('phone', 'LIKE', "%{$q}%");
-                    });
+                if (ctype_digit($q)) {
+                    $sub->where('id', (int) $q)
+                        ->orWhere('national_id', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_card_no', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_number', 'LIKE', "%{$q}%");
+                } else {
+                    $sub->where('national_id', 'LIKE', "%{$q}%")
+                        ->orWhere('insurance_card_no', 'LIKE', "%{$q}%");
+                }
+                $sub->orWhereHas('user', function ($uq) use ($q) {
+                    $uq->where('name', 'LIKE', "%{$q}%")
+                        ->orWhere('phone', 'LIKE', "%{$q}%");
+                });
             })
             ->limit($limit)
             ->get()
@@ -107,7 +115,7 @@ class StatisticsContextService
                 return [
                     'id' => $patient->id,
                     'name' => $patient->user?->name ?? 'مريض #'.$patient->id,
-                    'medical_number' => $patient->medical_number,
+                    'medical_number' => (string) $patient->id,
                     'phone' => $patient->user?->phone ?? '',
                 ];
             });

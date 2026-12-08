@@ -279,6 +279,15 @@ class SurgeryCashierController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
+        $reportExtraServices = \App\Models\HospitalExtraService::active()
+            ->whereIn('department', ['general', 'all'])
+            ->where(function ($q) {
+                $q->where('category', 'administrative')
+                    ->orWhere('name', 'like', '%تقرير%');
+            })
+            ->orderByRaw("CASE WHEN name LIKE '%تقرير%' THEN 0 ELSE 1 END, id ASC")
+            ->get();
+
         return view('cashier.surgeries.index', compact(
             'pendingSurgeries',
             'cashierSurgeries',
@@ -297,7 +306,8 @@ class SurgeryCashierController extends Controller
             'selectedYear',
             'totalAllActiveCount',
             'hospitalityServices',
-            'pendingReportPayments'
+            'pendingReportPayments',
+            'reportExtraServices'
         ));
     }
 

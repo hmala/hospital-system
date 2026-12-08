@@ -87,12 +87,13 @@ class MedicalCertificateController extends Controller
         $sourceId = (int) $request->input('source_id', 0);
 
         if ((! $sourceType || ! $sourceId) && $request->filled('patient_id')) {
-            $latestEp = $this->certificateService->listEpisodes(
+            $candidateEpisodes = $this->certificateService->listEpisodes(
                 (int) $request->input('patient_id'),
                 now()->subYears(2),
-                now()->endOfDay(),
-                1
-            )->first();
+                now()->addYear(),
+                20
+            );
+            $latestEp = $candidateEpisodes->first(fn (array $ep) => ! empty($ep['is_settled'])) ?? $candidateEpisodes->first();
             if ($latestEp) {
                 $sourceType = $latestEp['source_type'];
                 $sourceId = (int) $latestEp['source_id'];
