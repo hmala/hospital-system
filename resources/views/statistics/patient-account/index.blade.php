@@ -165,19 +165,12 @@
                         @if(!$isAcctSettled)
                             <div class="alert alert-danger py-2 px-3 small fw-bold mb-2">
                                 <i class="fas fa-exclamation-triangle me-1"></i>
-                                لا يمكن إرسال طلب إصدار تقرير أو طباعته لأن المريض غير مسدّد للمستحقات التي بذمته في الكاشير.
+                                لا يمكن طباعة الكشف لأن المريض غير مسدّد للمستحقات التي بذمته في الكاشير.
                             </div>
-                        @elseif($reportExtraServices->isNotEmpty())
-                            <div class="mb-2">
-                                @include('statistics.partials.cashier-request-bar', [
-                                    'reportExtraServices' => $reportExtraServices,
-                                    'targetPatientId' => $patientId,
-                                    'reportType' => 'patient_account',
-                                    'latestReportPayment' => $latestReportPayment,
-                                    'patientInputId' => 'acct_cashier_patient_id',
-                                    'fromDate' => $range['from']->toDateString(),
-                                    'toDate' => $range['to']->toDateString(),
-                                ])
+                        @elseif(!$hasPaidReportFee)
+                            <div class="alert alert-warning py-2 px-3 small fw-bold mb-2">
+                                <i class="fas fa-cash-register me-1"></i>
+                                بانتظار تسديد رسوم إصدار التقرير في الكاشير لتفعيل زر الطباعة.
                             </div>
                         @endif
 

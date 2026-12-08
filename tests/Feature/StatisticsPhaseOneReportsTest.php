@@ -126,14 +126,13 @@ class StatisticsPhaseOneReportsTest extends TestCase
             ->assertSee('أريج هاشم جودة')
             ->assertSee('هند النعيمي');
 
-        // Without patient_id query param, patient_id must still be populated in cashier request bar
         $this->actingAs($user)
             ->get(route('statistics.medical-certificate.index', [
                 'source_type' => 'surgery',
                 'source_id' => $surgery->id,
             ]))
             ->assertOk()
-            ->assertSee('id="mc_cashier_patient_id" value="'.$patient->id.'"', false);
+            ->assertSee('أريج هاشم جودة');
 
         $this->actingAs($user)
             ->get(route('statistics.medical-certificate.print', [

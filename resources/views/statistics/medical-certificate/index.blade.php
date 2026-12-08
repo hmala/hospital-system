@@ -249,9 +249,16 @@
                         @endphp
                         <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span class="small text-muted"><i class="fas fa-info-circle me-1"></i> التعديلات للطباعة فقط.</span>
-                            <button type="submit" id="mc_print_submit_btn" class="btn btn-print-official {{ ($isCertSettled && $hasPaidCertReportFee) ? '' : 'd-none' }}">
-                                <i class="fas fa-print me-1"></i> طباعة الشهادة الرسمية (A4)
-                            </button>
+                            <div class="d-flex align-items-center gap-2">
+                                @if($hasPaidCertReportFee)
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                        <i class="fas fa-check-circle me-1"></i> مسدد (وصل #{{ $latestReportPayment->receipt_number }})
+                                    </span>
+                                @endif
+                                <button type="submit" id="mc_print_submit_btn" class="btn btn-print-official {{ ($isCertSettled && $hasPaidCertReportFee) ? '' : 'd-none' }}">
+                                    <i class="fas fa-print me-1"></i> طباعة الشهادة الرسمية (A4)
+                                </button>
+                            </div>
                         </div>
                     </form>
 
@@ -260,21 +267,10 @@
                         لا يمكن إرسال طلب إصدار تقرير أو طباعته لأن المريض غير مسدّد للمستحقات التي بذمته في الكاشير.
                     </div>
 
-                    @if(isset($reportExtraServices) && $reportExtraServices->isNotEmpty())
-                        <div id="mc_cashier_request_wrapper" class="{{ $isCertSettled ? '' : 'd-none' }}">
-                            @include('statistics.partials.cashier-request-bar', [
-                                'reportExtraServices' => $reportExtraServices,
-                                'targetPatientId' => $certificate['patient_id'] ?? $patientId,
-                                'reportType' => 'medical_certificate',
-                                'latestReportPayment' => $latestReportPayment ?? null,
-                                'patientInputId' => 'mc_cashier_patient_id',
-                                'sourceTypeInputId' => 'mc_cashier_source_type',
-                                'sourceIdInputId' => 'mc_cashier_source_id',
-                                'targetSourceType' => $certificate['source_type'] ?? '',
-                                'targetSourceId' => $certificate['source_id'] ?? '',
-                            ])
-                        </div>
-                    @endif
+                    <div id="mc_report_fee_pending_alert" class="alert alert-warning py-2 px-3 small fw-bold mt-2 mb-0 {{ ($isCertSettled && ! $hasPaidCertReportFee) ? '' : 'd-none' }}">
+                        <i class="fas fa-cash-register me-1"></i>
+                        بانتظار تسديد رسوم إصدار التقرير في الكاشير لتفعيل زر الطباعة.
+                    </div>
 
                     <div id="mc_empty_placeholder" class="text-center text-muted py-5 {{ $certificate ? 'd-none' : '' }}">
                         <div class="rounded-circle bg-light d-inline-flex p-4 mb-3">
@@ -337,10 +333,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const isSettled = Boolean(data.is_settled);
             const unpaidAlert = document.getElementById('mc_unpaid_alert');
-            const cashierWrapper = document.getElementById('mc_cashier_request_wrapper');
+            const reportFeeAlert = document.getElementById('mc_report_fee_pending_alert');
             const printBtn = document.getElementById('mc_print_submit_btn');
             if (unpaidAlert) unpaidAlert.classList.toggle('d-none', isSettled);
-            if (cashierWrapper) cashierWrapper.classList.toggle('d-none', !isSettled);
+            if (reportFeeAlert) reportFeeAlert.classList.toggle('d-none', !(isSettled && !hasPaidCertReportFee));
             if (printBtn) printBtn.classList.toggle('d-none', !(isSettled && hasPaidCertReportFee));
 
             form.classList.remove('d-none');
