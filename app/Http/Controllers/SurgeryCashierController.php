@@ -279,6 +279,15 @@ class SurgeryCashierController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
+        $paidReportPayments = Payment::with(['patient.user', 'cashier'])
+            ->where('payment_type', 'other')
+            ->where('description', 'like', 'إصدار تقرير%')
+            ->whereNotNull('paid_at')
+            ->whereNull('voided_at')
+            ->orderByDesc('paid_at')
+            ->limit(100)
+            ->get();
+
         $reportExtraServices = \App\Models\HospitalExtraService::active()
             ->whereIn('department', ['general', 'all'])
             ->where(function ($q) {
@@ -307,6 +316,7 @@ class SurgeryCashierController extends Controller
             'totalAllActiveCount',
             'hospitalityServices',
             'pendingReportPayments',
+            'paidReportPayments',
             'reportExtraServices'
         ));
     }
@@ -2323,5 +2333,41 @@ class SurgeryCashierController extends Controller
             ->get();
 
         return view('cashier.surgeries.hospitality-report', compact('hospitalityServices'));
+    }
+
+    /**
+     * تقرير الطباعة الرسمي لوصولات التقارير المدفوعة
+     */
+    public function paidReportsReport(Request $request)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || ! ($user->can('view cashier surgeries') || $user->can('process surgery payments')))) {
+            abort(403, 'غير مصرح لك بعرض كشف وصولات التقارير');
+        }
+
+        $q = trim((string) $request->query('q', ''));
+        $from = $request->query('from');
+        $to = $request->query('to');
+
+        $paidReportPayments = Payment::with(['patient.user', 'cashier'])
+            ->where('payment_type', 'other')
+            ->where('description', 'like', 'إصدار تقرير%')
+            ->whereNotNull('paid_at')
+            ->whereNull('voided_at')
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('receipt_number', 'like', "%{$q}%")
+                        ->orWhere('description', 'like', "%{$q}%")
+                        ->orWhereHas('patient.user', fn ($uq) => $uq->where('name', 'like', "%{$q}%"));
+                });
+            })
+            ->when(! empty($from), fn ($query) => $query->whereDate('paid_at', '>=', $from))
+            ->when(! empty($to), fn ($query) => $query->whereDate('paid_at', '<=', $to))
+            ->orderByDesc('paid_at')
+            ->limit(200)
+            ->get();
+
+        return view('cashier.surgeries.reports-report', compact('paidReportPayments', 'q', 'from', 'to'));
     }
 }

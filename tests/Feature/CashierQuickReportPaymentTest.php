@@ -203,5 +203,15 @@ class CashierQuickReportPaymentTest extends TestCase
         $indexResponse = $this->actingAs($this->statsUser)->get(route('statistics.index'));
         $indexResponse->assertStatus(200);
         $indexResponse->assertSee('statistics/medical-certificate?patient_id='.$this->patient->id);
+
+        $cashierIndexResp = $this->actingAs($this->cashier)->get(route('cashier.surgeries.index', ['tab' => 'reports']));
+        $cashierIndexResp->assertStatus(200);
+        $cashierIndexResp->assertSee('#'.$payment->receipt_number);
+        $cashierIndexResp->assertSee(route('cashier.receipt.print', $payment->id));
+
+        $reportSheetResp = $this->actingAs($this->cashier)->get(route('cashier.surgeries.reports-report'));
+        $reportSheetResp->assertStatus(200);
+        $reportSheetResp->assertSee('#'.$payment->receipt_number);
+        $reportSheetResp->assertSee('كشف وصولات التقارير الطبية المدفوعة');
     }
 }

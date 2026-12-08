@@ -545,6 +545,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/surgeries', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesIndex'])->name('surgeries.index');
         Route::get('/surgeries/paid', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeriesPaid'])->name('surgeries.paid');
         Route::get('/surgeries/hospitality-report', [\App\Http\Controllers\SurgeryCashierController::class, 'hospitalityMealsReport'])->name('surgeries.hospitality-report');
+        Route::get('/surgeries/reports-report', [\App\Http\Controllers\SurgeryCashierController::class, 'paidReportsReport'])->name('surgeries.reports-report');
         Route::get('/surgeries/doctor-accounts', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorAccounts'])->name('surgeries.doctor-accounts');
         Route::get('/surgeries/doctor-accounts/{doctor}', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorAccount'])->name('surgeries.doctor-account');
         Route::post('/surgeries/doctor-accounts/{doctor}/payout', [\App\Http\Controllers\SurgeryCashierController::class, 'surgeryDoctorPayout'])->name('surgeries.doctor-payout');

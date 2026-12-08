@@ -1159,11 +1159,93 @@
                     </table>
                 </div>
             @else
-                <div class="text-center py-5 px-3">
-                    <i class="fas fa-file-medical-alt fa-2x text-muted mb-2"></i>
-                    <h6 class="fw-bold text-slate-800 mb-1">{{ __('لا توجد طلبات وصولات تقارير معلقة حالياً') }}</h6>
+                <div class="text-center py-4 px-3 border-bottom">
+                    <i class="fas fa-file-medical-alt fa-lg text-muted mb-1"></i>
+                    <div class="fw-bold text-slate-700 small">{{ __('لا توجد طلبات وصولات تقارير معلقة حالياً') }}</div>
                 </div>
             @endif
+
+            {{-- جدول وصولات التقارير المدفوعة مع زر الطباعة --}}
+            <div class="p-3 bg-white border-top">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fw-bold text-success small">
+                            <i class="fas fa-check-circle me-1"></i> {{ __('وصولات التقارير المدفوعة') }}
+                        </span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" id="paidReportVisibleCount">
+                            {{ isset($paidReportPayments) ? $paidReportPayments->count() : 0 }}
+                        </span>
+                    </div>
+                    @if(isset($paidReportPayments) && $paidReportPayments->isNotEmpty())
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <div class="input-group input-group-sm" style="max-width: 220px;">
+                                <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
+                                <input type="text" id="paidReportSearch" class="form-control border-start-0" placeholder="{{ __('بحث بالوصل أو الاسم...') }}" autocomplete="off">
+                            </div>
+                            <div class="input-group input-group-sm" style="max-width: 155px;">
+                                <span class="input-group-text bg-light small">{{ __('من') }}</span>
+                                <input type="date" id="paidReportFrom" class="form-control">
+                            </div>
+                            <div class="input-group input-group-sm" style="max-width: 155px;">
+                                <span class="input-group-text bg-light small">{{ __('إلى') }}</span>
+                                <input type="date" id="paidReportTo" class="form-control">
+                            </div>
+                            <button type="button" id="paidReportResetBtn" class="btn btn-outline-secondary btn-sm rounded-pill px-2" title="{{ __('إعادة تعيين') }}">
+                                <i class="fas fa-undo"></i>
+                            </button>
+                            <a href="{{ route('cashier.surgeries.reports-report') }}" id="paidReportsPrintBtn" target="_blank" class="btn btn-primary btn-sm fw-bold rounded-pill px-3 shadow-xs">
+                                <i class="fas fa-print me-1"></i> {{ __('طباعة كشف الوصولات') }}
+                            </a>
+                        </div>
+                    @endif
+                </div>
+                @if(isset($paidReportPayments) && $paidReportPayments->isNotEmpty())
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 apple-soft-table">
+                            <thead>
+                                <tr>
+                                    <th class="px-3">{{ __('رقم الوصل') }}</th>
+                                    <th>{{ __('المريض') }}</th>
+                                    <th>{{ __('البيان / نوع التقرير') }}</th>
+                                    <th class="text-end">{{ __('المبلغ المدفوع') }}</th>
+                                    <th class="text-center">{{ __('الدفع') }}</th>
+                                    <th>{{ __('المحصل') }}</th>
+                                    <th>{{ __('تاريخ الدفع') }}</th>
+                                    <th class="text-center">{{ __('طباعة') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($paidReportPayments as $pPay)
+                                    @php
+                                        $pPatientName = optional(optional($pPay->patient)->user)->name ?? 'غير محدد';
+                                        $pSearchText = mb_strtolower(($pPay->receipt_number ?: $pPay->id) . ' ' . $pPatientName . ' ' . $pPay->description . ' ' . ($pPay->cashier?->name ?? ''));
+                                    @endphp
+                                    <tr class="paid-report-row" data-search-text="{{ $pSearchText }}" data-paid-date="{{ $pPay->paid_at?->toDateString() }}">
+                                        <td class="px-3 font-monospace fw-bold text-primary">#{{ $pPay->receipt_number ?: $pPay->id }}</td>
+                                        <td class="fw-bold text-dark">{{ optional(optional($pPay->patient)->user)->name ?? 'غير محدد' }}</td>
+                                        <td>{{ $pPay->description }}</td>
+                                        <td class="text-end fw-bold text-success">{{ number_format($pPay->amount, 0) }} <small class="text-muted fw-normal">IQD</small></td>
+                                        <td class="text-center">
+                                            <span class="badge bg-light text-dark border">
+                                                {{ $pPay->payment_method === 'card' ? __('بطاقة') : ($pPay->payment_method === 'split' ? __('مركب') : __('كاش')) }}
+                                            </span>
+                                        </td>
+                                        <td class="small text-muted">{{ $pPay->cashier?->name ?? '—' }}</td>
+                                        <td class="font-monospace small">{{ $pPay->paid_at?->format('Y-m-d H:i') }}</td>
+                                        <td class="text-center">
+                                            <a href="{{ route('cashier.receipt.print', $pPay->id) }}" target="_blank" class="btn btn-outline-primary btn-sm apple-pill-btn d-inline-flex align-items-center gap-1">
+                                                <i class="fas fa-print"></i> {{ __('طباعة الوصل') }}
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="text-center py-3 text-muted small">{{ __('لا توجد وصولات تقارير مدفوعة بعد.') }}</div>
+                @endif
+            </div>
         </div>
     </div>
         </div>
@@ -1357,6 +1439,56 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
         }
+    }
+
+    // بحث وفلترة تاريخ فورية في جدول وصولات التقارير المدفوعة
+    const paidReportSearch = document.getElementById('paidReportSearch');
+    const paidReportFrom = document.getElementById('paidReportFrom');
+    const paidReportTo = document.getElementById('paidReportTo');
+    const paidReportResetBtn = document.getElementById('paidReportResetBtn');
+
+    function filterPaidReports() {
+        const term = (paidReportSearch?.value || '').toLowerCase().trim();
+        const fromVal = paidReportFrom?.value || '';
+        const toVal = paidReportTo?.value || '';
+        let visible = 0;
+
+        document.querySelectorAll('.paid-report-row').forEach(row => {
+            const text = row.getAttribute('data-search-text') || '';
+            const rowDate = row.getAttribute('data-paid-date') || '';
+            const matchTerm = !term || text.includes(term);
+            const matchFrom = !fromVal || (rowDate && rowDate >= fromVal);
+            const matchTo = !toVal || (rowDate && rowDate <= toVal);
+            const show = matchTerm && matchFrom && matchTo;
+            row.style.display = show ? '' : 'none';
+            if (show) visible++;
+        });
+
+        const cntEl = document.getElementById('paidReportVisibleCount');
+        if (cntEl) cntEl.textContent = visible;
+
+        const printBtn = document.getElementById('paidReportsPrintBtn');
+        if (printBtn) {
+            const params = new URLSearchParams();
+            if (paidReportSearch?.value.trim()) params.set('q', paidReportSearch.value.trim());
+            if (fromVal) params.set('from', fromVal);
+            if (toVal) params.set('to', toVal);
+            const baseHref = '{{ route('cashier.surgeries.reports-report') }}';
+            const qs = params.toString();
+            printBtn.href = qs ? (baseHref + '?' + qs) : baseHref;
+        }
+    }
+
+    if (paidReportSearch) paidReportSearch.addEventListener('input', filterPaidReports);
+    if (paidReportFrom) paidReportFrom.addEventListener('change', filterPaidReports);
+    if (paidReportTo) paidReportTo.addEventListener('change', filterPaidReports);
+    if (paidReportResetBtn) {
+        paidReportResetBtn.addEventListener('click', function() {
+            if (paidReportSearch) paidReportSearch.value = '';
+            if (paidReportFrom) paidReportFrom.value = '';
+            if (paidReportTo) paidReportTo.value = '';
+            filterPaidReports();
+        });
     }
 });
 </script>
