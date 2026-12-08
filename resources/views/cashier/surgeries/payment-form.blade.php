@@ -1181,7 +1181,28 @@
                                                 {{ number_format($primarySurgeryFee, 0) }} {{ __('د.ع') }}
                                             </td>
                                             <td class="text-end fw-bold text-success fs-6">
-                                                <strong id="surgery_fee_display">{{ number_format($remainingPrimarySurgeryFee, 0) }}</strong> {{ __('د.ع') }}
+                                                <div class="input-group input-group-sm justify-content-end" id="custom_surgery_fee_group" style="max-width: 170px; margin-right: auto;">
+                                                    <input type="number"
+                                                           name="custom_surgery_fee"
+                                                           id="custom_surgery_fee_input"
+                                                           class="form-control form-control-sm text-end fw-bold text-success"
+                                                           value="{{ (float) $remainingPrimarySurgeryFee }}"
+                                                           data-default-value="{{ (float) $remainingPrimarySurgeryFee }}"
+                                                           min="0"
+                                                           step="any"
+                                                           autocomplete="off">
+                                                    <span class="input-group-text bg-light text-muted small">{{ __('د.ع') }}</span>
+                                                </div>
+                                                <div id="surgery_fee_override_reason_wrap" class="mt-1 d-none">
+                                                    <input type="text"
+                                                           name="surgery_fee_override_reason"
+                                                           id="surgery_fee_override_reason"
+                                                           class="form-control form-control-sm border-warning"
+                                                           placeholder="{{ __('سبب تعديل رسوم العملية (مطلوب)...') }}"
+                                                           maxlength="500"
+                                                           autocomplete="off">
+                                                </div>
+                                                <strong id="surgery_fee_display" class="d-none">{{ number_format($remainingPrimarySurgeryFee, 0) }}</strong>
                                                 <input type="hidden" id="surgery_fee_value" value="{{ $remainingPrimarySurgeryFee }}">
                                             </td>
                                             <td class="text-end text-muted fw-bold" id="surgery_insurance_display">
@@ -1541,7 +1562,28 @@
                                                         {{ number_format($lApproved, 0) }} {{ __('د.ع') }}
                                                     </td>
                                                     <td class="text-end fw-bold text-success row-patient-share item-price-display">
-                                                        0 {{ __('د.ع') }}
+                                                        <span class="item-included-badge d-none badge bg-success-subtle text-success border border-success">0 {{ __('د.ع') }} ({{ __('مشمول') }})</span>
+                                                        <div class="item-custom-fee-wrap">
+                                                            <div class="input-group input-group-sm justify-content-end" style="max-width: 150px; margin-right: auto;">
+                                                                <input type="number"
+                                                                       name="custom_lab_fees[{{ $labTest->id }}]"
+                                                                       class="form-control form-control-sm text-end fw-bold text-success item-custom-fee-input"
+                                                                       value="{{ (float) $lApproved }}"
+                                                                       min="0"
+                                                                       step="any"
+                                                                       autocomplete="off">
+                                                                <span class="input-group-text bg-light text-muted small">{{ __('د.ع') }}</span>
+                                                            </div>
+                                                            <div class="item-override-reason-wrap mt-1 d-none">
+                                                                <input type="text"
+                                                                       name="lab_fee_override_reasons[{{ $labTest->id }}]"
+                                                                       class="form-control form-control-sm border-warning item-override-reason-input"
+                                                                       placeholder="{{ __('سبب التعديل (مطلوب)...') }}"
+                                                                       maxlength="500"
+                                                                       autocomplete="off">
+                                                            </div>
+                                                            <small class="item-copay-note text-muted d-none"></small>
+                                                        </div>
                                                     </td>
                                                     <td class="text-end fw-bold text-primary row-insurance-share">
                                                         0 {{ __('د.ع') }}
@@ -1660,7 +1702,28 @@
                                                         {{ number_format($rApproved, 0) }} {{ __('د.ع') }}
                                                     </td>
                                                     <td class="text-end fw-bold text-success row-patient-share item-price-display">
-                                                        0 {{ __('د.ع') }}
+                                                        <span class="item-included-badge d-none badge bg-success-subtle text-success border border-success">0 {{ __('د.ع') }} ({{ __('مشمول') }})</span>
+                                                        <div class="item-custom-fee-wrap">
+                                                            <div class="input-group input-group-sm justify-content-end" style="max-width: 150px; margin-right: auto;">
+                                                                <input type="number"
+                                                                       name="custom_rad_fees[{{ $radiologyTest->id }}]"
+                                                                       class="form-control form-control-sm text-end fw-bold text-success item-custom-fee-input"
+                                                                       value="{{ (float) $rApproved }}"
+                                                                       min="0"
+                                                                       step="any"
+                                                                       autocomplete="off">
+                                                                <span class="input-group-text bg-light text-muted small">{{ __('د.ع') }}</span>
+                                                            </div>
+                                                            <div class="item-override-reason-wrap mt-1 d-none">
+                                                                <input type="text"
+                                                                       name="rad_fee_override_reasons[{{ $radiologyTest->id }}]"
+                                                                       class="form-control form-control-sm border-warning item-override-reason-input"
+                                                                       placeholder="{{ __('سبب التعديل (مطلوب)...') }}"
+                                                                       maxlength="500"
+                                                                       autocomplete="off">
+                                                            </div>
+                                                            <small class="item-copay-note text-muted d-none"></small>
+                                                        </div>
                                                     </td>
                                                     <td class="text-end fw-bold text-primary row-insurance-share">
                                                         0 {{ __('د.ع') }}
@@ -1796,6 +1859,7 @@
                                                                    class="form-control form-control-sm text-end fw-bold extra-service-price-input" 
                                                                    name="extra_service_prices[{{ $extraService->id }}]" 
                                                                    value="{{ (int)$eTotal }}" 
+                                                                   data-orig-price="{{ (int)$eTotal }}"
                                                                    min="0" 
                                                                    step="500" 
                                                                    data-id="{{ $extraService->id }}"
@@ -1803,6 +1867,14 @@
                                                                    style="width: 110px;"
                                                                    title="{{ __('سعر الخدمة (يمكن تعديله)') }}">
                                                             <span class="small text-muted">{{ __('د.ع') }}</span>
+                                                        </div>
+                                                        <div class="item-override-reason-wrap mt-1 d-none">
+                                                            <input type="text"
+                                                                   name="extra_fee_override_reasons[{{ $extraService->id }}]"
+                                                                   class="form-control form-control-sm border-warning item-override-reason-input"
+                                                                   placeholder="{{ __('سبب التعديل (مطلوب)...') }}"
+                                                                   maxlength="500"
+                                                                   autocomplete="off">
                                                         </div>
                                                     </td>
                                                     <td class="text-end fw-bold text-success fs-6 row-patient-share">
@@ -1931,12 +2003,21 @@
                                                                    class="form-control form-control-sm text-end fw-bold consultation-price-input" 
                                                                    name="consultation_prices[{{ $consultation->id }}]" 
                                                                    value="{{ (int)$cFee }}" 
+                                                                   data-orig-price="{{ (int)$cFee }}"
                                                                    min="0" 
                                                                    step="1000" 
                                                                    data-id="{{ $consultation->id }}"
                                                                    style="width: 110px;"
                                                                    title="{{ __('أتعاب الاستشارة (يمكن تعديلها)') }}">
                                                             <span class="small text-muted">{{ __('د.ع') }}</span>
+                                                        </div>
+                                                        <div class="item-override-reason-wrap mt-1 d-none">
+                                                            <input type="text"
+                                                                   name="consultation_fee_override_reasons[{{ $consultation->id }}]"
+                                                                   class="form-control form-control-sm border-warning item-override-reason-input"
+                                                                   placeholder="{{ __('سبب التعديل (مطلوب)...') }}"
+                                                                   maxlength="500"
+                                                                   autocomplete="off">
                                                         </div>
                                                     </td>
                                                     <td class="text-end fw-bold text-success fs-6 row-patient-share">
@@ -2364,6 +2445,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // 1. Primary Surgery Fee portion (العملية الأساسية الأولى فقط)
         const paySurgeryCheckbox = document.getElementById('pay_surgery_checkbox');
+        const customSurgeryInput = document.getElementById('custom_surgery_fee_input');
+        const surgeryReasonWrap = document.getElementById('surgery_fee_override_reason_wrap');
+        const surgeryReasonInput = document.getElementById('surgery_fee_override_reason');
         if (paySurgeryCheckbox) {
             let pTargetPat = primarySurgeryFee;
             let pTargetIns = 0;
@@ -2374,17 +2458,32 @@ document.addEventListener('DOMContentLoaded', function() {
             const pRemPat = Math.max(0, pTargetPat - primarySurgeryPaidAmount);
             const pRemIns = primarySurgeryPaidAmount > 0 ? 0 : pTargetIns;
 
+            if (customSurgeryInput && !customSurgeryInput.dataset.userEdited) {
+                customSurgeryInput.value = pRemPat;
+            }
+
             const feeDisp = document.getElementById('surgery_fee_display');
             const insDisp = document.getElementById('surgery_insurance_display');
 
             if (paySurgeryCheckbox.checked) {
-                totalApprovedPayable += (primarySurgeryPaidAmount > 0 ? (pRemPat + pRemIns) : primarySurgeryFee);
-                totalPatientShare += pRemPat;
+                if (customSurgeryInput) customSurgeryInput.disabled = false;
+                const parsedCustomSurgery = (customSurgeryInput && customSurgeryInput.value !== '') ? parseFloat(customSurgeryInput.value) : NaN;
+                const effectiveSurgeryPaid = !isNaN(parsedCustomSurgery) ? Math.max(0, parsedCustomSurgery) : pRemPat;
+                const isSurgeryOverridden = Math.abs(effectiveSurgeryPaid - pRemPat) > 0.01;
+                if (surgeryReasonWrap) surgeryReasonWrap.classList.toggle('d-none', !isSurgeryOverridden);
+                if (surgeryReasonInput) surgeryReasonInput.required = isSurgeryOverridden;
+                if (customSurgeryInput) customSurgeryInput.classList.toggle('border-warning', isSurgeryOverridden);
+
+                totalApprovedPayable += (primarySurgeryPaidAmount > 0 ? (effectiveSurgeryPaid + pRemIns) : (isIns ? (effectiveSurgeryPaid + pRemIns) : effectiveSurgeryPaid));
+                totalPatientShare += effectiveSurgeryPaid;
                 totalInsuranceShare += pRemIns;
-                if (feeDisp) feeDisp.textContent = numberFormat(pRemPat);
+                if (feeDisp) feeDisp.textContent = numberFormat(effectiveSurgeryPaid);
                 if (insDisp) insDisp.textContent = numberFormat(pRemIns) + '{{ __(' د.ع') }}';
                 selectedCount++;
             } else {
+                if (customSurgeryInput) customSurgeryInput.disabled = true;
+                if (surgeryReasonWrap) surgeryReasonWrap.classList.add('d-none');
+                if (surgeryReasonInput) surgeryReasonInput.required = false;
                 unselectedDeferredAmount += pRemPat;
                 if (feeDisp) feeDisp.textContent = '0';
                 if (insDisp) insDisp.textContent = '{{ __('0 د.ع') }}';
@@ -2673,22 +2772,76 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
+            const defaultItemPatientShare = itemPatientShare;
+            const customItemFeeInput = row.querySelector('.item-custom-fee-input');
+            const itemIncludedBadge = row.querySelector('.item-included-badge');
+            const itemCustomFeeWrap = row.querySelector('.item-custom-fee-wrap');
+            const itemCopayNote = row.querySelector('.item-copay-note');
+            const itemReasonWrap = row.querySelector('.item-override-reason-wrap');
+            const itemReasonInput = row.querySelector('.item-override-reason-input');
+
+            if (customItemFeeInput && !isPkgIncluded) {
+                if (!customItemFeeInput.dataset.userEdited) {
+                    customItemFeeInput.value = defaultItemPatientShare;
+                }
+                const parsedItemFee = customItemFeeInput.value !== '' ? parseFloat(customItemFeeInput.value) : NaN;
+                if (!isNaN(parsedItemFee)) {
+                    itemPatientShare = Math.max(0, parsedItemFee);
+                }
+            }
+
+            let isItemOverridden = false;
+            if (isCheckedForPay && !isPkgIncluded) {
+                if (customItemFeeInput) {
+                    isItemOverridden = Math.abs(itemPatientShare - defaultItemPatientShare) > 0.01;
+                } else if (priceInput) {
+                    const origPrice = parseFloat(priceInput.dataset.origPrice);
+                    const curPrice = parseFloat(priceInput.value);
+                    if (!isNaN(origPrice) && !isNaN(curPrice)) {
+                        isItemOverridden = Math.abs(curPrice - origPrice) > 0.01;
+                    }
+                }
+            }
+            if (itemReasonWrap) itemReasonWrap.classList.toggle('d-none', !isItemOverridden);
+            if (itemReasonInput) itemReasonInput.required = isItemOverridden;
+            if (customItemFeeInput) {
+                customItemFeeInput.disabled = (isPkgIncluded || !isCheckedForPay);
+                customItemFeeInput.classList.toggle('border-warning', isItemOverridden);
+            }
+            if (priceInput) {
+                priceInput.classList.toggle('border-warning', isItemOverridden);
+            }
+
             // Update row cells
             if (approvedCell) {
                 approvedCell.textContent = numberFormat(itemApproved) + ' {{ __('د.ع') }}';
             }
 
             if (patShareCell) {
-                if (isPkgIncluded) {
-                    patShareCell.innerHTML = '<span class="badge bg-success-subtle text-success border border-success">0 {{ __('د.ع') }} ({{ __('مشمول') }})</span>';
+                if (itemCustomFeeWrap && itemIncludedBadge) {
+                    itemIncludedBadge.classList.toggle('d-none', !isPkgIncluded);
+                    itemCustomFeeWrap.classList.toggle('d-none', isPkgIncluded);
+                    if (itemCopayNote) {
+                        if (!isPkgIncluded && currentInsType === 'hi' && (itemType === 'lab' || itemType === 'radiology')) {
+                            let pct = (itemType === 'lab') ? labCopayPct : radCopayPct;
+                            itemCopayNote.textContent = '({{ __('تحمل') }} ' + pct + '%)';
+                            itemCopayNote.classList.remove('d-none');
+                        } else {
+                            itemCopayNote.classList.add('d-none');
+                        }
+                    }
                 } else {
-                    if (isRefundMode) {
-                        patShareCell.innerHTML = '<strong class="text-danger">' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-danger">({{ __('استقطاع') }})</small>';
-                    } else if (currentInsType === 'hi' && (itemType === 'lab' || itemType === 'radiology' || (itemType === 'extra' && isMedical) || itemType === 'consultation')) {
-                        let pct = (itemType === 'lab') ? labCopayPct : ((itemType === 'radiology') ? radCopayPct : ((itemType === 'extra') ? ecgCopayPct : consultCopayPct));
-                        patShareCell.innerHTML = '<strong>' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-muted">({{ __('تحمل') }} ' + pct + '%)</small>';
+                    if (isPkgIncluded) {
+                        patShareCell.innerHTML = '<span class="badge bg-success-subtle text-success border border-success">0 {{ __('د.ع') }} ({{ __('مشمول') }})</span>';
                     } else {
-                        patShareCell.innerHTML = '<strong class="text-dark">' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong>';
+                        if (isRefundMode) {
+                            patShareCell.innerHTML = '<strong class="text-danger">' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-danger">({{ __('استقطاع') }})</small>';
+                        } else if (currentInsType === 'hi' && (itemType === 'lab' || itemType === 'radiology' || (itemType === 'extra' && isMedical) || itemType === 'consultation')) {
+                            let pct = (itemType === 'lab') ? labCopayPct : ((itemType === 'radiology') ? radCopayPct : ((itemType === 'extra') ? ecgCopayPct : consultCopayPct));
+                            patShareCell.innerHTML = '<strong>' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong><br><small class="text-muted">({{ __('تحمل') }} ' + pct + '%)</small>';
+                        } else {
+                            patShareCell.innerHTML = '<strong class="text-dark">' + numberFormat(itemPatientShare) + ' {{ __('د.ع') }}</strong>';
+                        }
                     }
                 }
             }
@@ -3079,6 +3232,21 @@ document.addEventListener('DOMContentLoaded', function() {
             calculateSelectedAmount();
         });
     }
+
+    const customSurgeryFeeInput = document.getElementById('custom_surgery_fee_input');
+    if (customSurgeryFeeInput) {
+        customSurgeryFeeInput.addEventListener('input', function() {
+            this.dataset.userEdited = '1';
+            calculateSelectedAmount();
+        });
+    }
+
+    document.querySelectorAll('.item-custom-fee-input').forEach(function(input) {
+        input.addEventListener('input', function() {
+            this.dataset.userEdited = '1';
+            calculateSelectedAmount();
+        });
+    });
 
     function updateGroupCheckbox(itemClass, groupCheckboxId) {
         const items = document.querySelectorAll('.' + itemClass);

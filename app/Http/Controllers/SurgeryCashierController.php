@@ -1086,8 +1086,22 @@ class SurgeryCashierController extends Controller
             'pay_room' => 'nullable',
             'room_payment_type' => 'nullable|in:full,partial',
             'room_custom_amount' => 'nullable|numeric|min:1',
+            'custom_surgery_fee' => 'nullable|numeric|min:0',
+            'surgery_fee_override_reason' => 'nullable|string|max:500',
             'custom_room_fee' => 'nullable|numeric|min:0',
             'room_fee_override_reason' => 'nullable|string|max:500',
+            'custom_lab_fees' => 'nullable|array',
+            'custom_lab_fees.*' => 'nullable|numeric|min:0',
+            'lab_fee_override_reasons' => 'nullable|array',
+            'lab_fee_override_reasons.*' => 'nullable|string|max:500',
+            'custom_rad_fees' => 'nullable|array',
+            'custom_rad_fees.*' => 'nullable|numeric|min:0',
+            'rad_fee_override_reasons' => 'nullable|array',
+            'rad_fee_override_reasons.*' => 'nullable|string|max:500',
+            'extra_fee_override_reasons' => 'nullable|array',
+            'extra_fee_override_reasons.*' => 'nullable|string|max:500',
+            'consultation_fee_override_reasons' => 'nullable|array',
+            'consultation_fee_override_reasons.*' => 'nullable|string|max:500',
             'pay_lab_tests' => 'nullable|array',
             'pay_radiology_tests' => 'nullable|array',
             'pay_extra_services' => 'nullable|array',
@@ -1191,6 +1205,10 @@ class SurgeryCashierController extends Controller
             $targetSurgeryFee = $surgery->getTargetPatientSurgeryFee();
             $remainingSurgeryFee = max(0.0, $targetSurgeryFee - (float) ($surgery->surgery_fee_paid_amount ?? 0));
             $paidAdditionalOpUpdates = [];
+            $includedPackageItems = [];
+            $itemOverrideNotes = [];
+            $itemDiscountTotal = 0.0;
+            $primaryDiscountDelta = 0.0;
 
             if ($paySurgery || ! empty($payAdditionalOps)) {
                 if ($surgery->billing_status === 'pending_review') {
@@ -1221,6 +1239,26 @@ class SurgeryCashierController extends Controller
                             $pPat = $remPrimaryPat;
                             $pIns = $alreadyPaidPrimary > 0 ? 0.0 : $primaryInsTarget;
                             $pAppr = $alreadyPaidPrimary > 0 ? ($pPat + $pIns) : $primaryOpFee;
+                            $surgOvr = $this->resolveItemPriceOverride(
+                                $pPat,
+                                $request->input('custom_surgery_fee'),
+                                $request->input('surgery_fee_override_reason'),
+                                'surgery_fee_override_reason',
+                                'surgery',
+                                $surgery->id,
+                                'رسوم العملية الجراحية',
+                                $user->id,
+                                $includedPackageItems,
+                                $itemOverrideNotes
+                            );
+                            if ($surgOvr['overridden']) {
+                                $pPat = $surgOvr['amount'];
+                                if (! $isInsurance) {
+                                    $pAppr = $pPat;
+                                }
+                                $primaryDiscountDelta = $surgOvr['discount'];
+                                $itemDiscountTotal += $surgOvr['discount'];
+                            }
                         }
 
                         $primaryFeePaidThisTime = $pPat;
@@ -1230,11 +1268,13 @@ class SurgeryCashierController extends Controller
                         $surgeryInsuranceShare += $pIns;
                         $actualAmount += $pPat;
 
-                        if ($isInsurance) {
-                            $paidItems[] = 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع (إجمالي التسعيرة: '.number_format($pAppr, 0).' د.ع | نسبة التحمل: '.$surgeryCopay.'%)';
-                        } else {
-                            $paidItems[] = 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع';
+                        $surgLine = $isInsurance
+                            ? 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع (إجمالي التسعيرة: '.number_format($pAppr, 0).' د.ع | نسبة التحمل: '.$surgeryCopay.'%)'
+                            : 'رسوم العملية الجراحية (الأساسية: '.$surgery->surgery_type.')'.($isInclusive ? ' (شاملة)' : '').' - مدفوع: '.number_format($pPat, 0).' د.ع';
+                        if (! empty($surgOvr['overridden'])) {
+                            $surgLine .= ' (تعديل يدوي من '.number_format($remPrimaryPat, 0).' د.ع - السبب: '.$surgOvr['reason'].')';
                         }
+                        $paidItems[] = $surgLine;
                     }
                 }
 
@@ -1274,7 +1314,6 @@ class SurgeryCashierController extends Controller
             }
 
             // 2. Room Fee Payment
-            $includedPackageItems = [];
             $doctorDeductionsAmount = 0.0;
             $roomFeePaidThisTime = 0;
             $roomApproved = 0.0;
@@ -1373,6 +1412,9 @@ class SurgeryCashierController extends Controller
             $labPatientShare = 0.0;
             $labInsuranceShare = 0.0;
 
+            $customLabFees = (array) $request->input('custom_lab_fees', []);
+            $labFeeOverrideReasons = (array) $request->input('lab_fee_override_reasons', []);
+
             if (! empty($payLabTests)) {
                 foreach ($surgery->labTests as $labTest) {
                     if (in_array($labTest->id, $payLabTests) && $labTest->payment_status !== 'paid') {
@@ -1417,11 +1459,35 @@ class SurgeryCashierController extends Controller
                                 $iShare = 0.0;
                             }
 
+                            $labOvr = $this->resolveItemPriceOverride(
+                                $pShare,
+                                $customLabFees[$labTest->id] ?? null,
+                                $labFeeOverrideReasons[$labTest->id] ?? null,
+                                'lab_fee_override_reasons.'.$labTest->id,
+                                'lab',
+                                $labTest->id,
+                                $lModel->name ?? 'تحليل مختبري',
+                                $user->id,
+                                $includedPackageItems,
+                                $itemOverrideNotes
+                            );
+                            if ($labOvr['overridden']) {
+                                $pShare = $labOvr['amount'];
+                                if (! $isInsurance) {
+                                    $appr = $pShare;
+                                }
+                                $itemDiscountTotal += $labOvr['discount'];
+                            }
+
                             $labApproved += $appr;
                             $labPatientShare += $pShare;
                             $labInsuranceShare += $iShare;
 
-                            $paidItems[] = 'تحليل: '.($lModel->name ?? 'غير محدد').' (غير مشمول بالعملية - '.number_format($pShare, 0).' د.ع)';
+                            $labLine = 'تحليل: '.($lModel->name ?? 'غير محدد').' (غير مشمول بالعملية - '.number_format($pShare, 0).' د.ع)';
+                            if ($labOvr['overridden']) {
+                                $labLine .= ' [تعديل: '.$labOvr['reason'].']';
+                            }
+                            $paidItems[] = $labLine;
                         }
                     }
                 }
@@ -1432,6 +1498,8 @@ class SurgeryCashierController extends Controller
             $radApproved = 0.0;
             $radPatientShare = 0.0;
             $radInsuranceShare = 0.0;
+            $customRadFees = (array) $request->input('custom_rad_fees', []);
+            $radFeeOverrideReasons = (array) $request->input('rad_fee_override_reasons', []);
 
             if (! empty($payRadiologyTests)) {
                 foreach ($surgery->radiologyTests as $radiologyTest) {
@@ -1475,11 +1543,35 @@ class SurgeryCashierController extends Controller
                                 $iShare = 0.0;
                             }
 
+                            $radOvr = $this->resolveItemPriceOverride(
+                                $pShare,
+                                $customRadFees[$radiologyTest->id] ?? null,
+                                $radFeeOverrideReasons[$radiologyTest->id] ?? null,
+                                'rad_fee_override_reasons.'.$radiologyTest->id,
+                                'radiology',
+                                $radiologyTest->id,
+                                $rModel->name ?? 'فحص أشعة',
+                                $user->id,
+                                $includedPackageItems,
+                                $itemOverrideNotes
+                            );
+                            if ($radOvr['overridden']) {
+                                $pShare = $radOvr['amount'];
+                                if (! $isInsurance) {
+                                    $appr = $pShare;
+                                }
+                                $itemDiscountTotal += $radOvr['discount'];
+                            }
+
                             $radApproved += $appr;
                             $radPatientShare += $pShare;
                             $radInsuranceShare += $iShare;
 
-                            $paidItems[] = 'أشعة: '.($rModel->name ?? 'غير محدد').' (غير مشمولة - '.number_format($pShare, 0).' د.ع)';
+                            $radLine = 'أشعة: '.($rModel->name ?? 'غير محدد').' (غير مشمولة - '.number_format($pShare, 0).' د.ع)';
+                            if ($radOvr['overridden']) {
+                                $radLine .= ' [تعديل: '.$radOvr['reason'].']';
+                            }
+                            $paidItems[] = $radLine;
                         }
                     }
                 }
@@ -1491,18 +1583,37 @@ class SurgeryCashierController extends Controller
             $extraPatientShare = 0.0;
             $extraInsuranceShare = 0.0;
             $extraPrices = (array) $request->input('extra_service_prices', []);
+            $extraFeeOverrideReasons = (array) $request->input('extra_fee_override_reasons', []);
 
             if (! empty($payExtraServices)) {
                 $surgery->load('extraServices.service');
                 foreach ($surgery->extraServices as $extraService) {
                     if (in_array($extraService->id, $payExtraServices) && $extraService->payment_status !== 'paid') {
+                        $origExtraTotal = (float) $extraService->total_amount;
+                        $extraOvr = ['overridden' => false, 'reason' => '', 'discount' => 0.0];
                         // تحديث السعر إذا تم إدخال سعر مخصص من الكاشير
                         if (isset($extraPrices[$extraService->id])) {
                             $customPrice = max(0.0, (float) $extraPrices[$extraService->id]);
                             $qty = max(1, (int) $extraService->quantity);
+                            $newExtraTotal = $customPrice * $qty;
+                            $extraOvr = $this->resolveItemPriceOverride(
+                                $origExtraTotal,
+                                $newExtraTotal,
+                                $extraFeeOverrideReasons[$extraService->id] ?? null,
+                                'extra_fee_override_reasons.'.$extraService->id,
+                                'extra',
+                                $extraService->id,
+                                $extraService->name,
+                                $user->id,
+                                $includedPackageItems,
+                                $itemOverrideNotes
+                            );
+                            if ($extraOvr['overridden']) {
+                                $itemDiscountTotal += $extraOvr['discount'];
+                            }
                             $extraService->update([
                                 'price' => $customPrice,
-                                'total_amount' => $customPrice * $qty,
+                                'total_amount' => $newExtraTotal,
                             ]);
                         }
                         $isIncluded = ! empty($pkgIncludedExtra[$extraService->id]) || $isInclusive;
@@ -1544,7 +1655,11 @@ class SurgeryCashierController extends Controller
                             $extraPatientShare += $pShare;
                             $extraInsuranceShare += $iShare;
 
-                            $paidItems[] = 'خدمة إضافية: '.$extraService->name.($extraService->quantity > 1 ? ' (×'.$extraService->quantity.')' : '').' - مدفوع: '.number_format($pShare, 0).' د.ع';
+                            $extraLine = 'خدمة إضافية: '.$extraService->name.($extraService->quantity > 1 ? ' (×'.$extraService->quantity.')' : '').' - مدفوع: '.number_format($pShare, 0).' د.ع';
+                            if (! empty($extraOvr['overridden'])) {
+                                $extraLine .= ' [تعديل: '.$extraOvr['reason'].']';
+                            }
+                            $paidItems[] = $extraLine;
                         }
                     }
                 }
@@ -1556,14 +1671,32 @@ class SurgeryCashierController extends Controller
             $consultationPatientShare = 0.0;
             $consultationInsuranceShare = 0.0;
             $consultationPrices = (array) $request->input('consultation_prices', []);
+            $consultationFeeOverrideReasons = (array) $request->input('consultation_fee_override_reasons', []);
             $processedConsultations = [];
 
             if (! empty($payConsultations)) {
                 $surgery->load(['consultations.doctor.user', 'consultations.doctor.department']);
                 foreach ($surgery->consultations as $consultation) {
                     if (in_array($consultation->id, $payConsultations) && $consultation->payment_status !== 'paid') {
+                        $origConsultFee = (float) $consultation->fee;
+                        $consultOvr = ['overridden' => false, 'reason' => '', 'discount' => 0.0];
                         if (isset($consultationPrices[$consultation->id])) {
                             $customPrice = max(0.0, (float) $consultationPrices[$consultation->id]);
+                            $consultOvr = $this->resolveItemPriceOverride(
+                                $origConsultFee,
+                                $customPrice,
+                                $consultationFeeOverrideReasons[$consultation->id] ?? null,
+                                'consultation_fee_override_reasons.'.$consultation->id,
+                                'consultation',
+                                $consultation->id,
+                                'استشارة: د. '.($consultation->doctor?->user?->name ?? 'طبيب استشاري'),
+                                $user->id,
+                                $includedPackageItems,
+                                $itemOverrideNotes
+                            );
+                            if ($consultOvr['overridden']) {
+                                $itemDiscountTotal += $consultOvr['discount'];
+                            }
                             $consultation->update(['fee' => $customPrice]);
                         }
                         $isIncluded = ! empty($pkgIncludedConsultations[$consultation->id]) || $isInclusive;
@@ -1611,7 +1744,11 @@ class SurgeryCashierController extends Controller
                             $consultationPatientShare += $pShare;
                             $consultationInsuranceShare += $iShare;
 
-                            $paidItems[] = 'استشارة سريرية: د. '.$doctorName.' - مدفوع: '.number_format($pShare, 0).' د.ع';
+                            $consultLine = 'استشارة سريرية: د. '.$doctorName.' - مدفوع: '.number_format($pShare, 0).' د.ع';
+                            if (! empty($consultOvr['overridden'])) {
+                                $consultLine .= ' [تعديل: '.$consultOvr['reason'].']';
+                            }
+                            $paidItems[] = $consultLine;
 
                             $processedConsultations[] = [
                                 'model' => $consultation,
@@ -1644,6 +1781,15 @@ class SurgeryCashierController extends Controller
                     $patientPaidAmount = max(0.0, $totalPatientShare - $discountAmount);
                     $discountReason = trim($request->input('discount_reason') ?: 'خصم إدارة');
                     $discountBy = $user->id;
+                }
+            }
+            if ($itemDiscountTotal > 0) {
+                $discountAmount += $itemDiscountTotal;
+                $totalApprovedPayable += $itemDiscountTotal;
+                $discountBy = $discountBy ?: $user->id;
+                if (! empty($itemOverrideNotes)) {
+                    $joinedOverrideReasons = implode(' | ', $itemOverrideNotes);
+                    $discountReason = $discountReason ? ($discountReason.' | '.$joinedOverrideReasons) : $joinedOverrideReasons;
                 }
             }
 
@@ -1754,7 +1900,7 @@ class SurgeryCashierController extends Controller
                     'doctor_deductions_amount' => $doctorDeductionsAmount,
                     'included_package_items' => $includedPackageItems,
                     'description' => $description,
-                    'notes' => (static function () use ($request, $roomFeeOverridden, $roomOverrideReason, $roomFeePaidThisTime, $remainingRoomFee) {
+                    'notes' => (static function () use ($request, $roomFeeOverridden, $roomOverrideReason, $roomFeePaidThisTime, $remainingRoomFee, $itemOverrideNotes) {
                         $baseNotes = trim((string) $request->notes);
                         if ($roomFeeOverridden || $roomOverrideReason !== '') {
                             $parts = ['تعديل أجور الغرفة: '.number_format($roomFeePaidThisTime, 0).' د.ع (بدلاً من '.number_format($remainingRoomFee ?? 0, 0).' د.ع)'];
@@ -1763,6 +1909,10 @@ class SurgeryCashierController extends Controller
                             }
                             $roomLine = implode(' | ', $parts);
                             $baseNotes = $baseNotes !== '' ? $baseNotes."\n".$roomLine : $roomLine;
+                        }
+                        if (! empty($itemOverrideNotes)) {
+                            $itemsText = implode("\n", $itemOverrideNotes);
+                            $baseNotes = $baseNotes !== '' ? $baseNotes."\n".$itemsText : $itemsText;
                         }
 
                         return $baseNotes !== '' ? $baseNotes : null;
@@ -1794,12 +1944,16 @@ class SurgeryCashierController extends Controller
                 }
 
                 $newSurgeryFeePaidAmount = ($surgery->surgery_fee_paid_amount ?? 0) + $surgeryDelta;
-                $surgeryFeePaidStatus = $newSurgeryFeePaidAmount >= $targetSurgeryFee ? 'paid' : ($newSurgeryFeePaidAmount > 0 ? 'partial' : 'pending');
+                $effectivePrimaryCovered = $newSurgeryFeePaidAmount + $primaryDiscountDelta;
+                $surgeryFeePaidStatus = $effectivePrimaryCovered >= $targetSurgeryFee ? 'paid' : ($newSurgeryFeePaidAmount > 0 ? 'partial' : 'pending');
 
                 $surgeryUpdatePayload = [
                     'surgery_fee_paid_amount' => $newSurgeryFeePaidAmount,
                     'surgery_fee_paid' => $surgeryFeePaidStatus,
                 ];
+                if (! empty($surgOvr['overridden']) && ! $isInsurance) {
+                    $surgeryUpdatePayload['surgery_fee'] = max(0.0, ($alreadyPaidPrimary ?? 0.0) + $primaryFeePaidThisTime);
+                }
                 if ($isInsurance) {
                     $surgeryUpdatePayload['insurance_type'] = $insuranceType;
                     if ($surgery->copay_percentage === null || $hasManualCopay) {
@@ -1864,6 +2018,9 @@ class SurgeryCashierController extends Controller
             }
 
             // تحديث حالة التحاليل المدفوعة
+            $customLabFees = (array) $request->input('custom_lab_fees', []);
+            $labFeeOverrideReasons = (array) $request->input('lab_fee_override_reasons', []);
+
             if (! empty($payLabTests)) {
                 foreach ($surgery->labTests as $labTest) {
                     if (in_array($labTest->id, $payLabTests) && $labTest->payment_status !== 'paid') {
@@ -2369,5 +2526,59 @@ class SurgeryCashierController extends Controller
             ->get();
 
         return view('cashier.surgeries.reports-report', compact('paidReportPayments', 'q', 'from', 'to'));
+    }
+
+    /**
+     * Validate and record a manual price override for a surgery payment item.
+     *
+     * @return array{amount: float, overridden: bool, reason: string, discount: float}
+     */
+    private function resolveItemPriceOverride(
+        float $defaultAmount,
+        mixed $submittedAmount,
+        ?string $reason,
+        string $errorField,
+        string $itemType,
+        int|string $itemId,
+        string $itemName,
+        int $userId,
+        array &$includedPackageItems,
+        array &$overrideNoteLines
+    ): array {
+        $reason = trim((string) $reason);
+        if ($submittedAmount === null || $submittedAmount === '') {
+            return ['amount' => $defaultAmount, 'overridden' => false, 'reason' => $reason, 'discount' => 0.0];
+        }
+
+        $custom = max(0.0, (float) $submittedAmount);
+        if (abs($custom - $defaultAmount) <= 0.01) {
+            return ['amount' => $defaultAmount, 'overridden' => false, 'reason' => $reason, 'discount' => 0.0];
+        }
+
+        if ($reason === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                $errorField => 'يجب إدخال سبب وملاحظة عند تعديل مبلغ: '.$itemName,
+            ]);
+        }
+
+        $includedPackageItems[] = [
+            'type' => 'item_price_override',
+            'item_type' => $itemType,
+            'item_id' => $itemId,
+            'item_name' => $itemName,
+            'original_amount' => $defaultAmount,
+            'overridden_amount' => $custom,
+            'reason' => $reason,
+            'overridden_by' => $userId,
+            'overridden_at' => now()->toDateTimeString(),
+        ];
+        $overrideNoteLines[] = 'تعديل '.$itemName.': '.number_format($custom, 0).' د.ع (بدلاً من '.number_format($defaultAmount, 0).' د.ع) | السبب: '.$reason;
+
+        return [
+            'amount' => $custom,
+            'overridden' => true,
+            'reason' => $reason,
+            'discount' => max(0.0, $defaultAmount - $custom),
+        ];
     }
 }
