@@ -37,7 +37,7 @@ class PatientMedicalCertificateService
             $doctorName = $surgery->doctor?->user?->name ?? ($surgery->surgeon_name ?: 'غير محدد');
             $opName = $surgery->surgicalOperation?->name ?? $surgery->surgery_type_detail ?? $surgery->surgery_type;
             $exitDateStr = $exitDate ? Carbon::parse($exitDate)->format('Y/m/d') : '';
-            $anesthesiaType = $surgery->anesthesiaStation?->anesthesia_type ?? $surgery->anesthesia_type;
+            $anesthesiaType = trim((string) ($surgery->anesthesiaStation?->anesthesia_type ?: $surgery->anesthesia_type));
             $actualNotes = trim((string) ($surgery->procedure_notes ?: ($surgery->post_op_notes ?: ($surgery->surgical_notes ?: ($surgery->description ?? '')))));
             $defaultNarrative = $this->buildSurgeryNarrative((string) $opName, $anesthesiaType, $exitDateStr, '', $actualNotes);
 
@@ -166,7 +166,7 @@ class PatientMedicalCertificateService
             $doctorName = $surgery->doctor?->user?->name ?? ($surgery->surgeon_name ?: '');
             $specialty = $surgery->doctor?->specialization ?? ($surgery->department?->name ?? '');
             $opName = $surgery->surgicalOperation?->name ?? $surgery->surgery_type_detail ?? $surgery->surgery_type;
-            $anesthesiaType = $surgery->anesthesiaStation?->anesthesia_type ?? $surgery->anesthesia_type;
+            $anesthesiaType = trim((string) ($surgery->anesthesiaStation?->anesthesia_type ?: $surgery->anesthesia_type));
             $actualNotes = trim((string) ($surgery->procedure_notes ?: ($surgery->post_op_notes ?: ($surgery->surgical_notes ?: ($surgery->description ?? '')))));
             $defaultNarrative = $this->buildSurgeryNarrative((string) $opName, $anesthesiaType, $exitDateStr, '', $actualNotes);
 
@@ -258,10 +258,10 @@ class PatientMedicalCertificateService
 
     public function buildSurgeryNarrative(string $opName, ?string $anesthesiaType, string $exitDate, string $leaveDays = '', string $extraNotes = ''): string
     {
-        $anesthesiaLabel = $this->formatAnesthesia($anesthesiaType);
-        $anesthesiaPart = $anesthesiaLabel !== '' ? " تحت {$anesthesiaLabel}" : '';
+        $anesthesiaLabel = trim($this->formatAnesthesia($anesthesiaType));
+        $anesthesiaPart = $anesthesiaLabel !== '' ? " تحت {$anesthesiaLabel}" : ' تحت التخدير (......)';
         $leavePart = trim($leaveDays) !== '' ? trim($leaveDays) : '......';
-        $exitPart = trim($exitDate) !== '' ? ' اعتباراً من تاريخ الخروج ('.trim($exitDate).')' : '';
+        $exitPart = ' اعتباراً من تاريخ الخروج';
 
         $clause = "أُجريت له عملية ({$opName}){$anesthesiaPart}، ويُمنح له إجازة مرضية لمدة ({$leavePart}){$exitPart}.";
 
