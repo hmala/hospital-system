@@ -1929,6 +1929,27 @@ class ClinicalStationController extends Controller
     }
 
     /**
+     * Serve the radiology result attachment directly from public disk (works with or without storage symlink).
+     */
+    public function radiologyAttachment(SurgeryRadiologyTest $radiologyTest)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        $tabAccess = SurgeryTabPermission::getAccessForUser($user, 'tests');
+
+        if (! $isAdmin && $tabAccess === SurgeryTabPermission::ACCESS_HIDDEN) {
+            abort(403, 'غير مصرح لك بعرض مرفقات الفحوصات الإشعاعية.');
+        }
+
+        $path = ltrim((string) $radiologyTest->result_file, '/');
+        if ($path === '' || ! \Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+            abort(404, 'ملف المرفق غير موجود.');
+        }
+
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('public')->path($path));
+    }
+
+    /**
      * Delete an unpaid radiology test requested from the Clinical Station.
      */
     public function deleteRadiologyTest(Surgery $surgery, SurgeryRadiologyTest $radiologyTest)

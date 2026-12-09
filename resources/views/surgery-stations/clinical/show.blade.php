@@ -1832,12 +1832,39 @@
                                                                     </span>
                                                                 @endif
                                                             </div>
-                                                            <div class="text-muted small">
-                                                                {{ __('النتيجة:') }} <strong>{{ $rt->result ?: ($rt->findings ?? __('قيد التصوير والتقرير')) }}</strong>
-                                                                @if(!empty($rt->notes))
-                                                                    <span class="text-secondary ms-1">({{ $rt->notes }})</span>
-                                                                @endif
-                                                            </div>
+                                                            @if($rt->status === 'completed' || !empty($rt->result))
+                                                                <div class="mt-1.5 p-2 rounded-3 bg-success-subtle border border-success-subtle small text-dark">
+                                                                    <span class="fw-bold text-success"><i class="fas fa-file-medical-alt me-1"></i>{{ __('نتيجة الأشعة:') }}</span>
+                                                                    <span>{{ $rt->result ?: __('تم إكمال الفحص') }}</span>
+                                                                    @if($rt->completed_at)
+                                                                        <span class="text-muted ms-1" style="font-size: 0.7rem;">({{ $rt->completed_at->format('Y-m-d H:i') }})</span>
+                                                                    @endif
+                                                                </div>
+                                                            @else
+                                                                <div class="text-muted small mt-1">
+                                                                    {{ __('النتيجة:') }} <strong>{{ __('قيد التصوير والتقرير') }}</strong>
+                                                                </div>
+                                                            @endif
+                                                            @if(!empty($rt->notes))
+                                                                <div class="text-secondary small mt-0.5">{{ __('ملاحظات:') }} {{ $rt->notes }}</div>
+                                                            @endif
+                                                            @if(!empty($rt->result_file))
+                                                                @php
+                                                                    $radAttachmentUrl = route('clinical-station.radiology-tests.attachment', $rt);
+                                                                    $radExt = strtolower(pathinfo($rt->result_file, PATHINFO_EXTENSION));
+                                                                    $isRadImage = in_array($radExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                                                @endphp
+                                                                <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                                                                    @if($isRadImage)
+                                                                        <a href="{{ $radAttachmentUrl }}" target="_blank" class="d-inline-block border rounded-3 overflow-hidden shadow-2xs" title="{{ __('فتح صورة الأشعة بالحجم الكامل') }}">
+                                                                            <img src="{{ $radAttachmentUrl }}" alt="{{ __('مرفق الأشعة') }}" style="height: 54px; width: 72px; object-fit: cover;">
+                                                                        </a>
+                                                                    @endif
+                                                                    <a href="{{ $radAttachmentUrl }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 small fw-semibold">
+                                                                        <i class="fas fa-paperclip me-1"></i> {{ __('عرض / تحميل المرفق') }}
+                                                                    </a>
+                                                                </div>
+                                                            @endif
                                                             <div class="text-muted" style="font-size: 0.72rem;">
                                                                 @if($isPatientInsurance)
                                                                     <span>{{ __("سعر الضمان:") }} <strong>{{ number_format($approvedRadPrice, 0) }}</strong> {{ __("د.ع") }}</span>
@@ -1853,9 +1880,9 @@
                                                         </div>
                                                     </div>
                                                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                        @if(!empty($rt->result_file))
-                                                            <a href="{{ asset('storage/' . $rt->result_file) }}" target="_blank" class="btn btn-sm btn-light border text-primary rounded-pill px-2.5 py-1 small fw-semibold" title="{{ __('عرض ملف الأشعة المرفق') }}">
-                                                                <i class="fas fa-paperclip me-1"></i> {{ __('المرفق') }}
+                                                        @if($rt->status === 'completed')
+                                                            <a href="{{ route('staff.surgery-radiology-tests.print', $rt) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-2.5 py-1 small fw-semibold" title="{{ __('طباعة تقرير الأشعة') }}">
+                                                                <i class="fas fa-print me-1"></i> {{ __('التقرير') }}
                                                             </a>
                                                         @endif
 

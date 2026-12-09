@@ -1426,4 +1426,50 @@ class UnifiedClinicalStationAndTabPermissionsTest extends TestCase
             'post_op_notes' => $updatedNote,
         ]);
     }
+
+    public function test_resident_sees_completed_radiology_result_attachment_and_modern_print(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $filePath = 'surgery_radiology_results/test_xray.jpg';
+        \Illuminate\Support\Facades\Storage::disk('public')->put($filePath, 'fake-image-content');
+
+        $radType = \App\Models\RadiologyType::create([
+            'name' => 'Chest X-Ray',
+            'code' => 'CXR-01',
+            'base_price' => 25000,
+        ]);
+
+        $radTest = \App\Models\SurgeryRadiologyTest::create([
+            'surgery_id' => $this->surgery->id,
+            'radiology_type_id' => $radType->id,
+            'status' => 'completed',
+            'payment_status' => 'paid',
+            'result' => 'طبيعي - لا توجد تغييرات مرضية',
+            'result_file' => $filePath,
+            'completed_at' => now(),
+        ]);
+
+        $this->actingAs($this->residentUser)
+            ->get(route('clinical-station.show', [
+                'surgery' => $this->surgery->id,
+                'phase' => 'post_op',
+                'tab' => 'tests',
+                'from' => 'resident',
+            ]))
+            ->assertOk()
+            ->assertSee('طبيعي - لا توجد تغييرات مرضية')
+            ->assertSee('عرض / تحميل المرفق')
+            ->assertSee(route('clinical-station.radiology-tests.attachment', $radTest));
+
+        $this->actingAs($this->residentUser)
+            ->get(route('clinical-station.radiology-tests.attachment', $radTest))
+            ->assertOk();
+
+        $this->actingAs($this->residentUser)
+            ->get(route('staff.surgery-radiology-tests.print', $radTest))
+            ->assertOk()
+            ->assertSee('تقرير الفحص الإشعاعي للعمليات الجراحية')
+            ->assertSee('Al-Kafaat Private Hospital')
+            ->assertSee('طبيعي - لا توجد تغييرات مرضية');
+    }
 }
