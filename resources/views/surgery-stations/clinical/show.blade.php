@@ -529,11 +529,6 @@
             </ol>
         </nav>
         <div class="d-flex align-items-center gap-2">
-            @can('manage surgery tab permissions')
-                <a href="{{ route('surgery-stations.tab-settings.index') }}" class="btn btn-outline-dark btn-sm rounded-pill px-3" title="{{ __('تخصيص صلاحيات التبويبات') }}">
-                    <i class="fas fa-sliders-h me-1"></i> {{ __('ضبط صلاحيات التبويبات') }}
-                </a>
-            @endcan
             <a href="{{ $resolvedBackUrl }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-xs">
                 <i class="fas {{ app()->getLocale() === 'en' ? 'fa-arrow-left' : 'fa-arrow-right' }} me-1"></i> {{ __($resolvedBackLabel) }}
             </a>

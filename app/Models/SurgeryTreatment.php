@@ -446,13 +446,12 @@ class SurgeryTreatment extends Model
             return false;
         }
 
-        // الإدارة فقط تملك صلاحية التراجع عن الجرعات المؤشرة عند الضرورة القصوى
+        // الإدارة أو الممرض صاحب الحساب الذي وثّق الجرعة نفسه فقط يمكنه التراجع عن التأشير
         if ($isAdmin) {
             return true;
         }
 
-        // الممرض يؤشر لمرة واحدة عند إعطاء الجرعة ولا يستطيع إلغاءها لضمان الحوكمة السريرية وسلامة المريض
-        return false;
+        return isset($entry['administered_by']) && (int) $entry['administered_by'] === (int) $viewer->id;
     }
 
     private function formatArabicTime(Carbon $dt): string
@@ -555,7 +554,7 @@ class SurgeryTreatment extends Model
         if (! $this->canUserUndoEntry($foundEntry, $user, $isAdmin, now())) {
             return [
                 'ok' => false,
-                'message' => 'لا يمكن للممرض التراجع عن تأشير الجرعة بعد توثيق إعطائها للمريض؛ إلغاء الجرعة محصور بالإدارة الطبية فقط لسلامة المريض.',
+                'message' => 'لا يمكن التراجع عن تأشير الجرعة إلا من قبل الممرض صاحب الحساب نفسه أو الإدارة.',
             ];
         }
 

@@ -1064,14 +1064,27 @@ class UnifiedClinicalStationAndTabPermissionsTest extends TestCase
             ])
             ->assertStatus(422);
 
-        // 8. Nurse cannot undo administered dose (one-click permanent administration)
+        // 8. Same nurse who checked the dose CAN undo it and re-check it
         $this->actingAs($this->nurseUser)
             ->postJson(route('clinical-station.treatments.toggle-dose', $scheduledMed), [
                 'slot_index' => 2,
                 'checked' => 0,
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('ok', false);
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('checked', false)
+            ->assertJsonPath('administered_count', 1);
+
+        $this->actingAs($this->nurseUser)
+            ->postJson(route('clinical-station.treatments.toggle-dose', $scheduledMed), [
+                'slot_index' => 2,
+                'checked' => 1,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('checked', true)
+            ->assertJsonPath('can_undo', true)
+            ->assertJsonPath('administered_count', 2);
 
         // 9. Admin can undo administered dose anytime for administrative corrections
         $this->actingAs($this->admin)
@@ -1106,13 +1119,31 @@ class UnifiedClinicalStationAndTabPermissionsTest extends TestCase
 
         $firstSlotIndex = $prnResp->json('slot_index');
 
-        // Nurse cannot undo PRN dose
-        $this->actingAs($this->nurseUser)
+        // Different nurse cannot undo PRN dose (422), while same nurse CAN undo it (200)
+        $this->actingAs($nurse2)
             ->postJson(route('clinical-station.treatments.toggle-dose', $prnMed), [
                 'slot_index' => $firstSlotIndex,
                 'checked' => 0,
             ])
             ->assertStatus(422);
+
+        $this->actingAs($this->nurseUser)
+            ->postJson(route('clinical-station.treatments.toggle-dose', $prnMed), [
+                'slot_index' => $firstSlotIndex,
+                'checked' => 0,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('administered_count', 0)
+            ->assertJsonPath('status', 'planned');
+
+        // Re-log PRN dose so Admin undo test below still verifies Admin can undo
+        $prnResp2 = $this->actingAs($this->nurseUser)
+            ->postJson(route('clinical-station.treatments.toggle-dose', $prnMed), [
+                'slot_index' => null,
+                'checked' => 1,
+            ]);
+        $prnResp2->assertStatus(200);
+        $firstSlotIndex = $prnResp2->json('slot_index');
 
         // Admin can undo PRN dose
         $this->actingAs($this->admin)
