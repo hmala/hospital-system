@@ -89,28 +89,37 @@
             color: #ffffff !important;
         }
         .tab-col-header {
-            font-size: 0.83rem;
-            min-width: 140px;
+            font-size: 0.72rem;
+            min-width: 78px;
             text-align: center;
             background: #f8fafc;
             border-bottom: 2px solid #e2e8f0;
-            padding: 12px 8px;
+            padding: 6px 4px;
+            line-height: 1.25;
         }
         .role-row-header {
-            min-width: 220px;
+            min-width: 155px;
+            max-width: 175px;
             background: #ffffff;
             font-weight: 700;
+            font-size: 0.76rem;
             border-inline-end: 2px solid #e2e8f0;
             vertical-align: middle;
-            padding: 12px 16px;
+            padding: 6px 8px;
+            position: sticky;
+            right: 0;
+            z-index: 2;
         }
         .perm-select {
-            font-size: 0.82rem;
+            font-size: 0.72rem;
             font-weight: 600;
-            border-radius: 8px;
-            padding: 6px 10px;
+            border-radius: 6px;
+            padding: 3px 4px;
             transition: all 0.2s ease;
             cursor: pointer;
+        }
+        .matrix-compact-table td:not(.role-row-header) {
+            padding: 4px !important;
         }
         .perm-select[data-level="hidden"] {
             background-color: #f1f5f9;
@@ -311,81 +320,70 @@
                     @csrf
                     <input type="hidden" name="active_matrix" value="clinical">
                     <div class="table-responsive">
-                        <table class="table table-hover table-bordered mb-0 align-middle">
+                        <table class="table table-hover table-bordered mb-0 align-middle matrix-compact-table">
                             <thead>
                                 <tr>
-                                    <th class="tab-col-header text-start px-3" style="min-width: 240px;">
-                                        <i class="fas fa-user-tag text-primary me-1"></i> {{ __('الدور السريري / الوظيفي') }}
+                                    <th class="tab-col-header text-start px-2" style="min-width: 170px; position: sticky; right: 0; z-index: 3;">
+                                        <i class="fas fa-layer-group text-primary me-1"></i> {{ __('التبويب') }}
                                     </th>
-                                    @foreach($tabs as $tabKey => $tabMeta)
-                                        <th class="tab-col-header" title="{{ $tabMeta['description'] }}">
+                                    @foreach($clinicalRoles as $roleKey)
+                                        @php
+                                            $roleLabel = $roleLabels[$roleKey] ?? $roleKey;
+                                            $isCustomRole = !in_array($roleKey, $coreClinicalRoles, true);
+                                        @endphp
+                                        <th class="tab-col-header" title="{{ $roleKey }}">
                                             <div class="d-flex flex-column align-items-center gap-1">
-                                                <i class="{{ $tabMeta['icon'] }} text-{{ $tabMeta['color'] }} fa-lg"></i>
-                                                <span class="fw-bold text-dark">{{ $tabMeta['label'] }}</span>
-                                                <span class="text-muted" style="font-size: 0.72rem; font-weight: normal;">({{ $tabKey }})</span>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    @if($roleKey === 'resident')
+                                                        <i class="fas fa-user-graduate text-primary"></i>
+                                                    @elseif($roleKey === 'nurse')
+                                                        <i class="fas fa-user-nurse text-danger"></i>
+                                                    @elseif($roleKey === 'doctor')
+                                                        <i class="fas fa-user-md text-success"></i>
+                                                    @elseif($roleKey === 'anesthesia')
+                                                        <i class="fas fa-syringe text-success"></i>
+                                                    @elseif($roleKey === 'admin')
+                                                        <i class="fas fa-user-shield text-dark"></i>
+                                                    @else
+                                                        <i class="fas fa-hospital-user text-info"></i>
+                                                    @endif
+                                                    <span class="fw-bold text-dark">{{ $roleLabel }}</span>
+                                                    @if($isCustomRole)
+                                                        <button type="submit"
+                                                                form="remove-clinical-{{ md5($roleKey) }}"
+                                                                class="btn btn-xs btn-outline-danger rounded-circle p-0"
+                                                                style="width: 18px; height: 18px; line-height: 1;"
+                                                                title="{{ __('إزالة هذا الدور من المصفوفة') }}"
+                                                                onclick="return confirm('{{ __('إزالة صلاحيات هذا الدور من مصفوفة المحطة السريرية؟') }}');">
+                                                            <i class="fas fa-times" style="font-size: 0.65rem;"></i>
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </div>
                                         </th>
                                     @endforeach
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($clinicalRoles as $roleKey)
-                                    @php
-                                        $roleLabel = $roleLabels[$roleKey] ?? $roleKey;
-                                        $isRoleAdmin = ($roleKey === 'admin');
-                                        $isCustomRole = !in_array($roleKey, $coreClinicalRoles, true);
-                                    @endphp
+                                @foreach($tabs as $tabKey => $tabMeta)
                                     <tr>
-                                        <td class="role-row-header">
-                                            <div class="d-flex align-items-center justify-content-between gap-2">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="avatar-circle rounded-circle bg-light border p-2 text-center" style="width: 36px; height: 36px;">
-                                                        @if($roleKey === 'resident')
-                                                            <i class="fas fa-user-graduate text-primary"></i>
-                                                        @elseif($roleKey === 'nurse')
-                                                            <i class="fas fa-user-nurse text-danger"></i>
-                                                        @elseif($roleKey === 'doctor')
-                                                            <i class="fas fa-user-md text-success"></i>
-                                                        @elseif($roleKey === 'anesthesia')
-                                                            <i class="fas fa-syringe text-success"></i>
-                                                        @elseif($roleKey === 'admin')
-                                                            <i class="fas fa-user-shield text-dark"></i>
-                                                        @else
-                                                            <i class="fas fa-hospital-user text-info"></i>
-                                                        @endif
-                                                    </div>
-                                                    <div>
-                                                        <div class="fw-bold text-dark">
-                                                            {{ $roleLabel }}
-                                                            @if($isCustomRole)
-                                                                <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.68rem;">{{ __('مضاف') }}</span>
-                                                            @endif
-                                                        </div>
-                                                        <div class="text-muted small" style="font-size: 0.75rem;">{{ __('الكود:') }} <code>{{ $roleKey }}</code></div>
-                                                    </div>
-                                                </div>
-                                                @if($isCustomRole)
-                                                    <button type="submit"
-                                                            form="remove-clinical-{{ md5($roleKey) }}"
-                                                            class="btn btn-sm btn-outline-danger rounded-circle"
-                                                            title="{{ __('إزالة هذا الدور من المصفوفة') }}"
-                                                            onclick="return confirm('{{ __('إزالة صلاحيات هذا الدور من مصفوفة المحطة السريرية؟') }}');">
-                                                        <i class="fas fa-trash-alt"></i>
-                                                    </button>
-                                                @endif
+                                        <td class="role-row-header" title="{{ $tabMeta['description'] }} ({{ $tabKey }})">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="{{ $tabMeta['icon'] }} text-{{ $tabMeta['color'] }}"></i>
+                                                <span class="fw-bold text-dark">{{ $tabMeta['label'] }}</span>
                                             </div>
                                         </td>
-
-                                        @foreach($tabs as $tabKey => $tabMeta)
+                                        @foreach($clinicalRoles as $roleKey)
                                             @php
+                                                $isRoleAdmin = ($roleKey === 'admin');
                                                 $currentLevel = $currentPermissions[$roleKey][$tabKey]
                                                     ?? $defaultMatrix[$roleKey][$tabKey]
                                                     ?? 'read';
                                             @endphp
-                                            <td class="text-center p-2">
+                                            <td class="text-center">
                                                 @if($isRoleAdmin)
-                                                    <span class="badge bg-success bg-opacity-25 text-success border border-success-subtle px-3 py-2 rounded-3 fw-bold small">
-                                                        <i class="fas fa-check-double me-1"></i> {{ __('إدخال كامل (ثابت)') }}
+                                                    <span class="badge bg-success bg-opacity-25 text-success border border-success-subtle px-2 py-1 rounded-3 fw-bold" style="font-size: 0.7rem;">
+                                                        <i class="fas fa-check-double me-1"></i> {{ __('كامل') }}
                                                     </span>
                                                     <input type="hidden" name="permissions[{{ $roleKey }}][{{ $tabKey }}]" value="write">
                                                 @else
@@ -393,7 +391,7 @@
                                                             class="form-select form-select-sm perm-select mx-auto"
                                                             data-level="{{ $currentLevel }}"
                                                             onchange="updateSelectColor(this)"
-                                                            style="max-width: 140px;">
+                                                            style="max-width: 120px;">
                                                         <option value="hidden" {{ $currentLevel === 'hidden' ? 'selected' : '' }}>{{ __('🚫 مخفي') }}</option>
                                                         <option value="read" {{ $currentLevel === 'read' ? 'selected' : '' }}>{{ __('👁️ قراءة فقط') }}</option>
                                                         <option value="write" {{ $currentLevel === 'write' ? 'selected' : '' }}>{{ __('✍️ قراءة وإدخال') }}</option>
@@ -433,81 +431,69 @@
                     @csrf
                     <input type="hidden" name="active_matrix" value="detail">
                     <div class="table-responsive">
-                        <table class="table table-hover table-bordered mb-0 align-middle">
+                        <table class="table table-hover table-bordered mb-0 align-middle matrix-compact-table">
                             <thead>
                                 <tr>
-                                    <th class="tab-col-header text-start px-3" style="min-width: 240px;">
-                                        <i class="fas fa-user-md text-success me-1"></i> {{ __('الدور / الكادر في العملية') }}
+                                    <th class="tab-col-header text-start px-2" style="min-width: 170px; position: sticky; right: 0; z-index: 3;">
+                                        <i class="fas fa-procedures text-success me-1"></i> {{ __('التبويب في العملية') }}
                                     </th>
-                                    @foreach($detailTabs as $tabKey => $tabMeta)
-                                        <th class="tab-col-header" title="{{ $tabMeta['description'] }}">
+                                    @foreach($detailRoles as $roleKey)
+                                        @php
+                                            $roleLabel = $detailRoleLabels[$roleKey] ?? $roleKey;
+                                            $isCustomRole = !in_array($roleKey, $coreDetailRoles, true);
+                                        @endphp
+                                        <th class="tab-col-header" title="{{ $roleKey }}">
                                             <div class="d-flex flex-column align-items-center gap-1">
-                                                <i class="{{ $tabMeta['icon'] }} text-{{ $tabMeta['color'] }} fa-lg"></i>
-                                                <span class="fw-bold text-dark">{{ $tabMeta['label'] }}</span>
-                                                <span class="text-muted" style="font-size: 0.72rem; font-weight: normal;">({{ $tabKey }})</span>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    @if($roleKey === 'anesthesia')
+                                                        <i class="fas fa-syringe text-success"></i>
+                                                    @elseif($roleKey === 'doctor')
+                                                        <i class="fas fa-user-md text-primary"></i>
+                                                    @elseif($roleKey === 'surgery_staff')
+                                                        <i class="fas fa-user-cog text-warning"></i>
+                                                    @elseif($roleKey === 'admin')
+                                                        <i class="fas fa-user-shield text-dark"></i>
+                                                    @else
+                                                        <i class="fas fa-hospital-user text-info"></i>
+                                                    @endif
+                                                    <span class="fw-bold text-dark">{{ $roleLabel }}</span>
+                                                    @if($isCustomRole)
+                                                        <button type="submit"
+                                                                form="remove-detail-{{ md5($roleKey) }}"
+                                                                class="btn btn-xs btn-outline-danger rounded-circle p-0"
+                                                                style="width: 18px; height: 18px; line-height: 1;"
+                                                                title="{{ __('إزالة هذا الدور من مصفوفة ملف العملية') }}"
+                                                                onclick="return confirm('{{ __('إزالة صلاحيات هذا الدور من مصفوفة ملف العملية؟') }}');">
+                                                            <i class="fas fa-times" style="font-size: 0.65rem;"></i>
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </div>
                                         </th>
                                     @endforeach
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($detailRoles as $roleKey)
-                                    @php
-                                        $roleLabel = $detailRoleLabels[$roleKey] ?? $roleKey;
-                                        $isRoleAdmin = ($roleKey === 'admin');
-                                        $isCustomRole = !in_array($roleKey, $coreDetailRoles, true);
-                                    @endphp
+                                @foreach($detailTabs as $tabKey => $tabMeta)
                                     <tr>
-                                        <td class="role-row-header">
-                                            <div class="d-flex align-items-center justify-content-between gap-2">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="avatar-circle rounded-circle bg-light border p-2 text-center" style="width: 36px; height: 36px;">
-                                                        @if($roleKey === 'anesthesia')
-                                                            <i class="fas fa-syringe text-success"></i>
-                                                        @elseif($roleKey === 'doctor')
-                                                            <i class="fas fa-user-md text-primary"></i>
-                                                        @elseif($roleKey === 'surgery_staff')
-                                                            <i class="fas fa-user-cog text-warning"></i>
-                                                        @elseif($roleKey === 'admin')
-                                                            <i class="fas fa-user-shield text-dark"></i>
-                                                        @else
-                                                            <i class="fas fa-hospital-user text-info"></i>
-                                                        @endif
-                                                    </div>
-                                                    <div>
-                                                        <div class="fw-bold text-dark">
-                                                            {{ $roleLabel }}
-                                                            @if($isCustomRole)
-                                                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.68rem;">{{ __('مضاف') }}</span>
-                                                            @endif
-                                                        </div>
-                                                        <div class="text-muted small" style="font-size: 0.75rem;">{{ __('الكود:') }} <code>{{ $roleKey }}</code></div>
-                                                    </div>
-                                                </div>
-                                                @if($isCustomRole)
-                                                    <button type="submit"
-                                                            form="remove-detail-{{ md5($roleKey) }}"
-                                                            class="btn btn-sm btn-outline-danger rounded-circle"
-                                                            title="{{ __('إزالة هذا الدور من مصفوفة ملف العملية') }}"
-                                                            onclick="return confirm('{{ __('إزالة صلاحيات هذا الدور من مصفوفة ملف العملية؟') }}');">
-                                                        <i class="fas fa-trash-alt"></i>
-                                                    </button>
-                                                @endif
+                                        <td class="role-row-header" title="{{ $tabMeta['description'] }} ({{ $tabKey }})">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="{{ $tabMeta['icon'] }} text-{{ $tabMeta['color'] }}"></i>
+                                                <span class="fw-bold text-dark">{{ $tabMeta['label'] }}</span>
                                             </div>
                                         </td>
-
-                                        @foreach($detailTabs as $tabKey => $tabMeta)
+                                        @foreach($detailRoles as $roleKey)
                                             @php
                                                 $currentLevel = $currentPermissions[$roleKey][$tabKey]
                                                     ?? $detailDefaultMatrix[$roleKey][$tabKey]
                                                     ?? 'read';
                                             @endphp
-                                            <td class="text-center p-2">
+                                            <td class="text-center">
                                                 <select name="permissions[{{ $roleKey }}][{{ $tabKey }}]"
                                                         class="form-select form-select-sm perm-select mx-auto"
                                                         data-level="{{ $currentLevel }}"
                                                         onchange="updateSelectColor(this)"
-                                                        style="max-width: 145px;">
+                                                        style="max-width: 120px;">
                                                     <option value="hidden" {{ $currentLevel === 'hidden' ? 'selected' : '' }}>{{ __('🚫 مخفي') }}</option>
                                                     <option value="read" {{ $currentLevel === 'read' ? 'selected' : '' }}>{{ __('👁️ قراءة فقط') }}</option>
                                                     <option value="write" {{ $currentLevel === 'write' ? 'selected' : '' }}>{{ __('✍️ قراءة وإدخال') }}</option>
