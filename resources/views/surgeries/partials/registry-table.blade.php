@@ -87,6 +87,19 @@
                                     <i class="fas fa-phone-alt me-1"></i>{{ $phone }}
                                 </span>
                             @endif
+                            @php
+                                $archivedDocs = $surgery->getAllArchivedDocuments();
+                            @endphp
+                            @if($archivedDocs->isNotEmpty())
+                                <button type="button"
+                                        class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-1.5 py-0.5 rounded-pill"
+                                        style="font-size: 0.7rem; cursor: pointer;"
+                                        title="{{ __('معاينة المستمسكات والمرفقات المؤرشفة') }}"
+                                        onclick="openSurgeryDocsModal({{ $surgery->id }}, @js($patientName))">
+                                    <i class="fas fa-paperclip me-1"></i>{{ __('المستمسكات') }} ({{ $archivedDocs->count() }})
+                                </button>
+                                <script type="application/json" id="surgery-docs-json-{{ $surgery->id }}">@json($archivedDocs)</script>
+                            @endif
                         </div>
                     </td>
                     <td>

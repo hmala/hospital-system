@@ -117,7 +117,7 @@ class SurgeryController extends Controller
         }
 
         // الاستعلام الموحّد للجدول
-        $surgeriesQuery = Surgery::with(['patient.user', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
+        $surgeriesQuery = Surgery::with(['patient.user', 'patient.documents', 'documents.documentType', 'doctor.user', 'department', 'room', 'operationTheaterStation'])
             ->withCount('additionalOperations');
         $applyRoleScope($surgeriesQuery);
 
@@ -915,6 +915,8 @@ class SurgeryController extends Controller
 
         $surgery->load([
             'patient.user',
+            'patient.documents',
+            'documents.documentType',
             'doctor.user',
             'department',
             'visit',
@@ -1230,6 +1232,8 @@ class SurgeryController extends Controller
 
         $surgery->load([
             'patient.user',
+            'patient.documents',
+            'documents.documentType',
             'doctor.user',
             'department.hospital',
             'visit',

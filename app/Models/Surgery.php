@@ -1189,4 +1189,58 @@ class Surgery extends Model
         return \App\Models\Accounting\Account::where('code', '4312111')->first()
             ?? \App\Models\Accounting\Account::where('code', '431211')->first();
     }
+
+    /**
+     * جمع كافة المستمسكات والمرفقات المؤرشفة للمريض والعملية (الاستعلامات + مستندات العملية + كتاب الإحالة).
+     */
+    public function getAllArchivedDocuments(): \Illuminate\Support\Collection
+    {
+        $items = collect();
+        $seenPaths = [];
+
+        foreach (($this->patient?->documents ?? collect()) as $doc) {
+            if (! empty($doc->file_path)) {
+                $seenPaths[$doc->file_path] = true;
+            }
+            $items->push([
+                'title' => $doc->title ?: ($doc->file_name ?: $doc->category_name),
+                'category' => $doc->category_name,
+                'source' => 'أرشفة الاستعلامات',
+                'url' => $doc->file_url,
+                'is_image' => (bool) $doc->is_image,
+                'is_pdf' => (bool) $doc->is_pdf,
+                'date' => $doc->created_at?->format('Y-m-d H:i') ?? '',
+            ]);
+        }
+
+        foreach (($this->documents ?? collect()) as $doc) {
+            if (! empty($doc->file_path)) {
+                $seenPaths[$doc->file_path] = true;
+            }
+            $items->push([
+                'title' => $doc->title ?: ($doc->file_name ?: $doc->category_name),
+                'category' => $doc->category_name,
+                'source' => 'مرفقات العملية',
+                'url' => $doc->file_url,
+                'is_image' => (bool) $doc->is_image,
+                'is_pdf' => (bool) $doc->is_pdf,
+                'date' => $doc->created_at?->format('Y-m-d H:i') ?? '',
+            ]);
+        }
+
+        if (! empty($this->referral_letter_path) && empty($seenPaths[$this->referral_letter_path])) {
+            $ext = strtolower(pathinfo((string) $this->referral_letter_path, PATHINFO_EXTENSION));
+            $items->push([
+                'title' => 'كتاب الإحالة',
+                'category' => 'كتاب إحالة',
+                'source' => 'حجز العملية',
+                'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($this->referral_letter_path),
+                'is_image' => in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true),
+                'is_pdf' => $ext === 'pdf',
+                'date' => $this->created_at?->format('Y-m-d H:i') ?? '',
+            ]);
+        }
+
+        return $items->filter(fn ($item) => ! empty($item['url']))->values();
+    }
 }

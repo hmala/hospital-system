@@ -918,6 +918,25 @@
                                     </button>
                                 @endif
 
+                                @if(isset($visibleTabs['detail_documents']))
+                                    @php
+                                        $archivedDocs = $surgery->getAllArchivedDocuments();
+                                    @endphp
+                                    <button class="btn btn-outline-info text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapseDocsTopSection"
+                                            aria-expanded="false"
+                                            aria-controls="collapseDocsTopSection"
+                                            id="btnToggleDocsTop"
+                                            style="font-size: 0.78rem;">
+                                        <i class="fas fa-folder-open text-info"></i>
+                                        <span>{{ __('المستمسكات') }}</span>
+                                        <span class="badge rounded-pill bg-info text-dark px-1.5 py-0">{{ $archivedDocs->count() }}</span>
+                                        <i class="fas fa-chevron-down text-muted collapse-arrow" style="font-size: 0.68rem;"></i>
+                                    </button>
+                                @endif
+
                                 @if(isset($visibleTabs['detail_followups']))
                                     <button class="btn btn-outline-info text-dark fw-bold d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill shadow-xs"
                                             type="button"
@@ -1911,6 +1930,56 @@
                             </div>
 
                             @include('surgeries.partials.top-secondary-collapses')
+
+                            @if(isset($visibleTabs['detail_documents']))
+                                <div class="collapse mt-3" id="collapseDocsTopSection">
+                                <div class="p-3 bg-light bg-opacity-50 rounded-3 border">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="fw-bold text-primary small">
+                                            <i class="fas fa-folder-open me-1"></i>{{ __('المستمسكات والمرفقات المؤرشفة (الاستعلامات والعملية)') }}
+                                        </span>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ $archivedDocs->count() }}</span>
+                                    </div>
+                                    @if(isset($visibleTabs['detail_documents']) && !empty($archivedDocs) && $archivedDocs->isNotEmpty())
+                                        <div class="table-responsive rounded-2 border bg-white">
+                                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th width="6%" class="text-center">#</th>
+                                                        <th>{{ __('اسم المستمسك') }}</th>
+                                                        <th>{{ __('التصنيف') }}</th>
+                                                        <th>{{ __('المصدر') }}</th>
+                                                        <th width="14%" class="text-center">{{ __('عرض') }}</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach($archivedDocs as $docIdx => $doc)
+                                                        <tr>
+                                                            <td class="text-center text-muted">{{ $docIdx + 1 }}</td>
+                                                            <td class="fw-semibold text-dark">
+                                                                <i class="fas {{ $doc['is_image'] ? 'fa-file-image text-primary' : ($doc['is_pdf'] ? 'fa-file-pdf text-danger' : 'fa-file-alt text-secondary') }} me-1"></i>
+                                                                {{ $doc['title'] }}
+                                                            </td>
+                                                            <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ $doc['category'] }}</span></td>
+                                                            <td><span class="badge bg-light text-secondary border">{{ $doc['source'] }}</span></td>
+                                                            <td class="text-center">
+                                                                <button type="button"
+                                                                        class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5 fw-bold"
+                                                                        onclick="openSingleSurgeryDocPreview(@js($doc['url']), @js($doc['title']), {{ $doc['is_image'] ? 'true' : 'false' }}, {{ $doc['is_pdf'] ? 'true' : 'false' }})">
+                                                                    <i class="fas fa-eye me-1"></i>{{ __('عرض') }}
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    @else
+                                        <div class="text-center py-2 text-muted small">{{ __('لا توجد مستمسكات أو مرفقات مؤرشفة لهذا المريض.') }}</div>
+                                    @endif
+                                </div>
+                            </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -2387,6 +2456,45 @@
             @endif
 
         </div>
+    @endif
+
+    @if(isset($visibleTabs['detail_documents']) && !empty($archivedDocs) && $archivedDocs->isNotEmpty())
+        <div class="modal fade" id="surgeryShowDocsModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="modal-header bg-primary text-white py-2.5 px-4">
+                        <h6 class="modal-title fw-bold mb-0">
+                            <i class="fas fa-file-alt me-2"></i><span id="singleDocPreviewTitle">{{ __('معاينة المستمسك') }}</span>
+                        </h6>
+                        <div class="d-flex align-items-center gap-2">
+                            <a href="#" id="singleDocOpenNewTab" target="_blank" class="btn btn-xs btn-light text-primary rounded-pill px-2.5 fw-bold">
+                                <i class="fas fa-external-link-alt me-1"></i>{{ __('فتح بتبويب جديد') }}
+                            </a>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ __('إغلاق') }}"></button>
+                        </div>
+                    </div>
+                    <div class="modal-body p-3 text-center bg-light" id="singleDocPreviewBody"></div>
+                </div>
+            </div>
+        </div>
+        <script>
+        window.openSingleSurgeryDocPreview = function(url, title, isImage, isPdf) {
+            const titleEl = document.getElementById('singleDocPreviewTitle');
+            const bodyEl = document.getElementById('singleDocPreviewBody');
+            const openBtn = document.getElementById('singleDocOpenNewTab');
+            if (!bodyEl) return;
+            if (titleEl) titleEl.textContent = title || @json(__('معاينة المستمسك'));
+            if (openBtn) openBtn.href = url;
+            if (isImage) {
+                bodyEl.innerHTML = '<img src="' + url + '" class="img-fluid rounded border" style="max-height: 70vh; object-fit: contain;">';
+            } else if (isPdf) {
+                bodyEl.innerHTML = '<iframe src="' + url + '" class="w-100 rounded border" style="height: 70vh;"></iframe>';
+            } else {
+                bodyEl.innerHTML = '<div class="py-5"><i class="fas fa-file-alt fa-3x text-secondary mb-3 d-block"></i><a href="' + url + '" target="_blank" class="btn btn-primary rounded-pill px-4">{{ __("فتح الملف") }}</a></div>';
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('surgeryShowDocsModal')).show();
+        };
+        </script>
     @endif
 
     {{-- زر العودة للأعلى بوضع الصفحة الواحدة --}}

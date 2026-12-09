@@ -611,6 +611,78 @@
     </div>
 </div>
 
+{{-- Quick Archived Documents Preview Modal --}}
+<div class="modal fade" id="surgeryDocsQuickModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white py-2.5 px-4">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fas fa-folder-open me-2"></i>{{ __('المستمسكات والمرفقات المؤرشفة:') }} <span id="surgeryDocsModalPatient"></span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ __('إغلاق') }}"></button>
+            </div>
+            <div class="modal-body p-3" id="surgeryDocsModalBody"></div>
+        </div>
+    </div>
+</div>
+<script>
+window.openSurgeryDocsModal = function(surgeryId, patientName) {
+    const jsonEl = document.getElementById('surgery-docs-json-' + surgeryId);
+    const bodyEl = document.getElementById('surgeryDocsModalBody');
+    const titleEl = document.getElementById('surgeryDocsModalPatient');
+    if (!jsonEl || !bodyEl) return;
+    if (titleEl) titleEl.textContent = patientName || '';
+
+    let docs = [];
+    try { docs = JSON.parse(jsonEl.textContent || '[]'); } catch (e) { docs = []; }
+
+    if (!docs.length) {
+        bodyEl.innerHTML = '<div class="text-center text-muted py-4">{{ __("لا توجد مستمسكات مؤرشفة") }}</div>';
+    } else {
+        window._activeQuickDocs = docs;
+        let rowsHtml = '<div class="table-responsive rounded border"><table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">'
+            + '<thead class="table-light"><tr><th class="text-center" width="6%">#</th><th>{{ __("اسم المستمسك") }}</th><th>{{ __("التصنيف") }}</th><th>{{ __("المصدر") }}</th><th class="text-center" width="15%">{{ __("عرض") }}</th></tr></thead><tbody>';
+        docs.forEach(function(doc, idx) {
+            const safeTitle = (doc.title || '').replace(/</g, '&lt;');
+            const safeCat = (doc.category || '').replace(/</g, '&lt;');
+            const safeSrc = (doc.source || '').replace(/</g, '&lt;');
+            rowsHtml += '<tr>'
+                + '<td class="text-center text-muted">' + (idx + 1) + '</td>'
+                + '<td class="fw-semibold text-dark">' + safeTitle + '</td>'
+                + '<td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">' + safeCat + '</span></td>'
+                + '<td><span class="badge bg-light text-secondary border">' + safeSrc + '</span></td>'
+                + '<td class="text-center"><button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 fw-bold" onclick="previewQuickSurgeryDoc(' + idx + ')"><i class="fas fa-eye me-1"></i>{{ __("عرض") }}</button></td>'
+                + '</tr>';
+        });
+        rowsHtml += '</tbody></table></div><div id="quickDocPreviewPane" class="mt-3 d-none text-center bg-light p-2.5 rounded border"></div>';
+        bodyEl.innerHTML = rowsHtml;
+    }
+
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('surgeryDocsQuickModal'));
+    modal.show();
+};
+
+window.previewQuickSurgeryDoc = function(idx) {
+    const doc = (window._activeQuickDocs || [])[idx];
+    const pane = document.getElementById('quickDocPreviewPane');
+    if (!doc || !pane) return;
+    pane.classList.remove('d-none');
+    const safeTitle = (doc.title || '').replace(/</g, '&lt;');
+    let content = '<div class="d-flex justify-content-between align-items-center mb-2">'
+        + '<strong class="small text-primary">' + safeTitle + '</strong>'
+        + '<a href="' + doc.url + '" target="_blank" class="btn btn-xs btn-primary rounded-pill px-2.5"><i class="fas fa-external-link-alt me-1"></i>{{ __("فتح بتبويب جديد") }}</a>'
+        + '</div>';
+    if (doc.is_image) {
+        content += '<img src="' + doc.url + '" class="img-fluid rounded border" style="max-height: 420px; object-fit: contain;">';
+    } else if (doc.is_pdf) {
+        content += '<iframe src="' + doc.url + '" class="w-100 rounded border" style="height: 420px;"></iframe>';
+    } else {
+        content += '<a href="' + doc.url + '" target="_blank" class="btn btn-outline-primary rounded-pill px-4 my-3">{{ __("فتح الملف") }}</a>';
+    }
+    pane.innerHTML = content;
+};
+</script>
+
 {{-- OR Store Modal --}}
 @include('surgeries.partials.or-store-modal')
 

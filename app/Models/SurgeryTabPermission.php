@@ -244,6 +244,13 @@ class SurgeryTabPermission extends Model
             'color' => 'teal',
             'description' => 'استعراض طلبات الاستشارات الطبية التخصصية وتوصيات الأطباء الاستشاريين',
         ],
+        'detail_documents' => [
+            'key' => 'detail_documents',
+            'label' => 'المستمسكات والمرفقات',
+            'icon' => 'fas fa-folder-open',
+            'color' => 'info',
+            'description' => 'عرض ومعاينة مستمسكات المريض المؤرشفة ومرفقات العملية',
+        ],
         'detail_badges' => [
             'key' => 'detail_badges',
             'label' => 'شارات الحالة بالترويسة',
@@ -365,6 +372,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_WRITE,
                 'detail_followups' => self::ACCESS_WRITE,
                 'detail_consultations' => self::ACCESS_WRITE,
+                'detail_documents' => self::ACCESS_WRITE,
                 'detail_badges' => self::ACCESS_WRITE,
             ],
             'anesthesia' => [
@@ -380,6 +388,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_WRITE,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_READ,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'doctor' => [
@@ -395,6 +404,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_READ,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_WRITE,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'surgery_staff' => [
@@ -410,6 +420,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_WRITE,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_WRITE,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'resident' => [
@@ -425,6 +436,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_HIDDEN,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_WRITE,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'nurse' => [
@@ -440,6 +452,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_HIDDEN,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_READ,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'surgery_coordinator' => [
@@ -455,6 +468,7 @@ class SurgeryTabPermission extends Model
                 'detail_devices' => self::ACCESS_READ,
                 'detail_followups' => self::ACCESS_READ,
                 'detail_consultations' => self::ACCESS_READ,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_READ,
             ],
             'receptionist' => [
@@ -469,6 +483,7 @@ class SurgeryTabPermission extends Model
                 'detail_supplies' => self::ACCESS_HIDDEN,
                 'detail_devices' => self::ACCESS_HIDDEN,
                 'detail_followups' => self::ACCESS_HIDDEN,
+                'detail_documents' => self::ACCESS_READ,
                 'detail_badges' => self::ACCESS_HIDDEN,
             ],
         ];
