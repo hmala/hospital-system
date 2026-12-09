@@ -4749,14 +4749,17 @@ class CashierController extends Controller
     /**
      * كشوفات حسابات الطوارئ بالتفصيل
      */
-    public function emergencyStatements(Request $request)
+    private function authorizeEmergencyStatements(): void
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
         if (! $isAdmin && (! $user || ! $user->can('view emergency statements'))) {
             abort(403, 'غير مصرح لك بالوصول إلى كشوفات حسابات الطوارئ');
         }
+    }
 
+    private function buildEmergencyStatementsCore(Request $request): array
+    {
         $fromDate = $request->query('from_date');
         $toDate = $request->query('to_date');
 
@@ -4789,13 +4792,11 @@ class CashierController extends Controller
             $followUpSum = 0;
 
             if ($payment->emergency) {
-                // Services
                 $servicesSum = \DB::table('emergency_emergency_service')
                     ->join('emergency_services', 'emergency_emergency_service.emergency_service_id', '=', 'emergency_services.id')
                     ->where('emergency_emergency_service.payment_id', $payment->id)
                     ->sum(\DB::raw('emergency_services.price * COALESCE(emergency_emergency_service.quantity, 1)'));
 
-                // Labs
                 $labRequestIds = \DB::table('emergency_lab_requests')
                     ->where('payment_id', $payment->id)
                     ->pluck('id');
@@ -4806,7 +4807,6 @@ class CashierController extends Controller
                         ->sum('lab_tests.price');
                 }
 
-                // Radiology
                 $radiologyRequestIds = \DB::table('emergency_radiology_requests')
                     ->where('payment_id', $payment->id)
                     ->pluck('id');
@@ -4817,7 +4817,6 @@ class CashierController extends Controller
                         ->sum('radiology_types.base_price');
                 }
 
-                // Follow-up
                 if ($payment->emergency->follow_up_payment_id == $payment->id) {
                     $followUpSum = $payment->emergency->doctor_follow_up_fee;
                 }
@@ -4839,18 +4838,6 @@ class CashierController extends Controller
             ];
         }
 
-        $perPage = 25;
-        $page = $request->query('page', 1);
-        $offset = ($page * $perPage) - $perPage;
-        $paginatedStatements = new \Illuminate\Pagination\LengthAwarePaginator(
-            array_slice($statements, $offset, $perPage, true),
-            count($statements),
-            $perPage,
-            $page,
-            ['path' => $request->url(), 'query' => $request->query()]
-        );
-
-        // حساب الملخصات المجمعة حسب الطبيب والملخص الشهري
         $groupedRevenues = [];
         $monthlyDoctorRevenues = [];
 
@@ -4866,7 +4853,6 @@ class CashierController extends Controller
                 $paidAt = $payment->paid_at;
                 $month = (int) $paidAt->format('m');
 
-                // ملخص حسب الطبيب
                 if (! isset($groupedRevenues[$doctorId])) {
                     $groupedRevenues[$doctorId] = [
                         'doctor' => $doctor,
@@ -4887,7 +4873,6 @@ class CashierController extends Controller
                     $groupedRevenues[$doctorId]['first_appointment_date'] = $paidAt;
                 }
 
-                // الكشف الشهري المجمع
                 if (! isset($monthlyDoctorRevenues[$doctorId])) {
                     $monthlyDoctorRevenues[$doctorId] = [];
                 }
@@ -4898,10 +4883,70 @@ class CashierController extends Controller
             }
         }
 
-        // تحويل المصفوفة لـ Collection وكائنات متوافقة مع الواجهة
         $groupedRevenues = collect($groupedRevenues)->sortByDesc('examination_count')->map(function ($item) {
             return (object) $item;
         });
+
+        return compact(
+            'fromDate',
+            'toDate',
+            'statements',
+            'totalServices',
+            'totalLabs',
+            'totalRadiology',
+            'totalFollowUps',
+            'totalCollected',
+            'groupedRevenues',
+            'monthlyDoctorRevenues'
+        );
+    }
+
+    public function printEmergencyStatements(Request $request)
+    {
+        $this->authorizeEmergencyStatements();
+        $core = $this->buildEmergencyStatementsCore($request);
+        $core['hospital'] = app(\App\Services\Statistics\StatisticsContextService::class)->getHospitalInfo();
+
+        return view('cashier.emergency-statements-print', $core);
+    }
+
+    public function exportEmergencyStatementsExcel(Request $request)
+    {
+        $this->authorizeEmergencyStatements();
+        $core = $this->buildEmergencyStatementsCore($request);
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\EmergencyStatementsExport(
+                $core['statements'],
+                $core['groupedRevenues'],
+                [
+                    'totalServices' => $core['totalServices'],
+                    'totalLabs' => $core['totalLabs'],
+                    'totalRadiology' => $core['totalRadiology'],
+                    'totalFollowUps' => $core['totalFollowUps'],
+                    'totalCollected' => $core['totalCollected'],
+                ]
+            ),
+            'emergency_statements_'.now()->format('Y-m-d').'.xlsx'
+        );
+    }
+
+    public function emergencyStatements(Request $request)
+    {
+        $this->authorizeEmergencyStatements();
+        $core = $this->buildEmergencyStatementsCore($request);
+        extract($core);
+
+        $perPage = 25;
+        $page = $request->query('page', 1);
+        $offset = ($page * $perPage) - $perPage;
+        $paginatedStatements = new \Illuminate\Pagination\LengthAwarePaginator(
+            array_slice($statements, $offset, $perPage, true),
+            count($statements),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         $monthNames = [
             1 => 'يناير',

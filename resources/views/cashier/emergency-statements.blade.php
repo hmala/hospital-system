@@ -8,9 +8,17 @@
                 <h2><i class="fas fa-file-invoice-dollar me-2 text-danger"></i>{{ __('كشوفات حسابات الطوارئ') }}</h2>
                 <p class="text-muted mb-0">{{ __('تقرير تفصيلي بالإيرادات حسب البند والخدمات المقدمة.') }}</p>
             </div>
-            <a href="{{ route('cashier.index') }}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left me-2"></i>{{ __('العودة إلى الكاشير الرئيسية') }}
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('cashier.emergency.statements.print', request()->query()) }}" target="_blank" class="btn btn-outline-danger">
+                    <i class="fas fa-print me-1"></i>{{ __('طباعة') }}
+                </a>
+                <a href="{{ route('cashier.emergency.statements.export', request()->query()) }}" class="btn btn-success">
+                    <i class="fas fa-file-excel me-1"></i>{{ __('تصدير إلى Excel') }}
+                </a>
+                <a href="{{ route('cashier.index') }}" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>{{ __('العودة إلى الكاشير الرئيسية') }}
+                </a>
+            </div>
         </div>
     </div>
 
