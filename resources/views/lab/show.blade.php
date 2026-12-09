@@ -839,6 +839,11 @@ $age = $nicuRes ? ($nicuRes->days_count . ' ' . __('يوم (حاضنة)')) : ($p
                                                                     <i class="fas fa-file-medical-alt me-1"></i> {{ __("مرفق تقرير جهاز") }}
                                                                 </span>
                                                             @endif
+                                                            @if(!in_array($request->status, ['completed', 'cancelled']) && auth()->user()?->hasAnyRole(['lab_staff', 'admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
+                                                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1.5 ms-auto" title="{{ __('إلغاء هذا التحليل فقط') }}" onclick="cancelSingleLabTest(@js($test), {{ $labTestObj?->id ?? 'null' }})">
+                                                                    <i class="fas fa-ban me-1"></i>{{ __('إلغاء') }}
+                                                                </button>
+                                                            @endif
                                                         </div>
                                                         <small class="text-muted d-block mt-1">
                                                             <i class="fas fa-info-circle me-1"></i> {{ __("تعتمد قراءة نتائج هذا الفحص على التقرير أو الرسم البياني المرفق") }}
@@ -896,6 +901,11 @@ $age = $nicuRes ? ($nicuRes->days_count . ' ' . __('يوم (حاضنة)')) : ($p
                                                                 <span class="badge bg-success-subtle text-success border border-success ms-1" style="font-size: 0.7rem;">
                                                                     <i class="fas fa-random me-1"></i> {{ __("نمط مرن (إدخال قيم + مرفق تقرير)") }}
                                                                 </span>
+                                                            @endif
+                                                            @if(!in_array($request->status, ['completed', 'cancelled']) && auth()->user()?->hasAnyRole(['lab_staff', 'admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
+                                                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1.5 ms-auto" title="{{ __('إلغاء هذا التحليل فقط') }}" onclick="cancelSingleLabTest(@js($test), {{ $labTestObj?->id ?? 'null' }})">
+                                                                    <i class="fas fa-ban me-1"></i>{{ __('إلغاء') }}
+                                                                </button>
                                                             @endif
                                                         </div>
                                                     </td>
@@ -1032,6 +1042,11 @@ $age = $nicuRes ? ($nicuRes->days_count . ' ' . __('يوم (حاضنة)')) : ($p
                                                                 <a href="{{ route('lab.attachment', ['request' => $request, 'test' => $test]) }}" target="_blank" class="badge bg-info-subtle text-info border border-info ms-1 text-decoration-none" title="{{ __("يوجد تقرير منفصل لهذا الفحص") }}">
                                                                     <i class="fas fa-paperclip"></i>
                                                                 </a>
+                                                            @endif
+                                                            @if(!in_array($request->status, ['completed', 'cancelled']) && auth()->user()?->hasAnyRole(['lab_staff', 'admin', 'admin-hsop', 'hospital_admin', 'super_admin']))
+                                                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1.5 ms-auto" title="{{ __('إلغاء هذا التحليل فقط') }}" onclick="cancelSingleLabTest(@js($test), {{ $labTestObj?->id ?? 'null' }})">
+                                                                    <i class="fas fa-ban me-1"></i>{{ __('إلغاء') }}
+                                                                </button>
                                                             @endif
                                                         </div>
                                                     </td>
@@ -1674,4 +1689,21 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
     </div>
 </div>
+
+<form id="cancelSingleLabTestForm" action="{{ route('lab.cancel-test', $request) }}" method="POST" class="d-none">
+    @csrf
+    <input type="hidden" name="test_name" id="cancelSingleTestName">
+    <input type="hidden" name="lab_test_id" id="cancelSingleTestId">
+    <input type="hidden" name="cancel_reason" id="cancelSingleTestReason">
+</form>
+<script>
+function cancelSingleLabTest(testName, labTestId) {
+    const reason = prompt(@json(__('سبب إلغاء التحليل')) + ' (' + testName + '):', @json(__('إلغاء تحليل مفرد بطلب المريض أو الطبيب')));
+    if (reason === null) return;
+    document.getElementById('cancelSingleTestName').value = testName;
+    document.getElementById('cancelSingleTestId').value = labTestId || '';
+    document.getElementById('cancelSingleTestReason').value = reason.trim();
+    document.getElementById('cancelSingleLabTestForm').submit();
+}
+</script>
 @endsection

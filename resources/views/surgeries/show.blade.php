@@ -77,6 +77,88 @@
 
 <div class="container-fluid px-3 px-md-4 py-3" id="unifiedSurgeryDetailApp">
     <style>
+        .icd10-autocomplete-wrapper {
+            position: relative;
+            overflow: visible !important;
+            z-index: 1060 !important;
+        }
+        .icd10-autocomplete-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            right: 0;
+            left: 0;
+            width: 100% !important;
+            z-index: 999999 !important;
+            max-height: 320px;
+            overflow-y: auto;
+            background: #ffffff !important;
+            border: 2px solid #005a9c !important;
+            border-radius: 10px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 90, 156, 0.18) !important;
+        }
+        .icd10-dropdown-header {
+            background: linear-gradient(135deg, #f0f7ff, #e0f2fe);
+            border-bottom: 1px solid #bae6fd;
+            padding: 6px 12px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #0369a1;
+        }
+        .icd10-item {
+            padding: 9px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: right;
+            background: #ffffff;
+        }
+        .icd10-item:hover, .icd10-item.active {
+            background-color: #f0f7ff !important;
+            border-right: 4px solid #005a9c;
+        }
+        .icd10-item:last-child {
+            border-bottom: none;
+        }
+        .icd10-code-badge {
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 0.82rem;
+            background: linear-gradient(135deg, #005a9c, #0284c7);
+            color: #ffffff;
+            padding: 2px 8px;
+            border-radius: 5px;
+            letter-spacing: 0.4px;
+            display: inline-block;
+        }
+        .icd10-title-ar {
+            font-weight: 700;
+            color: #0f172a;
+            font-size: 0.86rem;
+            line-height: 1.4;
+        }
+        .icd10-title-en {
+            color: #475569;
+            font-style: italic;
+            font-size: 0.78rem;
+            direction: ltr;
+            display: inline-block;
+        }
+        .icd10-category-badge {
+            font-size: 0.7rem;
+            color: #475569;
+            background-color: #f1f5f9;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-weight: 500;
+            border: 1px solid #e2e8f0;
+        }
+        .icd10-empty-hint {
+            padding: 14px 12px;
+            text-align: center;
+            color: #64748b;
+            background: #ffffff;
+            font-size: 0.82rem;
+        }
         .clin-header-modern {
             background: #ffffff !important;
             border-radius: 16px;
@@ -2240,43 +2322,61 @@
                                     </tr>
                                     <tr class="align-top">
                                         <td style="background: {{ !$isDiagnosed ? '#fffafb' : '#f7fef9' }};">
-                                            @if($canWriteDiagnosis && isset($operativeReportTemplates) && $operativeReportTemplates->isNotEmpty())
-                                                <div class="mb-2 position-relative" id="diagTemplateDropdownWrapper">
-                                                    <div class="input-group input-group-sm">
-                                                        <span class="input-group-text bg-white text-primary"><i class="fas fa-file-medical-alt"></i></span>
+                                            @if($canWriteDiagnosis)
+                                                <div class="mb-2 position-relative icd10-autocomplete-wrapper" id="surgeryIcd10Wrapper" style="z-index: 1060 !important;">
+                                                    <div class="input-group input-group-sm shadow-sm">
+                                                        <span class="input-group-text bg-primary text-white border-primary px-2.5">
+                                                            <i class="fas fa-search" id="surgery-icd10-search-icon"></i>
+                                                        </span>
                                                         <input type="text"
-                                                               id="diagTemplateSearch"
+                                                               id="surgeryIcd10Search"
                                                                class="form-control form-control-sm"
                                                                autocomplete="off"
-                                                               placeholder="{{ __('اختر قالب تشخيص جاهز (ابحث بالإنجليزي أو العربي)...') }}">
-                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearDiagTemplateBtn" title="{{ __('مسح') }}">
+                                                               placeholder="{{ __('اكتب للبحث في التشخيصات الطبية (مثال: J00 أو التهاب أو Gastritis)...') }}">
+                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearSurgeryIcd10Btn" title="{{ __('مسح') }}">
                                                             <i class="fas fa-times"></i>
                                                         </button>
-                                                        <button type="button" class="btn btn-outline-primary" id="toggleDiagTemplateMenuBtn" title="{{ __('عرض القوالب') }}">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
                                                     </div>
-                                                    <div id="diagTemplateMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.8rem;"></div>
-
-                                                    <div id="diagTemplateConflictBar" class="mt-1.5 p-2 rounded-2 bg-warning-subtle border border-warning d-none align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.75rem;">
-                                                        <span class="fw-bold text-dark">
-                                                            <i class="fas fa-exclamation-circle text-warning me-1"></i>{{ __('حقل التشخيص يحتوي نصاً حالياً:') }}
-                                                        </span>
-                                                        <div class="d-flex gap-1">
-                                                            <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingDiagTemplate('replace')">{{ __('استبدال') }}</button>
-                                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingDiagTemplate('append')">{{ __('إلحاق بالأسفل') }}</button>
-                                                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" onclick="cancelPendingDiagTemplate()">{{ __('إلغاء') }}</button>
-                                                        </div>
-                                                    </div>
+                                                    <div id="surgeryIcd10Menu" class="icd10-autocomplete-dropdown shadow-lg d-none"></div>
                                                 </div>
                                             @endif
-                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="diagnosis" @if($canWriteDiagnosis) name="diagnosis" form="detailDiagnosisForm" @else readonly disabled @endif rows="{{ strlen((string) old('diagnosis', $surgery->diagnosis)) > 120 ? 5 : 3 }}" dir="auto" placeholder="{{ __('أدخل التشخيص الطبي المفصل للمريض أو اختر قالباً من الأعلى...') }}" style="unicode-bidi: plaintext; {{ !$isDiagnosed ? 'border-color: #fca5a5;' : 'border-color: #86efac;' }}">{{ old('diagnosis', $surgery->diagnosis) }}</textarea>
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="diagnosis" @if($canWriteDiagnosis) name="diagnosis" form="detailDiagnosisForm" @else readonly disabled @endif rows="{{ strlen((string) old('diagnosis', $surgery->diagnosis)) > 120 ? 5 : 3 }}" dir="auto" placeholder="{{ __('أدخل التشخيص الطبي حسب ICD-10 أو ابحث من الأعلى...') }}" style="unicode-bidi: plaintext; {{ !$isDiagnosed ? 'border-color: #fca5a5;' : 'border-color: #86efac;' }}">{{ old('diagnosis', $surgery->diagnosis) }}</textarea>
                                         </td>
                                         <td>
                                             <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="treatment_plan" @if($canWriteDiagnosis) name="treatment_plan" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" placeholder="{{ __('خطة العلاج وتوصيات ما بعد العملية...') }}">{{ old('treatment_plan', $surgery->treatment_plan) }}</textarea>
                                         </td>
                                         <td>
-                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" placeholder="{{ __('ملاحظات الجراح بعد التداخل...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
+                                            @if($canWriteDiagnosis && isset($operativeReportTemplates) && $operativeReportTemplates->isNotEmpty())
+                                                <div class="mb-2 position-relative" id="postOpTemplateDropdownWrapper">
+                                                    <div class="input-group input-group-sm">
+                                                        <span class="input-group-text bg-white text-primary"><i class="fas fa-file-medical-alt"></i></span>
+                                                        <input type="text"
+                                                               id="postOpTemplateSearch"
+                                                               class="form-control form-control-sm"
+                                                               autocomplete="off"
+                                                               placeholder="{{ __('اختر قالب جاهز لملاحظات ما بعد العملية...') }}">
+                                                        <button type="button" class="btn btn-outline-secondary d-none" id="clearPostOpTemplateBtn" title="{{ __('مسح') }}">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-primary" id="togglePostOpTemplateMenuBtn" title="{{ __('عرض القوالب') }}">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="postOpTemplateMenu" class="list-group position-absolute w-100 shadow-lg mt-1" style="z-index: 1065; max-height: 240px; overflow-y: auto; display: none; font-size: 0.8rem;"></div>
+
+                                                    <div id="postOpTemplateConflictBar" class="mt-1.5 p-2 rounded-2 bg-warning-subtle border border-warning d-none align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.75rem;">
+                                                        <span class="fw-bold text-dark">
+                                                            <i class="fas fa-exclamation-circle text-warning me-1"></i>{{ __('حقل الملاحظات يحتوي نصاً حالياً:') }}
+                                                        </span>
+                                                        <div class="d-flex gap-1">
+                                                            <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingPostOpTemplate('replace')">{{ __('استبدال') }}</button>
+                                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" onclick="applyPendingPostOpTemplate('append')">{{ __('إلحاق بالأسفل') }}</button>
+                                                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" onclick="cancelPendingPostOpTemplate()">{{ __('إلغاء') }}</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endif
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" dir="auto" placeholder="{{ __('ملاحظات الجراح بعد التداخل أو اختر قالباً من الأعلى...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -3290,17 +3390,200 @@
     window.currentSurgeryCategory = @json($surgery->surgery_category ?? '');
     window.currentSurgeryOperationId = @json($surgery->surgical_operation_id);
 
-    (function setupDiagTemplateAutocomplete() {
-        const search = document.getElementById('diagTemplateSearch');
-        const menu = document.getElementById('diagTemplateMenu');
-        const clearBtn = document.getElementById('clearDiagTemplateBtn');
-        const toggleBtn = document.getElementById('toggleDiagTemplateMenuBtn');
-        const wrapper = document.getElementById('diagTemplateDropdownWrapper');
+    (function setupSurgeryIcd10Autocomplete() {
+        const icdInput = document.getElementById('surgeryIcd10Search');
+        const icdMenu = document.getElementById('surgeryIcd10Menu');
+        const icdClearBtn = document.getElementById('clearSurgeryIcd10Btn');
+        const icdSearchIcon = document.getElementById('surgery-icd10-search-icon');
+        const icdWrapper = document.getElementById('surgeryIcd10Wrapper');
         const diagBox = document.getElementById('diagnosis');
-        const conflictBar = document.getElementById('diagTemplateConflictBar');
-        if (!search || !menu || !diagBox) return;
+        if (!icdInput || !icdMenu || !diagBox) return;
 
-        window._pendingDiagTemplate = null;
+        let debounceTimer = null;
+        let searchAbortController = null;
+        let activeIndex = -1;
+
+        function setLoading(isLoading) {
+            if (!icdSearchIcon) return;
+            icdSearchIcon.className = isLoading ? 'fas fa-spinner fa-spin' : 'fas fa-search';
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function closeDropdown() {
+            icdMenu.classList.add('d-none');
+            icdMenu.innerHTML = '';
+            activeIndex = -1;
+            setLoading(false);
+            if (searchAbortController) {
+                searchAbortController.abort();
+                searchAbortController = null;
+            }
+        }
+
+        function selectItem(item) {
+            const arName = (item.description_ar || '').trim();
+            const enName = (item.description || '').trim();
+            let entry = '[' + item.code + '] ';
+            if (arName && enName && arName !== enName) {
+                entry += `${arName} (${enName})`;
+            } else {
+                entry += (arName || enName || '');
+            }
+            diagBox.value = diagBox.value.trim() !== ''
+                ? (diagBox.value.trimEnd() + "\n" + entry)
+                : entry;
+            icdInput.value = '';
+            if (icdClearBtn) icdClearBtn.classList.add('d-none');
+            closeDropdown();
+            diagBox.focus();
+        }
+
+        function renderDropdown(query, results) {
+            activeIndex = -1;
+            icdMenu.innerHTML = '';
+
+            if (!Array.isArray(results) || results.length === 0) {
+                icdMenu.innerHTML = `<div class="icd10-empty-hint"><i class="fas fa-search me-1"></i> {{ __('لا توجد نتائج مطابقة') }}${query ? ' "<strong>' + escapeHtml(query) + '</strong>"' : ''}</div>`;
+                icdMenu.classList.remove('d-none');
+                return;
+            }
+
+            const fragment = document.createDocumentFragment();
+            const header = document.createElement('div');
+            header.className = 'icd10-dropdown-header d-flex justify-content-between align-items-center';
+            const headerTitle = query ? @json(__('نتائج التشخيص')) : @json(__('تشخيصات ICD-10'));
+            header.innerHTML = `
+                <span><i class="fas fa-stethoscope me-1 text-primary"></i> ${headerTitle} (${results.length})</span>
+                <small class="text-muted">{{ __('انقر للاختيار أو تنقل بالأسهم') }}</small>
+            `;
+            fragment.appendChild(header);
+
+            results.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'icd10-item';
+                row.setAttribute('data-index', index);
+                row.innerHTML = `
+                    <div class="d-flex align-items-center justify-content-between mb-1 gap-2">
+                        <span class="icd10-code-badge">${escapeHtml(item.code)}</span>
+                        ${item.category ? `<span class="icd10-category-badge text-truncate" title="${escapeHtml(item.category)}"><i class="fas fa-tag me-1"></i>${escapeHtml(item.category)}</span>` : ''}
+                    </div>
+                    <div class="icd10-title-ar">${escapeHtml(item.description_ar || item.description)}</div>
+                    ${item.description && item.description_ar ? `<div class="icd10-title-en text-truncate"><span class="text-muted me-1">EN:</span>${escapeHtml(item.description)}</div>` : ''}
+                `;
+                row.addEventListener('click', function () {
+                    selectItem(item);
+                });
+                fragment.appendChild(row);
+            });
+
+            icdMenu.appendChild(fragment);
+            icdMenu.classList.remove('d-none');
+        }
+
+        function fetchIcd10(query, isInitial = false) {
+            if (searchAbortController) {
+                searchAbortController.abort();
+                searchAbortController = null;
+            }
+            setLoading(true);
+            searchAbortController = new AbortController();
+
+            const url = isInitial
+                ? `{{ route('doctor.icd10.search') }}?initial=1`
+                : `{{ route('doctor.icd10.search') }}?q=${encodeURIComponent(query)}`;
+
+            fetch(url, {
+                signal: searchAbortController.signal,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                setLoading(false);
+                renderDropdown(query, data || []);
+            })
+            .catch(err => {
+                if (err.name === 'AbortError') return;
+                setLoading(false);
+                closeDropdown();
+            });
+        }
+
+        icdInput.addEventListener('focus', function () {
+            const q = this.value.trim();
+            if (q.length >= 1) {
+                fetchIcd10(q, false);
+            } else {
+                fetchIcd10('', true);
+            }
+        });
+
+        icdInput.addEventListener('input', function () {
+            const q = this.value.trim();
+            if (icdClearBtn) icdClearBtn.classList.toggle('d-none', q === '');
+            clearTimeout(debounceTimer);
+            if (q.length < 1) {
+                fetchIcd10('', true);
+                return;
+            }
+            debounceTimer = setTimeout(() => fetchIcd10(q, false), 220);
+        });
+
+        icdInput.addEventListener('keydown', function (e) {
+            if (icdMenu.classList.contains('d-none')) return;
+            const items = icdMenu.querySelectorAll('.icd10-item');
+            if (!items.length) return;
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                activeIndex = (activeIndex + 1) % items.length;
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeIndex = (activeIndex - 1 + items.length) % items.length;
+            } else if (e.key === 'Enter' && activeIndex >= 0 && items[activeIndex]) {
+                e.preventDefault();
+                items[activeIndex].click();
+                return;
+            } else if (e.key === 'Escape') {
+                closeDropdown();
+                return;
+            } else {
+                return;
+            }
+            items.forEach((el, idx) => el.classList.toggle('active', idx === activeIndex));
+            if (items[activeIndex]) items[activeIndex].scrollIntoView({ block: 'nearest' });
+        });
+
+        icdClearBtn?.addEventListener('click', function () {
+            icdInput.value = '';
+            icdClearBtn.classList.add('d-none');
+            closeDropdown();
+            icdInput.focus();
+        });
+
+        document.addEventListener('click', function (e) {
+            if (icdWrapper && !icdWrapper.contains(e.target)) closeDropdown();
+        });
+    })();
+
+    (function setupPostOpTemplateAutocomplete() {
+        const search = document.getElementById('postOpTemplateSearch');
+        const menu = document.getElementById('postOpTemplateMenu');
+        const clearBtn = document.getElementById('clearPostOpTemplateBtn');
+        const toggleBtn = document.getElementById('togglePostOpTemplateMenuBtn');
+        const wrapper = document.getElementById('postOpTemplateDropdownWrapper');
+        const postOpBox = document.getElementById('post_op_notes');
+        const conflictBar = document.getElementById('postOpTemplateConflictBar');
+        if (!search || !menu || !postOpBox) return;
+
+        window._pendingPostOpTemplate = null;
 
         function isMatchedTemplate(tpl) {
             if (window.currentSurgeryOperationId && String(tpl.surgical_operation_id) === String(window.currentSurgeryOperationId)) {
@@ -3312,30 +3595,30 @@
             return 0;
         }
 
-        function insertTemplateIntoDiagnosis(tpl, mode) {
+        function insertTemplateIntoPostOpNotes(tpl, mode) {
             const text = tpl.body || '';
-            if (mode === 'append' && diagBox.value.trim() !== '') {
-                diagBox.value = diagBox.value.trimEnd() + "\n\n" + text;
+            if (mode === 'append' && postOpBox.value.trim() !== '') {
+                postOpBox.value = postOpBox.value.trimEnd() + "\n\n" + text;
             } else {
-                diagBox.value = text;
+                postOpBox.value = text;
             }
-            const lines = (diagBox.value.match(/\n/g) || []).length + 1;
-            diagBox.rows = Math.min(12, Math.max(5, lines + 1));
-            diagBox.focus();
+            const lines = (postOpBox.value.match(/\n/g) || []).length + 1;
+            postOpBox.rows = Math.min(12, Math.max(5, lines + 1));
+            postOpBox.focus();
             if (conflictBar) {
                 conflictBar.classList.add('d-none');
                 conflictBar.classList.remove('d-flex');
             }
-            window._pendingDiagTemplate = null;
+            window._pendingPostOpTemplate = null;
         }
 
-        window.applyPendingDiagTemplate = function (mode) {
-            if (!window._pendingDiagTemplate) return;
-            insertTemplateIntoDiagnosis(window._pendingDiagTemplate, mode);
+        window.applyPendingPostOpTemplate = function (mode) {
+            if (!window._pendingPostOpTemplate) return;
+            insertTemplateIntoPostOpNotes(window._pendingPostOpTemplate, mode);
         };
 
-        window.cancelPendingDiagTemplate = function () {
-            window._pendingDiagTemplate = null;
+        window.cancelPendingPostOpTemplate = function () {
+            window._pendingPostOpTemplate = null;
             if (conflictBar) {
                 conflictBar.classList.add('d-none');
                 conflictBar.classList.remove('d-flex');
@@ -3397,7 +3680,13 @@
                         search.value = item.title_en + (item.title_ar ? (' — ' + item.title_ar) : '');
                         clearBtn?.classList.remove('d-none');
                         menu.style.display = 'none';
-                        insertTemplateIntoDiagnosis(item, 'replace');
+                        if (postOpBox.value.trim() !== '' && conflictBar) {
+                            window._pendingPostOpTemplate = item;
+                            conflictBar.classList.remove('d-none');
+                            conflictBar.classList.add('d-flex');
+                        } else {
+                            insertTemplateIntoPostOpNotes(item, 'replace');
+                        }
                     });
                     menu.appendChild(btn);
                 });
@@ -3414,7 +3703,7 @@
             search.value = '';
             clearBtn.classList.add('d-none');
             menu.style.display = 'none';
-            window.cancelPendingDiagTemplate();
+            window.cancelPendingPostOpTemplate();
         });
         document.addEventListener('click', (e) => {
             if (wrapper && !wrapper.contains(e.target)) menu.style.display = 'none';

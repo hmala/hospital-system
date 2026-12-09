@@ -8,6 +8,7 @@ use App\Models\Request as MedicalRequest;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class LabStaffController extends Controller
 {
@@ -846,6 +847,167 @@ class LabStaffController extends Controller
         }
 
         return redirect()->route('lab.index')->with($wasPaid ? 'warning' : 'success', $successMsg);
+    }
+
+    /**
+     * إلغاء تحليل مفرد من طلب المختبر (قبل الدفع أو بعده مع استرجاع جزئي لحصة المريض والضمان)
+     */
+    public function cancelSingleTest(HttpRequest $httpRequest, MedicalRequest $request)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->hasAnyRole(['lab_staff', 'admin', 'admin-hsop', 'hospital_admin', 'super_admin'])) {
+            abort(403, 'غير مصرح لك بإلغاء التحاليل');
+        }
+
+        if ($request->type !== 'lab') {
+            return redirect()->back()->with('error', 'هذا الإجراء متاح لطلبات المختبر فقط.');
+        }
+
+        if (in_array($request->status, ['completed', 'cancelled'], true)) {
+            return redirect()->back()->with('error', 'لا يمكن تعديل أو إلغاء تحليل في طلب مكتمل أو ملغي.');
+        }
+
+        $validated = $httpRequest->validate([
+            'test_name' => 'required|string|max:255',
+            'lab_test_id' => 'nullable|integer',
+            'cancel_reason' => 'nullable|string|max:500',
+        ]);
+
+        $testName = trim($validated['test_name']);
+        $cancelReason = trim((string) ($validated['cancel_reason'] ?? 'إلغاء تحليل مفرد من قسم المختبر'));
+        $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
+        $resultData = is_string($request->result) ? (json_decode($request->result, true) ?: []) : ($request->result ?? []);
+
+        $labTest = null;
+        if (! empty($validated['lab_test_id'])) {
+            $labTest = \App\Models\LabTest::find((int) $validated['lab_test_id']);
+        }
+        if (! $labTest) {
+            $labTest = \App\Models\LabTest::where('name', $testName)->orWhere('code', $testName)->first();
+        }
+
+        // منع الإلغاء إذا أُدخلت نتيجة أو مرفق لهذا التحليل
+        $hasInlineResult = ! empty(trim((string) ($resultData['test_results'][$testName] ?? '')));
+        $hasAttachment = ! empty($details['test_attachments'][$testName]['path']);
+        $hasDbResult = $labTest
+            ? LabResult::where('request_id', $request->id)
+                ->where('lab_test_id', $labTest->id)
+                ->whereNotNull('value')
+                ->where('value', '!=', '')
+                ->exists()
+            : false;
+
+        if ($hasInlineResult || $hasAttachment || $hasDbResult) {
+            return redirect()->back()->with('error', "لا يمكن إلغاء التحليل ({$testName}) لأنه تم إدخال نتيجته أو مرفقه بالفعل.");
+        }
+
+        // إزالة التحليل من القوائم الحالية
+        $currentIds = array_values(array_filter(array_map('intval', $details['lab_test_ids'] ?? []), fn ($id) => $id > 0));
+        $currentTests = array_values(array_filter($details['tests'] ?? [], fn ($t) => trim((string) $t) !== ''));
+
+        if ($labTest) {
+            $currentIds = array_values(array_filter($currentIds, fn ($id) => (int) $id !== (int) $labTest->id));
+        }
+
+        $needleLower = mb_strtolower($testName);
+        $altNameLower = $labTest ? mb_strtolower(trim($labTest->name)) : null;
+        $altCodeLower = ($labTest && $labTest->code) ? mb_strtolower(trim($labTest->code)) : null;
+
+        $currentTests = array_values(array_filter($currentTests, function ($t) use ($needleLower, $altNameLower, $altCodeLower) {
+            $tLower = mb_strtolower(trim((string) $t));
+
+            return $tLower !== $needleLower
+                && ($altNameLower === null || $tLower !== $altNameLower)
+                && ($altCodeLower === null || $tLower !== $altCodeLower);
+        }));
+
+        // إذا لم يتبق أي تحليل في الطلب، نلغي الطلب بالكامل
+        if (empty($currentIds) && empty($currentTests)) {
+            return $this->cancel($httpRequest, $request);
+        }
+
+        $details['lab_test_ids'] = $currentIds;
+        $details['tests'] = $currentTests;
+
+        if ($labTest) {
+            LabResult::where('request_id', $request->id)->where('lab_test_id', $labTest->id)->delete();
+        }
+
+        $wasPaid = ($request->payment_status === 'paid');
+        $patientRefund = 0.0;
+        $insuranceRefund = 0.0;
+        $origInsType = 'none';
+        $originalPayment = null;
+
+        if ($wasPaid) {
+            $originalPayment = $request->payments()
+                ->whereNull('voided_at')
+                ->where('amount', '>', 0)
+                ->latest('id')
+                ->first();
+
+            $testPrice = max(0.0, (float) ($labTest?->price ?? 0));
+
+            if ($originalPayment && $testPrice > 0) {
+                $origPatient = (float) $originalPayment->amount;
+                $origIns = max(0.0, (float) ($originalPayment->insurance_share ?? 0));
+                $origTotal = (float) ($originalPayment->total_amount ?: ($origPatient + $origIns));
+                $origInsType = $originalPayment->insurance_type ?: 'none';
+
+                $alreadyPartialPatient = collect($details['cancelled_tests'] ?? [])
+                    ->whereIn('refund_status', ['pending_refund', 'refunded'])
+                    ->sum('patient_refund');
+                $alreadyPartialIns = collect($details['cancelled_tests'] ?? [])
+                    ->whereIn('refund_status', ['pending_refund', 'refunded'])
+                    ->sum('insurance_refund');
+
+                $remainingPatient = max(0.0, $origPatient - (float) $alreadyPartialPatient);
+                $remainingIns = max(0.0, $origIns - (float) $alreadyPartialIns);
+
+                if ($origIns > 0 && $origTotal > 0) {
+                    $ratio = min(1.0, $testPrice / $origTotal);
+                    $patientRefund = min($remainingPatient, round($origPatient * $ratio, 0));
+                    $insuranceRefund = min($remainingIns, round($origIns * $ratio, 0));
+                } else {
+                    $patientRefund = min($remainingPatient, $testPrice);
+                    $insuranceRefund = 0.0;
+                }
+            }
+        }
+
+        $cancelledEntry = [
+            'id' => (string) Str::uuid(),
+            'lab_test_id' => $labTest?->id,
+            'name' => $labTest?->name ?? $testName,
+            'catalog_price' => (float) ($labTest?->price ?? 0),
+            'was_paid' => $wasPaid,
+            'patient_refund' => $patientRefund,
+            'insurance_refund' => $insuranceRefund,
+            'insurance_type' => $origInsType,
+            'original_payment_id' => $originalPayment?->id,
+            'original_receipt_number' => $originalPayment?->receipt_number,
+            'cancelled_at' => now()->toDateTimeString(),
+            'cancelled_by' => $user->id,
+            'cancelled_by_name' => $user->name,
+            'reason' => $cancelReason,
+            'refund_status' => $wasPaid
+                ? (($patientRefund > 0 || $insuranceRefund > 0) ? 'pending_refund' : 'no_refund_needed')
+                : 'unpaid_cancelled',
+        ];
+
+        $details['cancelled_tests'] = array_values(array_merge($details['cancelled_tests'] ?? [], [$cancelledEntry]));
+        $request->details = $details;
+        $request->save();
+
+        if ($wasPaid && ($patientRefund > 0 || $insuranceRefund > 0)) {
+            $msg = "تم إلغاء التحليل ({$testName}) بنجاح. ⚠️ يرجى توجيه المريض للكاشير لاسترجاع حصة المريض ("
+                .number_format($patientRefund, 0).' د.ع)'
+                .($insuranceRefund > 0 ? ' وتخفيض حصة الضمان ('.number_format($insuranceRefund, 0).' د.ع).' : '.');
+
+            return redirect()->back()->with('warning', $msg);
+        }
+
+        return redirect()->back()->with('success', "تم إلغاء التحليل ({$testName}) من الطلب بنجاح.");
     }
 
     /**

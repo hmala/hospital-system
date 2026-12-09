@@ -571,6 +571,13 @@ if (!function_exists('getSurgeryTestUnit')) {
                                                                 </small>
                                                             @endif
                                                         </div>
+                                                        @if($surgeryTest->status === 'cancelled')
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-auto">{{ __('ملغي') }}</span>
+                                                        @elseif(empty(trim((string) $surgeryTest->result)) && empty($surgeryTest->result_file) && auth()->user()?->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'lab_staff']))
+                                                            <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1.5 ms-auto" title="{{ __('إلغاء هذا التحليل') }}" onclick="cancelSurgeryLabTest({{ $surgeryTest->id }}, @js($testName))">
+                                                                <i class="fas fa-ban me-1"></i>{{ __('إلغاء') }}
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                     <small class="text-muted d-block mt-1">
                                                         <i class="fas fa-info-circle me-1"></i> {{ __("تعتمد نتائج هذا الفحص على التقرير أو الرسم البياني المرفق للجهاز") }}
@@ -644,6 +651,13 @@ if (!function_exists('getSurgeryTestUnit')) {
                                                                 </small>
                                                             @endif
                                                         </div>
+                                                        @if($surgeryTest->status === 'cancelled')
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-auto">{{ __('ملغي') }}</span>
+                                                        @elseif(empty(trim((string) $surgeryTest->result)) && empty($surgeryTest->result_file) && auth()->user()?->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'lab_staff']))
+                                                            <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1.5 ms-auto" title="{{ __('إلغاء هذا التحليل') }}" onclick="cancelSurgeryLabTest({{ $surgeryTest->id }}, @js($testName))">
+                                                                <i class="fas fa-ban me-1"></i>{{ __('إلغاء') }}
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                 </td>
 
@@ -1005,6 +1019,19 @@ function cancelPillUpload(button) {
     badge.classList.add('d-none');
     badge.classList.remove('d-inline-flex');
 }
+
+function cancelSurgeryLabTest(testId, testName) {
+    const reason = prompt(@json(__('سبب إلغاء التحليل')) + ' (' + testName + '):', @json(__('إلغاء تحليل العملية بطلب المريض أو الطبيب')));
+    if (reason === null) return;
+    const form = document.getElementById('cancelSurgeryLabTestForm');
+    form.action = @json(route('staff.surgery-lab-tests.cancel', '__ID__')).replace('__ID__', testId);
+    document.getElementById('cancelSurgeryTestReason').value = reason.trim();
+    form.submit();
+}
 </script>
+<form id="cancelSurgeryLabTestForm" method="POST" class="d-none">
+    @csrf
+    <input type="hidden" name="cancel_reason" id="cancelSurgeryTestReason">
+</form>
 @endpush
 @endsection

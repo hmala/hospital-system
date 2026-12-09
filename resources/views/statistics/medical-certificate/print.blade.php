@@ -41,25 +41,64 @@
                             </tr>
                             <tr>
                                 <td class="lbl">تاريخ الدخول:</td>
-                                <td class="val">{{ $certificate['entry_date'] ?: '—' }}</td>
+                                <td class="val" colspan="3">{{ $certificate['entry_date'] ?: '—' }}</td>
+                            </tr>
+                            <tr>
                                 <td class="lbl">تاريخ الخروج:</td>
-                                <td class="val">{{ $certificate['exit_date'] ?: '—' }}</td>
+                                <td class="val" colspan="3">{{ $certificate['exit_date'] ?: '—' }}</td>
                             </tr>
                             <tr>
                                 <td class="lbl">التشخيص:</td>
                                 <td class="val val-highlight" colspan="3">{{ $certificate['diagnosis'] ?: '—' }}</td>
                             </tr>
+                            @if(!empty(trim($certificate['narrative'] ?? '')))
+                                <tr>
+                                    <td class="lbl">تفاصيل الإجراء والإجازة:</td>
+                                    <td class="val" colspan="3" style="white-space: pre-line; line-height: 1.9;">{{ $certificate['narrative'] }}</td>
+                                </tr>
+                            @endif
                         </table>
                     </div>
                 </div>
 
-                @if(!empty(trim($certificate['narrative'] ?? '')))
-                    <div class="sec-card">
+                @if(!empty($certificate['attending_doctor']) || !empty($certificate['secondary_doctor']))
+                    <div class="sec-card" style="margin-top: 10px;">
                         <div class="sec-head">
-                            <span><i class="fas fa-notes-medical"></i> تفاصيل الإجراء الطبي والعملية</span>
+                            <span><i class="fas fa-user-md"></i> الكادر الطبي والتوقيع</span>
                         </div>
-                        <div class="sec-body" style="font-size: 13px; line-height: 2; min-height: 75px;">
-                            {{ $certificate['narrative'] }}
+                        <div class="sec-body" style="padding: 0;">
+                            <table class="demographic-table">
+                                @if(!empty($certificate['attending_doctor']))
+                                    <tr>
+                                        <td class="lbl" style="width: 18%;">الطبيب المعالج:</td>
+                                        <td class="val val-highlight" style="width: 42%;">
+                                            {{ $certificate['attending_doctor'] }}
+                                            @if(!empty($certificate['attending_specialty']))
+                                                <div style="font-size: 11px; color: #64748b; font-weight: 500;">{{ $certificate['attending_specialty'] }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="lbl" style="width: 14%;">التوقيع:</td>
+                                        <td class="val" style="width: 26%; padding: 6px 8px;">
+                                            <div style="border: 1.5px dashed #94a3b8; border-radius: 6px; height: 46px; width: 100%; background: #f8fafc;"></div>
+                                        </td>
+                                    </tr>
+                                @endif
+                                @if(!empty($certificate['secondary_doctor']))
+                                    <tr>
+                                        <td class="lbl" style="width: 18%;">الدكتور / التخدير:</td>
+                                        <td class="val val-highlight" style="width: 42%;">
+                                            {{ $certificate['secondary_doctor'] }}
+                                            @if(!empty($certificate['secondary_specialty']))
+                                                <div style="font-size: 11px; color: #64748b; font-weight: 500;">{{ $certificate['secondary_specialty'] }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="lbl" style="width: 14%;">التوقيع:</td>
+                                        <td class="val" style="width: 26%; padding: 6px 8px;">
+                                            <div style="border: 1.5px dashed #94a3b8; border-radius: 6px; height: 46px; width: 100%; background: #f8fafc;"></div>
+                                        </td>
+                                    </tr>
+                                @endif
+                            </table>
                         </div>
                     </div>
                 @endif
@@ -67,30 +106,6 @@
 
             <div class="report-bottom-wrapper">
                 <div class="auth-container">
-                    @if(!empty($certificate['attending_doctor']))
-                        <div class="auth-box">
-                            <div class="auth-sig-role">الطبيب المعالج</div>
-                            <div class="auth-sig-line">
-                                <div class="auth-sig-name">{{ $certificate['attending_doctor'] }}</div>
-                                @if(!empty($certificate['attending_specialty']))
-                                    <div class="auth-sig-role">{{ $certificate['attending_specialty'] }}</div>
-                                @endif
-                            </div>
-                        </div>
-                    @endif
-
-                    @if(!empty($certificate['secondary_doctor']))
-                        <div class="auth-box">
-                            <div class="auth-sig-role">الدكتور</div>
-                            <div class="auth-sig-line">
-                                <div class="auth-sig-name">{{ $certificate['secondary_doctor'] }}</div>
-                                @if(!empty($certificate['secondary_specialty']))
-                                    <div class="auth-sig-role">{{ $certificate['secondary_specialty'] }}</div>
-                                @endif
-                            </div>
-                        </div>
-                    @endif
-
                     <div class="auth-box">
                         <div class="auth-sig-role">اعتماد الإدارة</div>
                         <div class="auth-sig-line">

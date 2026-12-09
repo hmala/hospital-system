@@ -1591,6 +1591,7 @@
                                         <div class="tab-pane fade" id="tab-refunds" role="tabpanel">
                                             @php
                                                 $hasAnyRefunds = (isset($pendingRefundRequests) && $pendingRefundRequests->count() > 0) 
+                                                               || (isset($pendingPartialLabRefunds) && $pendingPartialLabRefunds->count() > 0)
                                                                || (isset($pendingEmergencyRefunds) && $pendingEmergencyRefunds->count() > 0)
                                                                || (isset($pendingEmergencyRadRefunds) && $pendingEmergencyRadRefunds->count() > 0)
                                                                || (isset($pendingEmergencyLabRefunds) && $pendingEmergencyLabRefunds->count() > 0)
@@ -1678,6 +1679,66 @@
                                                                                 data-service="{{ $req->type === 'lab' ? __('تحاليل المختبر') : __('الأشعة والتصوير') }}"
                                                                                 data-action="{{ route('cashier.request.refund.process', $req->id) }}">
                                                                             <i class="fas fa-undo-alt me-1"></i> {{ __("صرف استرجاع (Refund)") }}
+                                                                        </button>
+                                                                    </td>
+                                                                </tr>
+                                                            @endforeach
+
+                                                            {{-- استرجاع جزئي لتحاليل مفردة ملغاة بعد الدفع --}}
+                                                            @foreach($pendingPartialLabRefunds ?? [] as $partial)
+                                                                @php
+                                                                    $pReq = $partial['request'];
+                                                                    $pItem = $partial['item'];
+                                                                    $pName = $pReq->visit?->patient?->user?->name ?? $pReq->payments->first()?->patient?->user?->name ?? __('غير محدد');
+                                                                    $pPhone = $pReq->visit?->patient?->user?->phone ?? $pReq->payments->first()?->patient?->user?->phone ?? ($pReq->visit?->patient?->national_id ?? '---');
+                                                                    $patientRefundAmt = (float) ($pItem['patient_refund'] ?? 0);
+                                                                    $insRefundAmt = (float) ($pItem['insurance_refund'] ?? 0);
+                                                                    $pInsType = $pItem['insurance_type'] ?? ($pReq->insurance_type ?? 'none');
+                                                                    $pReceiptNo = $pItem['original_receipt_number'] ?? '---';
+                                                                @endphp
+                                                                <tr>
+                                                                    <td>
+                                                                        <strong class="text-danger">{{ __('طلب') }} #{{ $pReq->id }}</strong>
+                                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">{{ __('إلغاء تحليل مفرد') }}</span>
+                                                                    </td>
+                                                                    <td>
+                                                                        <span class="badge bg-primary text-white"><i class="fas fa-vial me-1"></i> {{ __('تحليل:') }} {{ $pItem['name'] ?? '' }}</span>
+                                                                    </td>
+                                                                    <td>
+                                                                        <div class="fw-bold text-dark">{{ $pName }}
+                                                                            @if($pInsType === 'moi')
+                                                                                <span class="badge bg-primary fs-8 ms-1"><i class="fas fa-shield-alt me-1"></i>{{ __("داخليّة") }}</span>
+                                                                            @elseif($pInsType === 'hi')
+                                                                                <span class="badge bg-info text-dark fs-8 ms-1"><i class="fas fa-heartbeat me-1"></i>{{ __("ضمان صحي") }}</span>
+                                                                            @else
+                                                                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fs-8 ms-1"><i class="fas fa-money-bill-wave me-1"></i>{{ __("نقدي (كاش)") }}</span>
+                                                                            @endif
+                                                                        </div>
+                                                                        <small class="text-muted">{{ $pPhone }}</small>
+                                                                    </td>
+                                                                    <td>
+                                                                        <span class="badge bg-secondary font-monospace">#{{ $pReceiptNo }}</span>
+                                                                    </td>
+                                                                    <td>
+                                                                        <div class="small text-danger fw-semibold"><i class="fas fa-ban me-1"></i> {{ $pItem['reason'] ?? __('إلغاء تحليل مفرد') }}</div>
+                                                                        <small class="text-muted">{{ __("بواسطة:") }} {{ $pItem['cancelled_by_name'] ?? __('المختبر') }} ({{ $pItem['cancelled_at'] ?? '' }})</small>
+                                                                        @if($insRefundAmt > 0)
+                                                                            <div class="mt-1"><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ __('تخفيض حصة الضمان:') }} {{ number_format($insRefundAmt, 0) }} {{ __('د.ع') }}</span></div>
+                                                                        @endif
+                                                                    </td>
+                                                                    <td class="text-end">
+                                                                        <span class="fs-6 fw-bold text-danger">{{ number_format($patientRefundAmt, 0) }} {{ __('د.ع') }}</span>
+                                                                    </td>
+                                                                    <td class="text-center">
+                                                                        <button type="button"
+                                                                                class="btn btn-danger btn-sm px-3 fw-bold shadow-sm btn-open-refund"
+                                                                                data-id="{{ $pReq->id }}"
+                                                                                data-patient="{{ $pName }}"
+                                                                                data-receipt="{{ $pReceiptNo }}"
+                                                                                data-amount="{{ $patientRefundAmt }}"
+                                                                                data-service="{{ __('تحليل ملغي:') }} {{ $pItem['name'] ?? '' }}"
+                                                                                data-action="{{ route('cashier.request.partial-refund.process', ['request' => $pReq->id, 'cancelId' => $pItem['id']]) }}">
+                                                                            <i class="fas fa-undo-alt me-1"></i> {{ __("صرف استرجاع جزئي") }}
                                                                         </button>
                                                                     </td>
                                                                 </tr>

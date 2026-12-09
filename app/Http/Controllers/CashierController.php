@@ -400,6 +400,27 @@ class CashierController extends Controller
             ->orderBy('updated_at', 'desc')
             ->get();
 
+        // جلب طلبات التحاليل المفردة الملغاة بعد الدفع (استرجاع جزئي من طلب نشط)
+        $pendingPartialLabRefunds = collect();
+        $partialLabCandidates = MedicalRequest::with(['visit.patient.user', 'visit.doctor.user', 'payments'])
+            ->where('type', 'lab')
+            ->where('payment_status', 'paid')
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('details')
+            ->orderBy('updated_at', 'desc')
+            ->get();
+        foreach ($partialLabCandidates as $cand) {
+            $d = is_string($cand->details) ? (json_decode($cand->details, true) ?: []) : ($cand->details ?? []);
+            foreach (($d['cancelled_tests'] ?? []) as $item) {
+                if (($item['refund_status'] ?? null) === 'pending_refund' && (((float) ($item['patient_refund'] ?? 0)) > 0 || ((float) ($item['insurance_refund'] ?? 0)) > 0)) {
+                    $pendingPartialLabRefunds->push([
+                        'request' => $cand,
+                        'item' => $item,
+                    ]);
+                }
+            }
+        }
+
         // جلب حالات الطوارئ الملغاة بعد السداد والمستحقة للاسترجاع (Emergency Refunds)
         $pendingEmergencyRefundQuery = \App\Models\Emergency::with(['patient.user', 'emergencyPatient', 'doctor.user', 'payments'])
             ->where('status', 'cancelled')
@@ -545,7 +566,7 @@ class CashierController extends Controller
         $pendingCcuCount = $ccuAccounts->count();
         $todayStats['pending_ccu_count'] = $pendingCcuCount;
 
-        $pendingRefundCount = $pendingRefundRequests->count() + $pendingEmergencyRefunds->count() + $pendingNicuRefundCount + $pendingCcuRefundCount;
+        $pendingRefundCount = $pendingRefundRequests->count() + $pendingPartialLabRefunds->count() + $pendingEmergencyRefunds->count() + $pendingNicuRefundCount + $pendingCcuRefundCount;
 
         // جلب فواتير الصيدلية المعلقة الدفع
         $pendingPharmacySalesQuery = \App\Models\PharmacySale::with([
@@ -670,6 +691,7 @@ class CashierController extends Controller
             'pendingPharmacyCount',
             'canPharmacy',
             'pendingRefundRequests',
+            'pendingPartialLabRefunds',
             'pendingEmergencyRefunds',
             'pendingEmergencyRadRefunds',
             'pendingEmergencyLabRefunds',
@@ -3238,6 +3260,114 @@ class CashierController extends Controller
             \Log::error('Error processing medical request refund: '.$e->getMessage());
 
             return redirect()->back()->with('error', 'حدث خطأ أثناء معالجة الاسترجاع المالي: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * معالجة استرجاع مالي جزئي لتحليل مفرد ملغي بعد الدفع (مع تخفيض حصة الضمان إن وجدت)
+     */
+    public function processPartialLabRefund(Request $httpRequest, MedicalRequest $request, string $cancelId)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin']);
+        if (! $isAdmin && (! $user || (! $user->can('process medical requests payments') && ! $user->can('process refunds') && ! $user->can('process payments') && ! $user->hasRole('cashier')))) {
+            abort(403, 'غير مصرح لك بمعالجة استرجاع المبالغ الطبية');
+        }
+
+        $httpRequest->validate([
+            'payment_method' => 'required|in:cash,card',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $details = is_string($request->details) ? (json_decode($request->details, true) ?: []) : ($request->details ?? []);
+        $cancelledTests = $details['cancelled_tests'] ?? [];
+        $targetIndex = null;
+        foreach ($cancelledTests as $idx => $item) {
+            if (($item['id'] ?? null) === $cancelId) {
+                $targetIndex = $idx;
+                break;
+            }
+        }
+
+        if ($targetIndex === null) {
+            return redirect()->back()->with('error', 'لم يتم العثور على التحليل الملغي المطلوب استرجاعه.');
+        }
+
+        $targetItem = $cancelledTests[$targetIndex];
+        if (($targetItem['refund_status'] ?? null) !== 'pending_refund') {
+            return redirect()->back()->with('info', 'تمت معالجة استرجاع هذا التحليل مسبقاً.');
+        }
+
+        $patientRefund = max(0.0, (float) ($targetItem['patient_refund'] ?? 0));
+        $insuranceRefund = max(0.0, (float) ($targetItem['insurance_refund'] ?? 0));
+        if ($patientRefund <= 0 && $insuranceRefund <= 0) {
+            return redirect()->back()->with('error', 'لا يوجد مبلغ مستحق للاسترجاع لهذا التحليل.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $originalPayment = ! empty($targetItem['original_payment_id'])
+                ? Payment::find((int) $targetItem['original_payment_id'])
+                : $request->payments()->whereNull('voided_at')->where('amount', '>', 0)->latest('id')->first();
+
+            $patientId = $request->visit?->patient_id ?? $originalPayment?->patient_id;
+            $origInsType = $originalPayment?->insurance_type ?: ($targetItem['insurance_type'] ?? 'none');
+            $testName = $targetItem['name'] ?? 'تحليل مخبري';
+
+            $description = "استرجاع جزئي لتحليل ملغي ({$testName}) - طلب مختبر #{$request->id}"
+                .($originalPayment ? " (عن الوصل الأصلي #{$originalPayment->receipt_number})" : '');
+
+            $refundPayment = Payment::create([
+                'patient_id' => $patientId,
+                'cashier_id' => $user->id,
+                'request_id' => $request->id,
+                'receipt_number' => Payment::generateReceiptNumber(),
+                'original_receipt_number' => $originalPayment?->receipt_number,
+                'amount' => -$patientRefund,
+                'total_amount' => -($patientRefund + $insuranceRefund),
+                'patient_share' => -$patientRefund,
+                'insurance_share' => -$insuranceRefund,
+                'insurance_type' => $origInsType,
+                'insurance_claim_batch_id' => $originalPayment?->insurance_claim_batch_id,
+                'copay_percentage' => 0,
+                'claim_status' => $insuranceRefund > 0 ? 'pending' : 'none',
+                'payment_method' => $httpRequest->input('payment_method', 'cash'),
+                'payment_type' => 'lab',
+                'description' => $description,
+                'notes' => $httpRequest->input('notes', "استرجاع جزئي لتحليل ملغي ({$testName})"),
+                'paid_at' => now(),
+            ]);
+
+            try {
+                app(\App\Services\Accounting\FinancialRoutingService::class)
+                    ->recordRefundVoucher($refundPayment, $user->id);
+            } catch (\Throwable $e) {
+                \Log::warning('Financial routing partial lab refund error for payment #'.$refundPayment->id.': '.$e->getMessage());
+            }
+
+            $cancelledTests[$targetIndex]['refund_status'] = 'refunded';
+            $cancelledTests[$targetIndex]['refunded_at'] = now()->toDateTimeString();
+            $cancelledTests[$targetIndex]['refunded_by'] = $user->id;
+            $cancelledTests[$targetIndex]['refunded_by_name'] = $user->name;
+            $cancelledTests[$targetIndex]['refund_payment_id'] = $refundPayment->id;
+            $cancelledTests[$targetIndex]['refund_receipt_number'] = $refundPayment->receipt_number;
+            $details['cancelled_tests'] = $cancelledTests;
+            $request->details = $details;
+            $request->save();
+
+            DB::commit();
+
+            $msg = 'تم استرجاع مبلغ ('.number_format($patientRefund, 0)." د.ع) للمريض عن تحليل ({$testName}) بسند رقم #{$refundPayment->receipt_number}"
+                .($insuranceRefund > 0 ? ' وتخفيض حصة الضمان بمبلغ ('.number_format($insuranceRefund, 0).' د.ع).' : '.');
+
+            return redirect()->route('cashier.index')
+                ->with('success', $msg)
+                ->with('payment_id', $refundPayment->id);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Error processing partial lab refund: '.$e->getMessage());
+
+            return redirect()->back()->with('error', 'حدث خطأ أثناء معالجة الاسترجاع الجزئي: '.$e->getMessage());
         }
     }
 

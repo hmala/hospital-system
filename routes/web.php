@@ -532,6 +532,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/request-payment/{request}/extra-services', [\App\Http\Controllers\CashierController::class, 'addRequestExtraService'])->name('request.extra-services.add');
         Route::delete('/request-payment/{request}/extra-services/{extraService}', [\App\Http\Controllers\CashierController::class, 'removeRequestExtraService'])->name('request.extra-services.remove');
         Route::post('/request-refund/{request}', [\App\Http\Controllers\CashierController::class, 'processRequestRefund'])->name('request.refund.process');
+        Route::post('/request-refund/{request}/partial/{cancelId}', [\App\Http\Controllers\CashierController::class, 'processPartialLabRefund'])->name('request.partial-refund.process');
         Route::post('/emergency-refund/{emergency}', [\App\Http\Controllers\CashierController::class, 'processEmergencyRefund'])->name('emergency.refund.process');
         Route::post('/emergency-request-refund/{type}/{id}', [\App\Http\Controllers\CashierController::class, 'processEmergencyRequestRefund'])->name('emergency.request.refund.process');
         Route::get('/emergency-payment/{payment}', [\App\Http\Controllers\CashierController::class, 'showEmergencyPaymentForm'])->name('emergency.payment.form');
@@ -559,6 +560,7 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('/surgeries/{surgery}/extra-services/{extraService}', [\App\Http\Controllers\SurgeryCashierController::class, 'updateSurgeryExtraService'])->name('surgeries.extra-services.update');
         Route::delete('/surgeries/{surgery}/extra-services/{extraService}', [\App\Http\Controllers\SurgeryCashierController::class, 'removeSurgeryExtraService'])->name('surgeries.extra-services.remove');
         Route::delete('/surgeries/{surgery}/lab-tests/{labTest}', [\App\Http\Controllers\SurgeryCashierController::class, 'removeSurgeryLabTest'])->name('surgeries.lab-tests.remove');
+        Route::post('/surgeries/{surgery}/lab-tests/{labTest}/refund', [\App\Http\Controllers\SurgeryCashierController::class, 'processSingleLabTestRefund'])->name('surgeries.lab-tests.refund');
         Route::delete('/surgeries/{surgery}/radiology-tests/{radiologyTest}', [\App\Http\Controllers\SurgeryCashierController::class, 'removeSurgeryRadiologyTest'])->name('surgeries.radiology-tests.remove');
         Route::delete('/surgeries/{surgery}/consultations/{consultation}', [\App\Http\Controllers\SurgeryCashierController::class, 'cancelSurgeryConsultation'])->name('surgeries.consultations.cancel');
         Route::get('/pharmacy/{sale}/payment', [\App\Http\Controllers\CashierController::class, 'showPharmacyPaymentForm'])->name('pharmacy.payment.form');
@@ -696,6 +698,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/surgery/{surgery}/lab-tests/append', [StaffRequestController::class, 'appendSurgeryLabTests'])->name('surgery-lab-tests.append');
         Route::put('/surgery/{surgery}/lab-tests/update-all', [StaffRequestController::class, 'updateAllSurgeryLabTests'])->name('surgery-lab-tests.update-all');
         Route::get('/surgery-lab-tests/{test}/print', [StaffRequestController::class, 'printSurgeryLabTest'])->name('surgery-lab-tests.print');
+        Route::post('/surgery-lab-tests/{test}/cancel', [StaffRequestController::class, 'cancelSurgeryLabTest'])->name('surgery-lab-tests.cancel');
 
         // طلبات الأشعة للعمليات
         Route::get('/surgery-radiology-tests', [StaffRequestController::class, 'surgeryRadiologyTests'])->name('surgery-radiology-tests.index');
@@ -734,6 +737,7 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/requests/{request}', [\App\Http\Controllers\LabStaffController::class, 'update'])->name('update');
         Route::get('/requests/{request}/print', [\App\Http\Controllers\LabStaffController::class, 'print'])->name('print');
         Route::post('/requests/{request}/cancel', [\App\Http\Controllers\LabStaffController::class, 'cancel'])->name('cancel');
+        Route::post('/requests/{request}/cancel-test', [\App\Http\Controllers\LabStaffController::class, 'cancelSingleTest'])->name('cancel-test');
         Route::post('/nicu-orders/{order}/start', [\App\Http\Controllers\LabStaffController::class, 'startNicuOrder'])->name('nicu-orders.start');
         Route::match(['POST', 'PUT'], '/nicu-orders/{order}/complete', [\App\Http\Controllers\LabStaffController::class, 'completeNicuOrder'])->name('nicu-orders.complete');
         Route::get('/nicu-orders/{order}/print', [\App\Http\Controllers\LabStaffController::class, 'printNicuOrder'])->name('nicu-orders.print');

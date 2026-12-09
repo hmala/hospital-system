@@ -88,9 +88,14 @@ class SurgeryCashierController extends Controller
                                 $roomQ->whereNotNull('room_id')->whereNull('discharged_at');
                             })
                             ->orWhereHas('labTests', function ($lq) {
-                                $lq->where('payment_status', '!=', 'paid')
-                                    ->where('status', '!=', 'cancelled')
-                                    ->where(fn ($pq) => $pq->where('is_package_included', false)->orWhereNull('is_package_included'));
+                                $lq->where(function ($subLq) {
+                                    $subLq->where('payment_status', '!=', 'paid')
+                                        ->where('status', '!=', 'cancelled')
+                                        ->where(fn ($pq) => $pq->where('is_package_included', false)->orWhereNull('is_package_included'));
+                                })->orWhere(function ($refundLq) {
+                                    $refundLq->where('status', 'cancelled')
+                                        ->where('payment_status', 'pending_refund');
+                                });
                             })
                             ->orWhereHas('radiologyTests', function ($rq) {
                                 $rq->where('payment_status', '!=', 'paid')
@@ -117,6 +122,10 @@ class SurgeryCashierController extends Controller
                             $subQ->where('surgery_fee_paid_amount', '>', 0)
                                 ->orWhere('room_fee_paid_amount', '>', 0);
                         });
+                })
+                ->orWhereHas('labTests', function ($lq) {
+                    $lq->where('status', 'cancelled')
+                        ->where('payment_status', 'pending_refund');
                 });
         };
 
@@ -433,7 +442,10 @@ class SurgeryCashierController extends Controller
             $selectedYear = null;
         }
 
-        $basePaidQuery = Payment::where('payment_type', 'surgery')
+        $basePaidQuery = Payment::where(function ($q) {
+            $q->where('payment_type', 'like', 'surgery%')
+                ->orWhereNotNull('surgery_id');
+        })
             ->whereNotNull('paid_at')
             ->whereNull('voided_at');
 
@@ -915,6 +927,119 @@ class SurgeryCashierController extends Controller
 
         return redirect()->route('cashier.surgeries.payment.form', $surgery)
             ->with('success', 'تم حذف التحليل "'.$testName.'" بنجاح');
+    }
+
+    /**
+     * معالجة استرجاع مالي جزئي لتحليل عملية ملغي بعد الدفع (مع تخفيض حصة الضمان إن وجدت)
+     */
+    public function processSingleLabTestRefund(Request $request, Surgery $surgery, SurgeryLabTest $labTest)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || (! $user->can('process surgery payments') && ! $user->can('process refunds')))) {
+            abort(403, 'غير مصرح لك بمعالجة استرجاع مبالغ العمليات');
+        }
+
+        if ($labTest->surgery_id !== $surgery->id) {
+            abort(404, 'التحليل غير مرتبط بهذه العملية');
+        }
+
+        if ($labTest->status !== 'cancelled' || $labTest->payment_status !== 'pending_refund') {
+            return redirect()->route('cashier.surgeries.payment.form', $surgery)
+                ->with('error', 'هذا التحليل غير مستحق للاسترجاع حالياً.');
+        }
+
+        $request->validate([
+            'payment_method' => 'nullable|in:cash,card',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $originalPayment = $labTest->payment_id
+                ? Payment::find($labTest->payment_id)
+                : $surgery->payments()
+                    ->whereNull('voided_at')
+                    ->where('amount', '>', 0)
+                    ->whereIn('payment_type', ['surgery_lab', 'surgery_combined', 'surgery'])
+                    ->latest('id')
+                    ->first();
+
+            $testPrice = $labTest->is_package_included
+                ? 0.0
+                : max(0.0, (float) ($labTest->included_deductible_price ?: ($labTest->labTest?->price ?? 0)));
+
+            $patientRefund = 0.0;
+            $insuranceRefund = 0.0;
+            $origInsType = $originalPayment?->insurance_type ?: 'none';
+
+            if ($originalPayment && $testPrice > 0) {
+                $origPatient = max(0.0, (float) $originalPayment->amount);
+                $origIns = max(0.0, (float) ($originalPayment->insurance_share ?? 0));
+                $origTotal = (float) ($originalPayment->total_amount ?: ($origPatient + $origIns));
+
+                if ($origIns > 0 && $origTotal > 0) {
+                    $ratio = min(1.0, $testPrice / $origTotal);
+                    $patientRefund = min($origPatient, round($origPatient * $ratio, 0));
+                    $insuranceRefund = min($origIns, round($origIns * $ratio, 0));
+                } else {
+                    $patientRefund = min($origPatient, $testPrice);
+                }
+            }
+
+            $testName = $labTest->labTest?->name ?? 'تحليل مخبري';
+            $refundPayment = null;
+
+            if ($patientRefund > 0 || $insuranceRefund > 0) {
+                $refundPayment = Payment::create([
+                    'patient_id' => $surgery->patient_id,
+                    'cashier_id' => $user->id,
+                    'surgery_id' => $surgery->id,
+                    'receipt_number' => Payment::generateReceiptNumber(),
+                    'original_receipt_number' => $originalPayment?->receipt_number,
+                    'amount' => -$patientRefund,
+                    'total_amount' => -($patientRefund + $insuranceRefund),
+                    'patient_share' => -$patientRefund,
+                    'insurance_share' => -$insuranceRefund,
+                    'insurance_type' => $origInsType,
+                    'insurance_claim_batch_id' => $originalPayment?->insurance_claim_batch_id,
+                    'copay_percentage' => 0,
+                    'claim_status' => $insuranceRefund > 0 ? 'pending' : 'none',
+                    'payment_method' => $request->input('payment_method', 'cash'),
+                    'payment_type' => 'surgery_lab',
+                    'description' => "استرجاع جزئي لتحليل عملية ملغي ({$testName}) - عملية #{$surgery->id}"
+                        .($originalPayment ? " (عن الوصل الأصلي #{$originalPayment->receipt_number})" : ''),
+                    'notes' => "استرجاع جزئي لتحليل عملية ملغي ({$testName})",
+                    'paid_at' => now(),
+                ]);
+
+                try {
+                    app(\App\Services\Accounting\FinancialRoutingService::class)
+                        ->recordRefundVoucher($refundPayment, $user->id);
+                } catch (\Throwable $e) {
+                    \Log::warning('Financial routing surgery partial lab refund error for payment #'.$refundPayment->id.': '.$e->getMessage());
+                }
+            }
+
+            $labTest->update(['payment_status' => 'refunded']);
+            $surgery->syncPaymentStatus();
+
+            DB::commit();
+
+            $msg = $refundPayment
+                ? 'تم استرجاع مبلغ ('.number_format($patientRefund, 0)." د.ع) للمريض عن تحليل ({$testName}) بسند #{$refundPayment->receipt_number}"
+                    .($insuranceRefund > 0 ? ' وتخفيض حصة الضمان ('.number_format($insuranceRefund, 0).' د.ع).' : '.')
+                : "تم إغلاق التحليل الملغي ({$testName}) بدون مبلغ مسترد (مشمول/صفري).";
+
+            return redirect()->route('cashier.surgeries.payment.form', $surgery)
+                ->with('success', $msg)
+                ->with('payment_id', $refundPayment?->id);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            \Log::error('Error processing surgery single lab test refund: '.$e->getMessage());
+
+            return redirect()->route('cashier.surgeries.payment.form', $surgery)
+                ->with('error', 'حدث خطأ أثناء معالجة الاسترجاع: '.$e->getMessage());
+        }
     }
 
     /**

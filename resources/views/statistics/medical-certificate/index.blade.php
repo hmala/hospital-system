@@ -213,13 +213,17 @@
                                 <label class="form-label small fw-bold text-secondary mb-0">تاريخ الخروج</label>
                                 <input type="text" name="exit_date" class="form-control form-control-sm" value="{{ $certificate['exit_date'] ?? '' }}">
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="form-label small fw-bold text-secondary mb-0">التشخيص</label>
                                 <input type="text" name="diagnosis" class="form-control form-control-sm" value="{{ $certificate['diagnosis'] ?? '' }}">
                             </div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold text-secondary mb-0">مدة الإجازة المرضية</label>
+                                <input type="text" name="leave_days" id="mc_leave_days" class="form-control form-control-sm" placeholder="مثال: 7 أيام" value="{{ $certificate['leave_days'] ?? '' }}">
+                            </div>
                             <div class="col-md-12">
-                                <label class="form-label small fw-bold text-secondary mb-0">تفاصيل الإجراء الطبي (تظهر إذا كانت غير فارغة)</label>
-                                <textarea name="narrative" rows="2" class="form-control form-control-sm" placeholder="تفاصيل إضافية إن وجدت...">{{ $certificate['narrative'] ?? '' }}</textarea>
+                                <label class="form-label small fw-bold text-secondary mb-0">الكليشة والتفاصيل تحت التشخيص (تظهر في الشهادة)</label>
+                                <textarea name="narrative" id="mc_narrative" rows="2" class="form-control form-control-sm" placeholder="تفاصيل إضافية إن وجدت...">{{ $certificate['narrative'] ?? '' }}</textarea>
                             </div>
                         </div>
 
@@ -304,6 +308,15 @@ document.addEventListener('DOMContentLoaded', function() {
     const listEl = document.getElementById('mc_episodes_list');
     const episodesMap = @json($episodes->keyBy(fn ($ep) => $ep['source_type'] . ':' . $ep['source_id']));
     const hasPaidCertReportFee = @json(! empty($latestReportPayment?->paid_at) && empty($latestReportPayment?->voided_at));
+
+    const leaveDaysInput = document.getElementById('mc_leave_days');
+    const narrativeInput = document.getElementById('mc_narrative');
+    if (leaveDaysInput && narrativeInput) {
+        leaveDaysInput.addEventListener('input', function() {
+            const val = leaveDaysInput.value.trim() || '......';
+            narrativeInput.value = narrativeInput.value.replace(/(ويُمنح له إجازة مرضية لمدة \()([^)]*)(\))/, '$1' + val + '$3');
+        });
+    }
 
     if (listEl && form) {
         listEl.addEventListener('click', function(e) {

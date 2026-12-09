@@ -113,6 +113,15 @@ class MedicalCertificateController extends Controller
         }
 
         $base = $base ?? [];
+        $leaveDays = trim((string) $request->input('leave_days', $base['leave_days'] ?? ''));
+        $rawNarrative = $request->input('narrative');
+        $resolvedNarrative = (is_string($rawNarrative) && trim($rawNarrative) !== '')
+            ? $rawNarrative
+            : ($base['narrative'] ?? '');
+
+        if ($leaveDays !== '' && str_contains($resolvedNarrative, '(......)')) {
+            $resolvedNarrative = str_replace('(......)', "({$leaveDays})", $resolvedNarrative);
+        }
 
         $certificate = [
             'issue_date' => $request->input('issue_date', $base['issue_date'] ?? now()->format('Y/m/d')),
@@ -121,7 +130,8 @@ class MedicalCertificateController extends Controller
             'entry_date' => $request->input('entry_date', $base['entry_date'] ?? ''),
             'exit_date' => $request->input('exit_date', $base['exit_date'] ?? ''),
             'diagnosis' => $request->input('diagnosis', $base['diagnosis'] ?? ''),
-            'narrative' => $request->input('narrative', $base['narrative'] ?? ''),
+            'leave_days' => $leaveDays,
+            'narrative' => $resolvedNarrative,
             'attending_doctor' => $request->input('attending_doctor', $base['attending_doctor'] ?? ''),
             'attending_specialty' => $request->input('attending_specialty', $base['attending_specialty'] ?? ''),
             'secondary_doctor' => $request->input('secondary_doctor', $base['secondary_doctor'] ?? ''),

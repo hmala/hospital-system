@@ -195,7 +195,7 @@ class HealthInsuranceClaimController extends Controller
                 $q->whereNull('voided_at')->where('amount', '>=', 0)->where('claim_status', '!=', 'cancelled');
             }])
             ->withSum(['payments as total_claim_amount' => function ($q) {
-                $q->whereNull('voided_at')->where('amount', '>=', 0)->where('claim_status', '!=', 'cancelled');
+                $q->whereNull('voided_at')->where('claim_status', '!=', 'cancelled');
             }], 'insurance_share')
             ->orderByDesc('period_month')
             ->orderByDesc('id');
@@ -211,13 +211,11 @@ class HealthInsuranceClaimController extends Controller
         $allBatchesForFilter = InsuranceClaimBatch::orderByDesc('period_month')->orderByDesc('id')->get();
 
         $hiOpenClaims = (float) Payment::whereNull('voided_at')
-            ->where('amount', '>=', 0)
             ->whereIn('insurance_type', ['hi', 'health_insurance'])
             ->where(fn ($q) => $q->whereNull('claim_status')->orWhereNotIn('claim_status', ['settled', 'cancelled']))
             ->sum('insurance_share');
 
         $moiOpenClaims = (float) Payment::whereNull('voided_at')
-            ->where('amount', '>=', 0)
             ->whereIn('insurance_type', ['moi', 'police'])
             ->where(fn ($q) => $q->whereNull('claim_status')->orWhereNotIn('claim_status', ['settled', 'cancelled']))
             ->sum('insurance_share');

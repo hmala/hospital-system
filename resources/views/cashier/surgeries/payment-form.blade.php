@@ -264,7 +264,7 @@
         ? ($isRefundMode ? $surgery->labTests->where('payment_status', '!=', 'paid') : collect())
         : $surgery->labTests->where('payment_status', '!=', 'paid')->where('status', '!=', 'cancelled');
     $paidLabTests = $surgery->labTests->filter(function($test) use ($isCancelled, $isRefundMode) {
-        return $test->payment_status === 'paid' || !empty($test->payment_id) || ($isCancelled && !$isRefundMode && $test->labTest);
+        return in_array($test->payment_status, ['paid', 'pending_refund', 'refunded'], true) || !empty($test->payment_id) || ($isCancelled && !$isRefundMode && $test->labTest);
     });
     $isPostOpLabDefault = $isRefundMode || ($surgery->surgery_fee_paid === 'paid') || ($surgery->status === 'completed') || ($surgery->postOpResidentStation !== null);
     $labCopayPct = match($defaultInsurance) {
@@ -423,6 +423,17 @@
                         </div>
                     @endif
 
+                    @if(session('payment_id'))
+                        <div class="alert alert-info border-0 shadow-sm rounded-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="fw-bold">
+                                <i class="fas fa-receipt me-1"></i> {{ __('تم إصدار الوصل بنجاح — يمكنك طباعته مباشرة:') }}
+                            </div>
+                            <a href="{{ route('cashier.receipt.print', session('payment_id')) }}" target="_blank" class="btn btn-sm btn-primary fw-bold rounded-pill px-3">
+                                <i class="fas fa-print me-1"></i> {{ __('طباعة الوصل') }}
+                            </a>
+                        </div>
+                    @endif
+
                     <!-- شريط ملخص العملية والمريض والحساب الموحد (Compact Executive Strip) -->
                     <div class="border rounded-3 mb-3 p-2.5" style="background: #f8fafc;">
                         <div class="row g-2 align-items-center">
@@ -556,9 +567,9 @@
                                     @endif
                                     
                                     @foreach($paidLabTests as $labTest)
-                                    <tr class="table-success">
+                                    <tr class="{{ $labTest->status === 'cancelled' && $labTest->payment_status === 'pending_refund' ? 'table-warning' : 'table-success' }}">
                                         <td>
-                                            <i class="fas fa-vial text-success me-2"></i>
+                                            <i class="fas fa-vial {{ $labTest->status === 'cancelled' ? 'text-danger' : 'text-success' }} me-2"></i>
                                             {{ __('تحليل') }}
                                         </td>
                                         <td>
@@ -576,7 +587,30 @@
                                             @endif
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-success"><i class="fas fa-check me-1"></i>{{ __('مدفوع') }}</span>
+                                            @if($labTest->status === 'cancelled' && $labTest->payment_status === 'pending_refund')
+                                                <button type="button" class="btn btn-danger btn-xs px-2 py-0.5 fw-bold" onclick="submitSingleSurgeryLabRefund('{{ route('cashier.surgeries.lab-tests.refund', [$surgery, $labTest]) }}', @js($labTest->labTest?->name ?? 'التحليل'))">
+                                                    <i class="fas fa-undo-alt me-1"></i>{{ __('استرجاع وتخفيض الضمان') }}
+                                                </button>
+                                            @elseif($labTest->payment_status === 'refunded')
+                                                @php
+                                                    $matchedLabRefundPay = $surgery->payments
+                                                        ->where('amount', '<', 0)
+                                                        ->where('payment_type', 'surgery_lab')
+                                                        ->whereNull('voided_at')
+                                                        ->filter(fn ($p) => str_contains((string) $p->description, (string) ($labTest->labTest?->name ?? '')))
+                                                        ->last();
+                                                @endphp
+                                                <div class="d-inline-flex align-items-center gap-1">
+                                                    <span class="badge bg-secondary"><i class="fas fa-undo me-1"></i>{{ __('مسترجع') }}</span>
+                                                    @if($matchedLabRefundPay)
+                                                        <a href="{{ route('cashier.receipt.print', $matchedLabRefundPay->id) }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2" title="{{ __('طباعة وصل الاسترجاع') }}">
+                                                            <i class="fas fa-print me-1"></i>{{ $matchedLabRefundPay->receipt_number }}
+                                                        </a>
+                                                    @endif
+                                                </div>
+                                            @else
+                                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>{{ __('مدفوع') }}</span>
+                                            @endif
                                         </td>
                                     </tr>
                                     @endforeach
@@ -661,6 +695,47 @@
                             </div>
                         </div>
                     </div>
+                    @endif
+
+                    @php
+                        $surgeryRefundPayments = $surgery->payments->where('amount', '<', 0)->whereNull('voided_at')->values();
+                    @endphp
+                    @if($surgeryRefundPayments->isNotEmpty())
+                        <div class="card border-danger-subtle shadow-sm rounded-3 mb-3">
+                            <div class="card-header bg-danger-subtle text-danger-emphasis py-2 px-3 d-flex align-items-center justify-content-between">
+                                <span class="fw-bold small"><i class="fas fa-undo-alt me-1"></i> {{ __('وصولات الاسترجاع الصادرة') }} ({{ $surgeryRefundPayments->count() }})</span>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0" style="font-size: 0.82rem;">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>{{ __('رقم الوصل') }}</th>
+                                                <th>{{ __('التفاصيل') }}</th>
+                                                <th class="text-end">{{ __('المسترجع للمريض') }}</th>
+                                                <th class="text-end">{{ __('تخفيض الضمان') }}</th>
+                                                <th class="text-center">{{ __('الطباعة') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($surgeryRefundPayments as $rp)
+                                                <tr>
+                                                    <td class="font-monospace fw-bold text-danger">{{ $rp->receipt_number }}</td>
+                                                    <td>{{ $rp->description }}</td>
+                                                    <td class="text-end fw-bold text-danger">{{ number_format(abs((float) $rp->amount), 0) }} {{ __('د.ع') }}</td>
+                                                    <td class="text-end fw-bold text-info-emphasis">{{ number_format(abs((float) ($rp->insurance_share ?? 0)), 0) }} {{ __('د.ع') }}</td>
+                                                    <td class="text-center">
+                                                        <a href="{{ route('cashier.receipt.print', $rp->id) }}" target="_blank" class="btn btn-xs btn-outline-danger rounded-pill px-2.5">
+                                                            <i class="fas fa-print me-1"></i> {{ __('طباعة الوصل') }}
+                                                        </a>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
                     @endif
 
                     @if($totalExcess > 0)
@@ -3859,5 +3934,18 @@ document.addEventListener('DOMContentLoaded', function() {
         calculateSelectedAmount();
     }
 });
+
+function submitSingleSurgeryLabRefund(actionUrl, testName) {
+    if (!confirm(@json(__('تأكيد استرجاع مبلغ تحليل')) + ' (' + testName + ') ' + @json(__('وتخفيض حصة الضمان إن وجدت؟')))) {
+        return;
+    }
+    const form = document.getElementById('singleSurgeryLabRefundForm');
+    form.action = actionUrl;
+    form.submit();
+}
 </script>
+<form id="singleSurgeryLabRefundForm" method="POST" class="d-none">
+    @csrf
+    <input type="hidden" name="payment_method" value="cash">
+</form>
 @endsection

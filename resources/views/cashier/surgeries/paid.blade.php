@@ -207,18 +207,22 @@
                         <tbody>
                             @foreach($payments as $index => $payment)
                                 @php
-                                    // استخراج رقم العملية من الوصف
-                                    $surgeryId = null;
-                                    if (preg_match('/ID: #(\d+)/', $payment->description, $matches)) {
+                                    // استخراج رقم العملية من الوصف أو الحقل المباشر
+                                    $surgeryId = $payment->surgery_id;
+                                    if (! $surgeryId && preg_match('/(?:ID: #|عملية #)(\d+)/', (string) $payment->description, $matches)) {
                                         $surgeryId = $matches[1];
                                     }
+                                    $isRefundRow = ((float) $payment->amount) < 0;
                                 @endphp
-                                <tr>
+                                <tr class="{{ $isRefundRow ? 'table-danger bg-opacity-10' : '' }}">
                                     <td>{{ $payments->firstItem() + $index }}</td>
                                     <td>
-                                        <span class="badge bg-success">
+                                        <span class="badge {{ $isRefundRow ? 'bg-danger' : 'bg-success' }}">
                                             {{ $payment->receipt_number }}
                                         </span>
+                                        @if($isRefundRow)
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1">{{ __('استرجاع') }}</span>
+                                        @endif
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center">
@@ -247,10 +251,12 @@
                                         @endphp
                                         @if($itemCount > 0)
                                             <small class="text-muted d-block">{{ $itemCount }} {{ __('عنصر مدفوع') }}</small>
+                                        @elseif($isRefundRow && !empty($payment->description))
+                                            <small class="text-danger d-block">{{ $payment->description }}</small>
                                         @endif
                                     </td>
                                     <td>
-                                        <strong class="text-success" style="font-size: 1.1rem;">
+                                        <strong class="{{ $isRefundRow ? 'text-danger' : 'text-success' }}" style="font-size: 1.1rem;">
                                             {{ number_format($payment->amount, 0) }}
                                         </strong>
                                         <small class="text-muted">IQD</small>

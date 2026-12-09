@@ -380,9 +380,11 @@
                                         $excessAmount = $excessSurgeryFee + $excessRoomFee;
                                     }
 
+                                    $pendingRefundLabTestsCount = $surgery->labTests->where('status', 'cancelled')->where('payment_status', 'pending_refund')->count();
+
                                     // تصنيف الفلترة
                                     $rowFilterType = 'pending';
-                                    if ($excessAmount > 0 || ($isCancelled && $paidAmount > 0)) {
+                                    if ($excessAmount > 0 || ($isCancelled && $paidAmount > 0) || $pendingRefundLabTestsCount > 0) {
                                         $rowFilterType = 'refund';
                                     } elseif ($pendingAmount == 0 && $surgery->billing_status === 'pending_review') {
                                         $rowFilterType = 'review';
@@ -504,6 +506,16 @@
                                                 <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-void">
                                                     <i class="fas fa-undo" style="font-size: 0.65rem;"></i>
                                                     <span>{{ __('إرجاع') }} ({{ number_format($excessAmount, 0) }})</span>
+                                                </a>
+                                            @else
+                                                <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالاسترجاع') }}</span>
+                                            @endif
+
+                                        @elseif($pendingRefundLabTestsCount > 0)
+                                            @if($canRefund)
+                                                <a href="{{ route('cashier.surgeries.payment.form', $surgery->id) }}" class="apple-pill-btn apple-pill-void">
+                                                    <i class="fas fa-undo" style="font-size: 0.65rem;"></i>
+                                                    <span>{{ __('استرجاع تحليل ملغي') }} ({{ $pendingRefundLabTestsCount }})</span>
                                                 </a>
                                             @else
                                                 <span class="rounded-pill px-2 py-0.5" style="background: #f1f5f9; color: #64748b; font-size: 0.7rem;">{{ __('غير مصرح بالاسترجاع') }}</span>

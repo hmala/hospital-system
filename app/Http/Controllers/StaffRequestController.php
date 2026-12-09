@@ -1626,6 +1626,43 @@ class StaffRequestController extends Controller
     }
 
     /**
+     * إلغاء تحليل عملية مفرد (قبل الدفع أو بعده مع فتح استرجاع جزئي لحصة المريض والضمان)
+     */
+    public function cancelSurgeryLabTest(HttpRequest $request, \App\Models\SurgeryLabTest $test)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'lab_staff'])) {
+            abort(403, 'غير مصرح لك بإلغاء تحاليل العمليات.');
+        }
+
+        if ($test->status === 'cancelled') {
+            return redirect()->back()->with('info', 'هذا التحليل ملغي بالفعل.');
+        }
+
+        if (! empty(trim((string) $test->result)) || ! empty($test->result_file)) {
+            return redirect()->back()->with('error', 'لا يمكن إلغاء هذا التحليل لأن نتيجته تم إدخالها بالفعل.');
+        }
+
+        $cancelReason = trim((string) $request->input('cancel_reason', 'إلغاء تحليل العملية من قسم المختبر'));
+        $testName = $test->labTest?->name ?? 'تحليل مخبري';
+        $wasPaid = ($test->payment_status === 'paid');
+
+        $test->update([
+            'status' => 'cancelled',
+            'payment_status' => $wasPaid ? 'pending_refund' : 'cancelled',
+            'notes' => trim(($test->notes ? $test->notes.' | ' : '').($wasPaid ? 'ملغي بعد الدفع: ' : 'ملغي: ').$cancelReason),
+        ]);
+
+        $test->surgery?->syncPaymentStatus();
+
+        if ($wasPaid) {
+            return redirect()->back()->with('warning', "تم إلغاء تحليل ({$testName}) بنجاح. ⚠️ يرجى توجيه المريض إلى كاشير العمليات لإرجاع المبلغ وتسوية حصة الضمان.");
+        }
+
+        return redirect()->back()->with('success', "تم إلغاء تحليل ({$testName}) من العملية بنجاح.");
+    }
+
+    /**
      * عرض طلبات الأشعة للعمليات
      */
     public function surgeryRadiologyTests(HttpRequest $request)

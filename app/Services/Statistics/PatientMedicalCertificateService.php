@@ -19,7 +19,7 @@ class PatientMedicalCertificateService
         $episodes = collect();
 
         $surgeries = Surgery::query()
-            ->with(['patient.user:id,name', 'doctor.user:id,name', 'department:id,name', 'surgicalOperation:id,name', 'anesthesiologist.user:id,name'])
+            ->with(['patient.user:id,name', 'doctor.user:id,name', 'department:id,name', 'surgicalOperation:id,name', 'anesthesiologist.user:id,name', 'anesthesiaStation:id,surgery_id,anesthesia_type'])
             ->where('status', '!=', 'cancelled')
             ->when($patientId, fn ($q) => $q->where('patient_id', $patientId))
             ->whereDate('scheduled_date', '>=', $from->toDateString())
@@ -36,7 +36,10 @@ class PatientMedicalCertificateService
             $exitDate = $surgery->discharged_at ?? $surgery->medical_discharged_at ?? $surgery->scheduled_date;
             $doctorName = $surgery->doctor?->user?->name ?? ($surgery->surgeon_name ?: 'غير محدد');
             $opName = $surgery->surgicalOperation?->name ?? $surgery->surgery_type_detail ?? $surgery->surgery_type;
+            $exitDateStr = $exitDate ? Carbon::parse($exitDate)->format('Y/m/d') : '';
+            $anesthesiaType = $surgery->anesthesiaStation?->anesthesia_type ?? $surgery->anesthesia_type;
             $actualNotes = trim((string) ($surgery->procedure_notes ?: ($surgery->post_op_notes ?: ($surgery->surgical_notes ?: ($surgery->description ?? '')))));
+            $defaultNarrative = $this->buildSurgeryNarrative((string) $opName, $anesthesiaType, $exitDateStr, '', $actualNotes);
 
             $episodes->push([
                 'source_type' => 'surgery',
@@ -48,9 +51,10 @@ class PatientMedicalCertificateService
                 'issue_date' => now()->format('Y/m/d'),
                 'issue_number' => (string) $surgery->id,
                 'entry_date' => $entryDate ? Carbon::parse($entryDate)->format('Y/m/d') : '',
-                'exit_date' => $exitDate ? Carbon::parse($exitDate)->format('Y/m/d') : '',
+                'exit_date' => $exitDateStr,
                 'diagnosis' => $surgery->diagnosis ?: ($surgery->admission_reason ?: $opName),
-                'narrative' => $actualNotes,
+                'narrative' => $defaultNarrative,
+                'leave_days' => '',
                 'doctor_name' => $doctorName,
                 'attending_doctor' => $surgery->doctor?->user?->name ?? ($surgery->surgeon_name ?: ''),
                 'attending_specialty' => $surgery->doctor?->specialization ?? ($surgery->department?->name ?? ''),
@@ -146,7 +150,7 @@ class PatientMedicalCertificateService
     {
         if ($sourceType === 'surgery') {
             $surgery = Surgery::query()
-                ->with(['patient.user:id,name', 'doctor.user:id,name', 'department:id,name', 'surgicalOperation:id,name', 'anesthesiologist.user:id,name'])
+                ->with(['patient.user:id,name', 'doctor.user:id,name', 'department:id,name', 'surgicalOperation:id,name', 'anesthesiologist.user:id,name', 'anesthesiaStation:id,surgery_id,anesthesia_type'])
                 ->find($sourceId);
 
             if (! $surgery) {
@@ -158,10 +162,13 @@ class PatientMedicalCertificateService
 
             $entryDate = $surgery->room_checkin_at ?? $surgery->scheduled_date;
             $exitDate = $surgery->discharged_at ?? $surgery->medical_discharged_at ?? $surgery->scheduled_date;
+            $exitDateStr = $exitDate ? Carbon::parse($exitDate)->format('Y/m/d') : '';
             $doctorName = $surgery->doctor?->user?->name ?? ($surgery->surgeon_name ?: '');
             $specialty = $surgery->doctor?->specialization ?? ($surgery->department?->name ?? '');
             $opName = $surgery->surgicalOperation?->name ?? $surgery->surgery_type_detail ?? $surgery->surgery_type;
+            $anesthesiaType = $surgery->anesthesiaStation?->anesthesia_type ?? $surgery->anesthesia_type;
             $actualNotes = trim((string) ($surgery->procedure_notes ?: ($surgery->post_op_notes ?: ($surgery->surgical_notes ?: ($surgery->description ?? '')))));
+            $defaultNarrative = $this->buildSurgeryNarrative((string) $opName, $anesthesiaType, $exitDateStr, '', $actualNotes);
 
             return [
                 'source_type' => 'surgery',
@@ -171,9 +178,10 @@ class PatientMedicalCertificateService
                 'issue_number' => (string) $surgery->id,
                 'patient_name' => $surgery->patient?->user?->name ?? 'غير محدد',
                 'entry_date' => $entryDate ? Carbon::parse($entryDate)->format('Y/m/d') : '',
-                'exit_date' => $exitDate ? Carbon::parse($exitDate)->format('Y/m/d') : '',
+                'exit_date' => $exitDateStr,
                 'diagnosis' => $surgery->diagnosis ?: ($surgery->admission_reason ?: $opName),
-                'narrative' => $actualNotes,
+                'narrative' => $defaultNarrative,
+                'leave_days' => '',
                 'attending_doctor' => $doctorName,
                 'attending_specialty' => $specialty,
                 'secondary_doctor' => $surgery->anesthesiologist?->user?->name ?? '',
@@ -246,6 +254,22 @@ class PatientMedicalCertificateService
         }
 
         return null;
+    }
+
+    public function buildSurgeryNarrative(string $opName, ?string $anesthesiaType, string $exitDate, string $leaveDays = '', string $extraNotes = ''): string
+    {
+        $anesthesiaLabel = $this->formatAnesthesia($anesthesiaType);
+        $anesthesiaPart = $anesthesiaLabel !== '' ? " تحت {$anesthesiaLabel}" : '';
+        $leavePart = trim($leaveDays) !== '' ? trim($leaveDays) : '......';
+        $exitPart = trim($exitDate) !== '' ? ' اعتباراً من تاريخ الخروج ('.trim($exitDate).')' : '';
+
+        $clause = "أُجريت له عملية ({$opName}){$anesthesiaPart}، ويُمنح له إجازة مرضية لمدة ({$leavePart}){$exitPart}.";
+
+        if (trim($extraNotes) !== '') {
+            return $clause."\n".trim($extraNotes);
+        }
+
+        return $clause;
     }
 
     private function formatAnesthesia(?string $type): string

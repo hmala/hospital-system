@@ -984,8 +984,14 @@ class Surgery extends Model
             || $pendingExtraServices->isNotEmpty()
         );
 
+        $hasPendingRefundLabTests = $this->labTests
+            ->where('status', 'cancelled')
+            ->where('payment_status', 'pending_refund')
+            ->isNotEmpty();
+
         $hasRefundDue = ($isCancelled && $this->payment_status !== 'refunded' && (($surgeryPaidAmount + $roomPaidAmount) > 0 || $this->payments()->whereNull('voided_at')->where('amount', '>', 0)->exists()))
-            || (! $isCancelled && ($excessSurgeryFee > 0 || $excessRoomFee > 0));
+            || (! $isCancelled && ($excessSurgeryFee > 0 || $excessRoomFee > 0))
+            || $hasPendingRefundLabTests;
 
         return [
             'is_cancelled' => $isCancelled,

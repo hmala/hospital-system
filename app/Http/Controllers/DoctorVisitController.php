@@ -1996,6 +1996,15 @@ class DoctorVisitController extends Controller
         $q = trim($request->get('q', ''));
         $len = mb_strlen($q);
         if ($len < 1) {
+            if ($request->boolean('initial')) {
+                return response()->json(
+                    \App\Models\ICD10Code::query()
+                        ->orderBy('id')
+                        ->limit(15)
+                        ->get(['id', 'code', 'description', 'description_ar', 'category'])
+                );
+            }
+
             return response()->json([]);
         }
 
