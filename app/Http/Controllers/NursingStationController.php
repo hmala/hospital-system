@@ -227,6 +227,8 @@ class NursingStationController extends Controller
             ->orderBy('room_number')
             ->get();
 
+        $roomCalendar = app(\App\Services\RoomCalendarService::class)->build($search);
+
         return view('surgery-stations.nursing.index', compact(
             'activeSurgeries',
             'preOpSurgeries',
@@ -240,7 +242,8 @@ class NursingStationController extends Controller
             'availableFloors',
             'selectedFloor',
             'search',
-            'availableRooms'
+            'availableRooms',
+            'roomCalendar'
         ));
     }
 

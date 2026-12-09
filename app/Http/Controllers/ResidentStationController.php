@@ -163,7 +163,9 @@ class ResidentStationController extends Controller
             ['scheduled_time', 'asc'],
         ])->values();
 
-        return view('surgery-stations.resident.index', compact('activeSurgeries', 'preOpSurgeries', 'postOpSurgeries', 'completedSurgeries', 'availableFloors', 'selectedFloor', 'search'));
+        $roomCalendar = app(\App\Services\RoomCalendarService::class)->build($search);
+
+        return view('surgery-stations.resident.index', compact('activeSurgeries', 'preOpSurgeries', 'postOpSurgeries', 'completedSurgeries', 'availableFloors', 'selectedFloor', 'search', 'roomCalendar'));
     }
 
     public function show(Surgery $surgery, Request $request)

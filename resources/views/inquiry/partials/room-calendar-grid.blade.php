@@ -5,6 +5,8 @@
     $canAssignRoom = auth()->user() && (auth()->user()->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']) || auth()->user()->can('assign surgery room') || auth()->user()->can('edit surgeries'));
     $canDragAssign = empty($readOnlyWaiting) && $canAssignRoom;
     $isLargeCards = !empty($largeCards);
+    $stationMode = $stationMode ?? null;
+    $activeFloorKey = (!empty($initialFloor) && $roomsByFloor->has($initialFloor)) ? md5($initialFloor) : ($roomsByFloor->keys()->first() ? md5($roomsByFloor->keys()->first()) : null);
 @endphp
 
 <div class="room-calendar-shell {{ $isLargeCards ? 'rc-cal-large' : '' }}">
@@ -198,7 +200,7 @@
     @if($roomsByFloor->isNotEmpty())
         <div class="rc-cal-tabs" id="rcCalFloorTabs">
             @foreach($roomsByFloor as $floorName => $floorCards)
-                <button type="button" class="rc-cal-tab {{ $loop->first ? 'active' : '' }}" onclick="filterRcCalFloor('{{ md5($floorName) }}', this)">
+                <button type="button" class="rc-cal-tab {{ md5($floorName) === $activeFloorKey ? 'active' : '' }}" onclick="filterRcCalFloor('{{ md5($floorName) }}', this)">
                     {{ $floorName }} ({{ $floorCards->count() }})
                 </button>
             @endforeach
@@ -207,7 +209,7 @@
 
     {{-- Calendar Day-Box Grid Per Floor --}}
     @forelse($roomsByFloor as $floorName => $floorCards)
-        <div class="rc-cal-floor-section mb-1" data-floor-key="{{ md5($floorName) }}" style="{{ $loop->first ? '' : 'display: none;' }}">
+        <div class="rc-cal-floor-section mb-1" data-floor-key="{{ md5($floorName) }}" style="{{ md5($floorName) === $activeFloorKey ? '' : 'display: none;' }}">
             <div class="d-flex align-items-center justify-content-between mb-1 px-1">
                 <span class="fw-bold text-secondary" style="font-size: 0.68rem;">
                     <i class="fas fa-layer-group text-primary me-1"></i>{{ $floorName }}
@@ -261,7 +263,18 @@
                                 <div class="text-truncate fw-bold text-dark" style="font-size: 0.62rem;">
                                     {{ $card['patient_name'] }}
                                 </div>
-                                @if(! empty($showActions) && $card['surgery'])
+                                @if($stationMode && $card['surgery'])
+                                    <div class="text-truncate text-muted" style="font-size: 0.56rem;">
+                                        {{ $card['subtitle'] }}
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between gap-1 mt-1">
+                                        <a href="{{ route('clinical-station.show', ['surgery' => $card['surgery']->id, 'from' => $stationMode]) }}"
+                                           class="btn btn-primary btn-sm rounded-pill px-2 py-0 fw-bold text-white"
+                                           style="font-size: 0.62rem;">
+                                            <i class="fas fa-stethoscope me-1"></i>{{ __('فتح الملف') }}
+                                        </a>
+                                    </div>
+                                @elseif(! empty($showActions) && $card['surgery'])
                                     <div class="d-flex align-items-center gap-1 mt-0.5">
                                         <a href="{{ route('surgeries.show', $card['surgery']->id) }}" class="text-primary text-decoration-none fw-bold" style="font-size: 0.57rem;">{{ __('ملف') }}</a>
                                         @if($st === 'occupied' && $canAssignRoom)
@@ -272,7 +285,7 @@
                                             </form>
                                         @endif
                                     </div>
-                                @elseif(! empty($showActions) && $card['cleared_surgery'])
+                                @elseif(! $stationMode && ! empty($showActions) && $card['cleared_surgery'])
                                     <a href="{{ route('cashier.surgeries.payment.form', $card['cleared_surgery']->id) }}" class="text-warning-emphasis text-decoration-none fw-bold d-block mt-0.5" style="font-size: 0.57rem;">
                                         {{ __('كاشير') }}
                                     </a>
@@ -300,9 +313,11 @@
                         <i class="fas fa-hourglass-half text-warning"></i>
                         <span>{{ __('الانتظار') }} ({{ $waitingList->count() }})</span>
                     </strong>
-                    <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="badge bg-warning text-dark text-decoration-none rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.64rem;">
-                        {{ __('تخصيص') }}
-                    </a>
+                    @if(! $stationMode)
+                        <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="badge bg-warning text-dark text-decoration-none rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.64rem;">
+                            {{ __('تخصيص') }}
+                        </a>
+                    @endif
                 </div>
                 <div class="mb-1.5">
                     <div class="input-group input-group-sm bg-white border border-warning border-opacity-75 rounded-pill overflow-hidden">
@@ -336,7 +351,13 @@
                                 <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.62rem;"></i>
                             @endif
                             <i class="fas fa-user-clock text-warning shrink-0" style="font-size: 0.68rem;"></i>
-                            <span class="text-truncate">{{ $wName }}</span>
+                            @if($stationMode)
+                                <a href="{{ route('clinical-station.show', ['surgery' => $ws->id, 'from' => $stationMode]) }}" class="text-truncate text-dark text-decoration-none flex-grow-1">
+                                    {{ $wName }}
+                                </a>
+                            @else
+                                <span class="text-truncate">{{ $wName }}</span>
+                            @endif
                         </div>
                     @endforeach
                 </div>
