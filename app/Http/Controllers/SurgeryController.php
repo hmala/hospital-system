@@ -3749,4 +3749,49 @@ class SurgeryController extends Controller
         return redirect()->back()
             ->with('success', 'تم حذف الخدمة الإضافية "'.$serviceName.'" بنجاح.');
     }
+
+    /**
+     * عرض ملف مستمسك أو مرفق مؤرشف للعملية بأمان عبر Laravel (يعمل مع أي مسار فرعي أو تخزين).
+     */
+    public function serveArchivedDocument(Request $request, Surgery $surgery, string $kind, ?int $id = null)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $user || (! $isAdmin && ! $user->can('view surgeries') && ! $user->can('view surgeon station') && ! $user->hasAnyRole(['doctor', 'anesthesia', 'surgery_staff', 'resident', 'nurse', 'surgery_coordinator', 'receptionist']))) {
+            abort(403, 'غير مصرح لك بالوصول إلى مستمسكات العملية');
+        }
+
+        $filePath = null;
+        if ($kind === 'patient' && $id) {
+            $doc = \App\Models\PatientDocument::where('id', $id)->where('patient_id', $surgery->patient_id)->firstOrFail();
+            $filePath = $doc->file_path;
+        } elseif ($kind === 'surgery' && $id) {
+            $doc = \App\Models\SurgeryDocument::where('id', $id)->where('surgery_id', $surgery->id)->firstOrFail();
+            $filePath = $doc->file_path;
+        } elseif ($kind === 'referral') {
+            $filePath = $surgery->referral_letter_path;
+        }
+
+        if (empty($filePath)) {
+            abort(404, 'مسار الملف غير مسجل');
+        }
+
+        $cleanPath = ltrim((string) $filePath, '/');
+        if (str_starts_with($cleanPath, 'public/')) {
+            $cleanPath = substr($cleanPath, 7);
+        }
+        if (str_starts_with($cleanPath, 'storage/')) {
+            $cleanPath = substr($cleanPath, 8);
+        }
+
+        $fullPath = storage_path('app/public/'.$cleanPath);
+        if (! file_exists($fullPath)) {
+            $fullPath = storage_path('app/'.$cleanPath);
+        }
+        if (! file_exists($fullPath)) {
+            abort(404, 'الملف غير موجود على الخادم');
+        }
+
+        return response()->file($fullPath);
+    }
 }

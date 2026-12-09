@@ -901,6 +901,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/surgeries/daily-staff-report', [SurgeryController::class, 'dailyStaffReport'])->name('surgeries.daily-staff-report');
     Route::post('/surgeries/{surgery}/check-in', [SurgeryController::class, 'checkIn'])->name('surgeries.check-in');
     Route::get('/surgeries/{surgery}/print', [SurgeryController::class, 'print'])->name('surgeries.print');
+    Route::get('/surgeries/{surgery}/archived-documents/{kind}/{id?}', [SurgeryController::class, 'serveArchivedDocument'])->name('surgeries.archived-document');
     Route::resource('surgeries', SurgeryController::class);
     Route::patch('/surgeries/{surgery}/update-details', [SurgeryController::class, 'updateDetails'])->name('surgeries.updateDetails');
     Route::patch('/surgeries/{surgery}/update-surgery-type', [SurgeryController::class, 'updateSurgeryType'])->name('surgeries.updateSurgeryType');
