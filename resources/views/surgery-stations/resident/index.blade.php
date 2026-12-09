@@ -35,24 +35,9 @@
                         </div>
                     @endif
 
-                    <!-- Floor Filter Bar & Search (شريط تصفية الطوابق والبحث السريع) -->
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 p-2.5 bg-light rounded-4 border">
-                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                            <span class="small fw-bold text-muted ms-1"><i class="fas fa-building text-primary me-1"></i> {{ __('الطابق:') }}</span>
-                            <a href="{{ route('resident-station.index', array_filter(['floor' => 'all', 'search' => $search])) }}" 
-                               class="btn btn-sm rounded-pill px-3 py-1 fw-bold {{ empty($selectedFloor) ? 'btn-primary text-white shadow-xs' : 'btn-outline-secondary' }}">
-                                {{ __('كافة الطوابق') }}
-                            </a>
-                            @foreach($availableFloors as $floorName)
-                                <a href="{{ route('resident-station.index', array_filter(['floor' => $floorName, 'search' => $search])) }}" 
-                                   class="btn btn-sm rounded-pill px-3 py-1 fw-bold {{ $selectedFloor === $floorName ? 'btn-primary text-white shadow-xs' : 'btn-outline-secondary' }}">
-                                    {{ $floorName }}
-                                </a>
-                            @endforeach
-                        </div>
-
-                        <!-- Modern Integrated Search Box (بحث مدمج أنيق وفوري) -->
-                        <div class="d-flex align-items-center ms-auto">
+                    <!-- Search Bar (شريط البحث السريع) -->
+                    <div class="d-flex align-items-center justify-content-end flex-wrap gap-2 mb-3">
+                        <div class="d-flex align-items-center">
                             <form action="{{ route('resident-station.index') }}" method="GET" class="m-0">
                                 @if($selectedFloor)
                                     <input type="hidden" name="floor" value="{{ $selectedFloor }}">
