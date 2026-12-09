@@ -4790,36 +4790,73 @@ class CashierController extends Controller
             $labsSum = 0;
             $radiologySum = 0;
             $followUpSum = 0;
+            $serviceNames = '';
+            $labNames = '';
+            $radiologyNames = '';
 
             if ($payment->emergency) {
-                $servicesSum = \DB::table('emergency_emergency_service')
+                $serviceRows = \DB::table('emergency_emergency_service')
                     ->join('emergency_services', 'emergency_emergency_service.emergency_service_id', '=', 'emergency_services.id')
                     ->where('emergency_emergency_service.payment_id', $payment->id)
-                    ->sum(\DB::raw('emergency_services.price * COALESCE(emergency_emergency_service.quantity, 1)'));
+                    ->select('emergency_services.name', 'emergency_services.price', 'emergency_emergency_service.quantity')
+                    ->get();
+                $servicesSum = (float) $serviceRows->sum(fn ($r) => (float) $r->price * max(1, (int) ($r->quantity ?? 1)));
+                $serviceNames = $serviceRows->map(function ($r) {
+                    $qty = max(1, (int) ($r->quantity ?? 1));
+
+                    return $qty > 1 ? "{$r->name} (×{$qty})" : $r->name;
+                })->implode('، ');
 
                 $labRequestIds = \DB::table('emergency_lab_requests')
                     ->where('payment_id', $payment->id)
                     ->pluck('id');
                 if ($labRequestIds->isNotEmpty()) {
-                    $labsSum = \DB::table('emergency_lab_request_tests')
+                    $labRows = \DB::table('emergency_lab_request_tests')
                         ->join('lab_tests', 'emergency_lab_request_tests.lab_test_id', '=', 'lab_tests.id')
                         ->whereIn('emergency_lab_request_tests.emergency_lab_request_id', $labRequestIds)
-                        ->sum('lab_tests.price');
+                        ->select('lab_tests.name', 'lab_tests.price')
+                        ->get();
+                    $labsSum = (float) $labRows->sum('price');
+                    $labNames = $labRows->pluck('name')->implode('، ');
                 }
 
                 $radiologyRequestIds = \DB::table('emergency_radiology_requests')
                     ->where('payment_id', $payment->id)
                     ->pluck('id');
                 if ($radiologyRequestIds->isNotEmpty()) {
-                    $radiologySum = \DB::table('emergency_radiology_request_types')
+                    $radRows = \DB::table('emergency_radiology_request_types')
                         ->join('radiology_types', 'emergency_radiology_request_types.radiology_type_id', '=', 'radiology_types.id')
                         ->whereIn('emergency_radiology_request_types.emergency_radiology_request_id', $radiologyRequestIds)
-                        ->sum('radiology_types.base_price');
+                        ->select('radiology_types.name', 'radiology_types.base_price')
+                        ->get();
+                    $radiologySum = (float) $radRows->sum('base_price');
+                    $radiologyNames = $radRows->pluck('name')->implode('، ');
                 }
 
                 if ($payment->emergency->follow_up_payment_id == $payment->id) {
-                    $followUpSum = $payment->emergency->doctor_follow_up_fee;
+                    $followUpSum = (float) $payment->emergency->doctor_follow_up_fee;
                 }
+            }
+
+            $catalogSum = (float) ($servicesSum + $labsSum + $radiologySum + $followUpSum);
+            $actualCollected = (float) $payment->amount;
+            if ($catalogSum > 0 && abs($catalogSum - $actualCollected) > 0.01) {
+                $ratio = $actualCollected / $catalogSum;
+                $parts = [
+                    'services' => round($servicesSum * $ratio, 0),
+                    'labs' => round($labsSum * $ratio, 0),
+                    'radiology' => round($radiologySum * $ratio, 0),
+                    'follow_up' => round($followUpSum * $ratio, 0),
+                ];
+                $diff = round($actualCollected, 0) - array_sum($parts);
+                if ($diff != 0.0) {
+                    $maxKey = array_keys($parts, max($parts))[0];
+                    $parts[$maxKey] += $diff;
+                }
+                $servicesSum = $parts['services'];
+                $labsSum = $parts['labs'];
+                $radiologySum = $parts['radiology'];
+                $followUpSum = $parts['follow_up'];
             }
 
             $totalServices += $servicesSum;
@@ -4828,11 +4865,26 @@ class CashierController extends Controller
             $totalFollowUps += $followUpSum;
             $totalCollected += $payment->amount;
 
+            $insRaw = strtolower((string) ($payment->insurance_type ?: ($payment->emergency?->insurance_type ?? $payment->emergency?->patient?->insurance_type ?? $payment->patient?->insurance_type ?? 'none')));
+            $coverageCode = in_array($insRaw, ['hi', 'health_insurance'], true)
+                ? 'hi'
+                : (in_array($insRaw, ['moi', 'police'], true) ? 'moi' : 'cash');
+            $coverageLabel = match ($coverageCode) {
+                'hi' => 'ضمان صحي',
+                'moi' => 'داخلية',
+                default => 'نقدي (كاش)',
+            };
+
             $statements[] = [
                 'payment' => $payment,
+                'coverage_code' => $coverageCode,
+                'coverage_label' => $coverageLabel,
                 'services_sum' => $servicesSum,
+                'service_names' => $serviceNames,
                 'labs_sum' => $labsSum,
+                'lab_names' => $labNames,
                 'radiology_sum' => $radiologySum,
+                'radiology_names' => $radiologyNames,
                 'follow_up_sum' => $followUpSum,
                 'total' => $payment->amount,
             ];

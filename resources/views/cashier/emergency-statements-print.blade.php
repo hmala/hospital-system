@@ -5,6 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>كشوفات حسابات الطوارئ</title>
     @include('statistics.partials.official-print-styles')
+    <style>
+        .no-print { max-width: 297mm !important; }
+        .sheet-container { max-width: 297mm !important; }
+        .report-page { width: 297mm !important; min-height: 205mm !important; padding: 8mm 10mm 7mm 10mm !important; }
+        .sec-card { overflow: visible !important; }
+        .clean-table { font-size: 9.5px !important; width: 100%; table-layout: auto; }
+        .clean-table th, .clean-table td { padding: 4px 5px !important; text-align: center; }
+        .clean-table thead { display: table-header-group; }
+        .clean-table tfoot { display: table-row-group !important; }
+        .clean-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+        .clean-table tfoot tr { break-inside: avoid; page-break-inside: avoid; }
+        .keep-together { break-inside: avoid; page-break-inside: avoid; }
+        @media print {
+            @page { size: A4 landscape !important; margin: 6mm 8mm !important; }
+            .sheet-container { width: 100% !important; max-width: none !important; }
+            .report-page { width: 100% !important; min-height: 192mm !important; padding: 0 !important; }
+        }
+    </style>
+    <style>
+        .sheet-container { max-width: 297mm !important; }
+        .report-page { width: 297mm !important; min-height: 205mm !important; padding: 8mm 10mm 7mm 10mm !important; }
+        .sec-card { overflow: visible !important; }
+        .clean-table { font-size: 9.5px !important; width: 100%; table-layout: auto; }
+        .clean-table th, .clean-table td { padding: 4px 5px !important; text-align: center; }
+        .clean-table thead { display: table-header-group; }
+        .clean-table tfoot { display: table-row-group !important; }
+        .clean-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+        .clean-table tfoot tr { break-inside: avoid; page-break-inside: avoid; }
+        .keep-together { break-inside: avoid; page-break-inside: avoid; }
+        @media print {
+            @page { size: A4 landscape !important; margin: 6mm 8mm !important; }
+            .sheet-container { width: 100% !important; max-width: none !important; }
+            .report-page { width: 100% !important; min-height: 192mm !important; padding: 0 !important; }
+        }
+    </style>
 </head>
 <body>
     <div class="no-print">
@@ -72,9 +107,13 @@
                                     <th style="width: 30px;">#</th>
                                     <th>التاريخ</th>
                                     <th>المريض</th>
-                                    <th>الخدمات</th>
+                                    <th>التغطية</th>
+                                    <th>الخدمة</th>
+                                    <th>مبلغ الخدمات</th>
                                     <th>التحاليل</th>
+                                    <th>مبلغ التحاليل</th>
                                     <th>الأشعة</th>
+                                    <th>مبلغ الأشعة</th>
                                     <th>المتابعة</th>
                                     <th>المقبوض</th>
                                 </tr>
@@ -86,23 +125,29 @@
                                         <td>{{ $idx + 1 }}</td>
                                         <td>{{ $p->paid_at ? $p->paid_at->format('Y-m-d H:i') : '-' }}</td>
                                         <td style="text-align: right; font-weight: 700;">{{ $p->emergency?->patient?->user?->name ?? $p->emergency?->emergencyPatient?->name ?? $p->patient?->user?->name ?? 'غير معروف' }}</td>
+                                        <td>{{ $item['coverage_label'] ?? 'نقدي (كاش)' }}</td>
+                                        <td style="text-align: right; font-size: 10px;">{{ $item['service_names'] ?: '-' }}</td>
                                         <td>{{ number_format($item['services_sum'], 0) }}</td>
+                                        <td style="text-align: right; font-size: 10px;">{{ $item['lab_names'] ?: '-' }}</td>
                                         <td>{{ number_format($item['labs_sum'], 0) }}</td>
+                                        <td style="text-align: right; font-size: 10px;">{{ $item['radiology_names'] ?: '-' }}</td>
                                         <td>{{ number_format($item['radiology_sum'], 0) }}</td>
                                         <td>{{ number_format($item['follow_up_sum'], 0) }}</td>
                                         <td style="font-weight: 800; color: #005a9c;">{{ number_format($item['total'], 0) }}</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="8">لا توجد سجلات كشوفات مالية للطوارئ.</td>
+                                        <td colspan="12">لا توجد سجلات كشوفات مالية للطوارئ.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="3" style="text-align: left; font-weight: 800;">الإجمالي الكلي:</td>
+                                    <td colspan="5" style="text-align: left; font-weight: 800;">الإجمالي الكلي:</td>
                                     <td style="font-weight: 800;">{{ number_format($totalServices, 0) }}</td>
+                                    <td></td>
                                     <td style="font-weight: 800;">{{ number_format($totalLabs, 0) }}</td>
+                                    <td></td>
                                     <td style="font-weight: 800;">{{ number_format($totalRadiology, 0) }}</td>
                                     <td style="font-weight: 800;">{{ number_format($totalFollowUps, 0) }}</td>
                                     <td style="font-weight: 800; color: #005a9c;">{{ number_format($totalCollected, 0) }}</td>
@@ -113,7 +158,7 @@
                 </div>
 
                 @if(count($groupedRevenues) > 0)
-                    <div class="sec-card">
+                    <div class="sec-card keep-together">
                         <div class="sec-head">
                             <span><i class="fas fa-user-md"></i> ملخص الطوارئ حسب الطبيب</span>
                         </div>

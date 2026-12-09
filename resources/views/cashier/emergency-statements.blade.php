@@ -109,9 +109,13 @@
                                         <th>#</th>
                                         <th>{{ __('التاريخ') }}</th>
                                         <th>{{ __('المريض') }}</th>
-                                        <th>{{ __('الخدمات (د.ع)') }}</th>
-                                        <th>{{ __('التحاليل (د.ع)') }}</th>
-                                        <th>{{ __('الأشعة (د.ع)') }}</th>
+                                        <th>{{ __('التغطية') }}</th>
+                                        <th>{{ __('الخدمة') }}</th>
+                                        <th>{{ __('مبلغ الخدمات (د.ع)') }}</th>
+                                        <th>{{ __('التحاليل') }}</th>
+                                        <th>{{ __('مبلغ التحاليل (د.ع)') }}</th>
+                                        <th>{{ __('الأشعة') }}</th>
+                                        <th>{{ __('مبلغ الأشعة (د.ع)') }}</th>
                                         <th>{{ __('المتابعة (د.ع)') }}</th>
                                         <th>{{ __('الإجمالي المقبوض') }}</th>
                                         <th>{{ __('رقم الإيصال') }}</th>
@@ -127,8 +131,38 @@
                                                 <div class="fw-bold">{{ $item['payment']->emergency?->patient?->user?->name ?? $item['payment']->emergency?->emergencyPatient?->name ?? $item['payment']->patient?->user?->name ?? __('غير معروف') }}</div>
                                                 <small class="text-muted">ID: #{{ $item['payment']->patient_id ?? $item['payment']->emergency?->patient_id ?? $item['payment']->emergency?->emergency_patient_id ?? '-' }}</small>
                                             </td>
+                                            <td>
+                                                @if(($item['coverage_code'] ?? 'cash') === 'hi')
+                                                    <span class="badge bg-info text-dark">{{ $item['coverage_label'] }}</span>
+                                                @elseif(($item['coverage_code'] ?? 'cash') === 'moi')
+                                                    <span class="badge bg-primary">{{ $item['coverage_label'] }}</span>
+                                                @else
+                                                    <span class="badge bg-secondary-subtle text-secondary border">{{ $item['coverage_label'] ?? __('نقدي (كاش)') }}</span>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @if(!empty($item['service_names']))
+                                                    <span class="small text-dark">{{ $item['service_names'] }}</span>
+                                                @else
+                                                    <span class="text-muted">-</span>
+                                                @endif
+                                            </td>
                                             <td class="text-primary">{{ number_format($item['services_sum'], 0) }}</td>
+                                            <td>
+                                                @if(!empty($item['lab_names']))
+                                                    <span class="small text-dark">{{ $item['lab_names'] }}</span>
+                                                @else
+                                                    <span class="text-muted">-</span>
+                                                @endif
+                                            </td>
                                             <td class="text-success">{{ number_format($item['labs_sum'], 0) }}</td>
+                                            <td>
+                                                @if(!empty($item['radiology_names']))
+                                                    <span class="small text-dark">{{ $item['radiology_names'] }}</span>
+                                                @else
+                                                    <span class="text-muted">-</span>
+                                                @endif
+                                            </td>
                                             <td class="text-info">{{ number_format($item['radiology_sum'], 0) }}</td>
                                             <td class="text-warning fw-bold">{{ number_format($item['follow_up_sum'], 0) }}</td>
                                             <td class="fw-bold text-danger">{{ number_format($item['total'], 0) }} {{ __('د.ع') }}</td>
