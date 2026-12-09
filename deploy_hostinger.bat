@@ -16,8 +16,8 @@ echo Select Deployment Mode:
 echo --------------------------------------------------------
 echo  [1] Quick Code Deploy (Pull Code + Cache Clear ONLY - NO DB Touch)
 echo  [2] Normal Deploy (Pull Code + Migrations + Cache Clear)
-echo  [3] Deploy + CLEAN 48 Operational Tables on Server
-echo  [4] Clean Operational Tables ONLY on Server
+echo  [3] Deploy + CLEAN 98 Operational Tables on Server
+echo  [4] Clean 98 Operational Tables ONLY on Server
 echo  [5] Exit
 echo --------------------------------------------------------
 echo.
@@ -77,7 +77,7 @@ echo.
 echo [2/2] Connecting to Hostinger via SSH (Deploy + Clean Operational Tables)...
 echo Please enter your SSH password if prompted:
 echo --------------------------------------------------------
-ssh -p 65002 -t u175868711@92.113.18.46 "cd domains/hinpa.icu/public_html/hearmz && echo '=== [1/8] Resetting to GitHub Main ===' && git stash --include-untracked && git fetch origin main && git reset --hard origin/main && echo '=== [2/8] Running Migrations ===' && php artisan migrate --force && echo '=== [3/8] Safely Cleaning 48 Operational Tables ===' && php artisan db:clean-operational-data --force && echo '=== [4/8] Seeding Official Medicines ===' && php artisan db:seed --class=OfficialMedicinesSeeder --force && echo '=== [5/8] Seeding Radiology Types ===' && php artisan db:seed --class=RadiologyTypesSeeder --force && echo '=== [6/8] Resetting Permissions Cache ===' && php artisan permission:cache-reset && echo '=== [7/8] Setting Telegram Webhook ===' && php artisan telegram:set-webhook https://hinpa.icu/hearmz/telegram/webhook && echo '=== [8/8] Clearing App Cache ===' && php artisan optimize:clear && echo '=============================================' && echo 'Deployment with Operational Clean completed successfully!' && echo '============================================='"
+ssh -p 65002 -t u175868711@92.113.18.46 "cd domains/hinpa.icu/public_html/hearmz && echo '=== [1/8] Resetting to GitHub Main ===' && git stash --include-untracked && git fetch origin main && git reset --hard origin/main && echo '=== [2/8] Running Migrations ===' && php artisan migrate --force && echo '=== [3/8] Safely Cleaning 98 Operational Tables ===' && php artisan db:clean-operational-data --force && echo '=== [4/8] Seeding Official Medicines ===' && php artisan db:seed --class=OfficialMedicinesSeeder --force && echo '=== [5/8] Seeding Radiology Types ===' && php artisan db:seed --class=RadiologyTypesSeeder --force && echo '=== [6/8] Resetting Permissions Cache ===' && php artisan permission:cache-reset && echo '=== [7/8] Setting Telegram Webhook ===' && php artisan telegram:set-webhook https://hinpa.icu/hearmz/telegram/webhook && echo '=== [8/8] Clearing App Cache ===' && php artisan optimize:clear && echo '=============================================' && echo 'Deployment with Operational Clean completed successfully!' && echo '============================================='"
 goto finish_task
 
 :clean_only
@@ -85,7 +85,7 @@ echo.
 echo Connecting to Hostinger via SSH (Clean Operational Tables Only)...
 echo Please enter your SSH password if prompted:
 echo --------------------------------------------------------
-ssh -p 65002 -t u175868711@92.113.18.46 "cd domains/hinpa.icu/public_html/hearmz && echo '=== [1/4] Pulling Latest Code from GitHub Main ===' && git stash --include-untracked && git fetch origin main && git reset --hard origin/main && echo '=== [2/4] Safely Cleaning 48 Operational Tables ===' && php artisan db:clean-operational-data --force && echo '=== [3/4] Resetting Permissions Cache ===' && php artisan permission:cache-reset && echo '=== [4/4] Clearing App Cache ===' && php artisan optimize:clear && echo '=============================================' && echo 'Operational Clean completed successfully!' && echo '============================================='"
+ssh -p 65002 -t u175868711@92.113.18.46 "cd domains/hinpa.icu/public_html/hearmz && echo '=== [1/4] Pulling Latest Code from GitHub Main ===' && git stash --include-untracked && git fetch origin main && git reset --hard origin/main && echo '=== [2/4] Safely Cleaning 98 Operational Tables ===' && php artisan db:clean-operational-data --force && echo '=== [3/4] Resetting Permissions Cache ===' && php artisan permission:cache-reset && echo '=== [4/4] Clearing App Cache ===' && php artisan optimize:clear && echo '=============================================' && echo 'Operational Clean completed successfully!' && echo '============================================='"
 goto finish_task
 
 :finish_task

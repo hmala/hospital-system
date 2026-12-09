@@ -100,6 +100,60 @@ class CleanOperationalDataCommand extends Command
             'notifications',
             'jobs',
             'failed_jobs',
+
+            // 8. المحاسبة والتسويات والضمان
+            'acc_journal_entries',
+            'acc_journal_entry_lines',
+            'acc_clearing_sync_items',
+            'acc_audit_logs',
+            'surgery_settlements',
+            'doctor_settlements',
+            'doctor_settlement_items',
+            'insurance_claim_batches',
+            'payment_void_logs',
+
+            // 9. العناية المركزة (ICU) والخدج (NICU) والعيون (Eye) التشغيلية
+            'icu_admissions',
+            'icu_care_schedules',
+            'icu_fluid_balances',
+            'icu_medical_orders',
+            'icu_vital_signs',
+            'nicu_attachments',
+            'nicu_care_schedules',
+            'nicu_consultations',
+            'nicu_custom_medicines',
+            'nicu_delivery_observation_babies',
+            'nicu_delivery_observations',
+            'nicu_doctor_notes',
+            'nicu_extra_services',
+            'nicu_medical_orders',
+            'nicu_medication_administrations',
+            'nicu_payments',
+            'nicu_service_logs',
+            'nicu_vitals',
+            'eye_appointments',
+            'eye_examinations',
+            'eye_investigations',
+            'eye_invoice_items',
+            'eye_invoices',
+            'eye_store_movements',
+            'eye_surgeries',
+
+            // 10. تفاصيل العمليات والزيارات الإضافية
+            'surgery_extra_services',
+            'surgery_consultations',
+            'surgery_documents',
+            'visit_extra_services',
+            'resident_station_reading_drains',
+            'inpatient_room_surveys',
+            'patient_documents',
+
+            // 11. حركات المخزن والمشتريات وسجل الأنشطة
+            'stock_movements',
+            'stock_transfer_requests',
+            'purchases',
+            'purchase_items',
+            'user_activities',
         ];
 
         Schema::disableForeignKeyConstraints();
