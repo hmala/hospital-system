@@ -1320,6 +1320,7 @@ Route::middleware(['auth'])->group(function () {
 
     // تحليلات الطوارئ للمحاسب
     Route::get('/accountant/emergency-analytics', [\App\Http\Controllers\AccountantController::class, 'emergencyAnalytics'])->name('accountant.emergency.analytics');
+    Route::get('/accountant/emergency-referrals-stats', [\App\Http\Controllers\AccountantController::class, 'emergencyReferralsStats'])->name('accountant.emergency.referrals-stats');
     Route::get('/accountant/diagnostic-analytics', [\App\Http\Controllers\AccountantController::class, 'diagnosticAnalytics'])->name('accountant.diagnostics.analytics');
     Route::get('/accountant/nicu-analytics', [\App\Http\Controllers\AccountantController::class, 'nicuAnalytics'])->name('accountant.nicu.analytics');
     Route::get('/accountant/ccu-analytics', [\App\Http\Controllers\AccountantController::class, 'ccuAnalytics'])->name('accountant.ccu.analytics');

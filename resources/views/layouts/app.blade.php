@@ -1401,6 +1401,7 @@
                                                    request()->routeIs('cashier.statements') ||
                                                    request()->routeIs('consultant-availability.doctor-accounts');
                             $isEmergencyAccountsActive = request()->routeIs('accountant.emergency.analytics') ||
+                                                 request()->routeIs('accountant.emergency.referrals-stats') ||
                                                  request()->routeIs('cashier.emergency.financial-movements') ||
                                                  request()->routeIs('cashier.emergency.statements') ||
                                                  request()->routeIs('cashier.emergency.doctor-accounts') ||
@@ -1531,6 +1532,11 @@
                             <li class="nav-item">
                                 <a class="nav-link {{ request()->routeIs('accountant.emergency.analytics') ? 'active' : '' }}" href="{{ route('accountant.emergency.analytics') }}">
                                     <i class="fas fa-chart-bar text-danger"></i><span> {{ __('تحليلات إحصاءات الطوارئ') }}</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('accountant.emergency.referrals-stats') ? 'active' : '' }}" href="{{ route('accountant.emergency.referrals-stats') }}">
+                                    <i class="fas fa-exchange-alt text-danger"></i><span> {{ __('إحصائية تحويلات الطوارئ') }}</span>
                                 </a>
                             </li>
                             @endcan

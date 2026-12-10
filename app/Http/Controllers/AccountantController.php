@@ -1682,6 +1682,95 @@ class AccountantController extends Controller
         ));
     }
 
+    /**
+     * إحصائية الحالات المحولة من الطوارئ إلى العمليات والرقود حسب كل طبيب
+     */
+    public function emergencyReferralsStats(Request $request)
+    {
+        $user = Auth::user();
+        if (! $user || (! $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'accountant']) && ! $user->can('view emergency analytics') && ! $user->can('view emergency statements'))) {
+            abort(403, 'غير مصرح لك بالوصول إلى إحصائية تحويلات الطوارئ');
+        }
+
+        $fromDate = $request->input('from_date', now()->startOfMonth()->toDateString());
+        $toDate = $request->input('to_date', now()->endOfMonth()->toDateString());
+        $doctorId = $request->input('doctor_id');
+        $destination = $request->input('destination', 'all'); // all | surgery | admission
+
+        $emergencies = \App\Models\Emergency::with(['doctor.user', 'patient.user', 'emergencyPatient'])
+            ->whereBetween('created_at', [$fromDate.' 00:00:00', $toDate.' 23:59:59'])
+            ->when($doctorId, fn ($q) => $q->where('doctor_id', $doctorId))
+            ->orderByDesc('created_at')
+            ->get();
+
+        $doctorStats = $emergencies->groupBy(fn ($em) => $em->doctor_id ?: 0)
+            ->map(function ($group, $docId) {
+                $first = $group->first();
+                $totalCases = $group->count();
+                $surgeryCount = $group->where('requires_surgery', true)->count();
+                $admissionCount = $group->where('requires_admission', true)->count();
+                $referredTotal = $group->filter(fn ($e) => $e->requires_surgery || $e->requires_admission)->count();
+
+                return [
+                    'doctor_id' => $docId ?: null,
+                    'doctor_name' => $first->doctor?->user?->name ?? 'بدون طبيب محدد',
+                    'total_cases' => $totalCases,
+                    'surgery_count' => $surgeryCount,
+                    'admission_count' => $admissionCount,
+                    'referred_total' => $referredTotal,
+                    'referral_rate' => $totalCases > 0 ? round(($referredTotal / $totalCases) * 100, 1) : 0,
+                ];
+            })
+            ->when($destination === 'surgery', fn ($c) => $c->filter(fn ($row) => $row['surgery_count'] > 0))
+            ->when($destination === 'admission', fn ($c) => $c->filter(fn ($row) => $row['admission_count'] > 0))
+            ->sortByDesc('referred_total')
+            ->values();
+
+        $totalEmergencyCases = $emergencies->count();
+        $totalSurgeryReferrals = $emergencies->where('requires_surgery', true)->count();
+        $totalAdmissionReferrals = $emergencies->where('requires_admission', true)->count();
+        $totalReferredCases = $emergencies->filter(fn ($e) => $e->requires_surgery || $e->requires_admission)->count();
+
+        $referredCases = $emergencies->filter(function ($e) use ($destination) {
+            if ($destination === 'surgery') {
+                return (bool) $e->requires_surgery;
+            }
+            if ($destination === 'admission') {
+                return (bool) $e->requires_admission;
+            }
+
+            return (bool) ($e->requires_surgery || $e->requires_admission);
+        })->values();
+
+        $doctors = \App\Models\Doctor::with('user')
+            ->whereHas('emergencies')
+            ->get()
+            ->sortBy(fn ($d) => $d->user?->name ?? '')
+            ->values();
+
+        $viewData = compact(
+            'doctorStats',
+            'referredCases',
+            'doctors',
+            'totalEmergencyCases',
+            'totalSurgeryReferrals',
+            'totalAdmissionReferrals',
+            'totalReferredCases',
+            'fromDate',
+            'toDate',
+            'doctorId',
+            'destination'
+        );
+
+        if ($request->query('print') == '1') {
+            $viewData['hospital'] = \App\Models\Hospital::first();
+
+            return view('accountant.emergency.referrals-stats-print', $viewData);
+        }
+
+        return view('accountant.emergency.referrals-stats', $viewData);
+    }
+
     public function diagnosticAnalytics(Request $request)
     {
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
