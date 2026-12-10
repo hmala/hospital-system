@@ -188,13 +188,14 @@ class StockTransferController extends Controller
     public function editRequest(StockTransferRequest $stockTransferRequest)
     {
         $user = Auth::user();
-        $isSuperAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'super_admin']);
+        $isSuperAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'inventory_manager']);
+        $isWarehouseStaff = $isSuperAdmin || ($user && $user->can('manage inventory'));
         $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user?->location_id;
         $isOwnerOrCustodian = ($stockTransferRequest->requested_by == $user?->id)
-            || ($effectiveLocationId && $stockTransferRequest->to_location_id == $effectiveLocationId);
+            || ($effectiveLocationId && ($stockTransferRequest->to_location_id == $effectiveLocationId || $stockTransferRequest->from_location_id == $effectiveLocationId));
 
-        if (! $isSuperAdmin && ! $isOwnerOrCustodian) {
-            abort(403, 'غير مصرح لك بتعديل هذا الطلب. التعديل متاح فقط لمقدم الطلب أو مسؤول عهدة الطابق المستلم.');
+        if (! $isWarehouseStaff && ! $isOwnerOrCustodian) {
+            abort(403, 'غير مصرح لك بتعديل هذا الطلب. التعديل متاح لمقدم الطلب أو مسؤول عهدة الطابق أو موظف المخزن الرئيسي.');
         }
 
         if ($stockTransferRequest->status !== 'pending') {
@@ -246,13 +247,14 @@ class StockTransferController extends Controller
     public function updateRequest(Request $request, StockTransferRequest $stockTransferRequest)
     {
         $user = Auth::user();
-        $isSuperAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'super_admin']);
+        $isSuperAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'inventory_manager']);
+        $isWarehouseStaff = $isSuperAdmin || ($user && $user->can('manage inventory'));
         $effectiveLocationId = $this->resolveEffectiveSubLocation($user)?->id ?: $user?->location_id;
         $isOwnerOrCustodian = ($stockTransferRequest->requested_by == $user?->id)
-            || ($effectiveLocationId && $stockTransferRequest->to_location_id == $effectiveLocationId);
+            || ($effectiveLocationId && ($stockTransferRequest->to_location_id == $effectiveLocationId || $stockTransferRequest->from_location_id == $effectiveLocationId));
 
-        if (! $isSuperAdmin && ! $isOwnerOrCustodian) {
-            abort(403, 'غير مصرح لك بتعديل هذا الطلب. التعديل متاح فقط لمقدم الطلب أو مسؤول عهدة الطابق المستلم.');
+        if (! $isWarehouseStaff && ! $isOwnerOrCustodian) {
+            abort(403, 'غير مصرح لك بتعديل هذا الطلب. التعديل متاح لمقدم الطلب أو مسؤول عهدة الطابق أو موظف المخزن الرئيسي.');
         }
 
         if ($stockTransferRequest->status !== 'pending') {

@@ -50,6 +50,13 @@
                             $user->hasRole(['head_nurse', 'nurse', 'nicu_nurse', 'icu_nurse', 'surgery_staff', 'surgery_nurse', 'anesthesia', 'surgeon'])
                             || in_array($user->role, ['nurse', 'head_nurse', 'doctor', 'surgery_staff'])
                         );
+                        $isWarehouseStaff = $isWarehouseAdmin || ($user && $user->hasRole('inventory_manager'));
+                        $canEditRequest = $stockTransferRequest->status === 'pending' && (
+                            $isSuperAdmin ||
+                            $isWarehouseStaff ||
+                            $stockTransferRequest->requested_by == $user?->id ||
+                            ($user?->location_id && ($stockTransferRequest->to_location_id == $user->location_id || $stockTransferRequest->from_location_id == $user->location_id))
+                        );
                         $canEditOrCancel = $stockTransferRequest->status === 'pending' && (
                             $isSuperAdmin ||
                             $stockTransferRequest->requested_by == $user?->id ||
@@ -68,10 +75,12 @@
                     @endphp
 
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        @if($canEditOrCancel)
+                        @if($canEditRequest)
                             <a href="{{ route('stock-transfers.requests.edit', $stockTransferRequest) }}" class="btn btn-warning rounded-pill px-3 py-2 fw-bold text-dark shadow-xs">
                                 <i class="fas fa-edit me-1"></i> تعديل الطلبية
                             </a>
+                        @endif
+                        @if($canEditOrCancel)
                             <form action="{{ route('stock-transfers.requests.destroy', $stockTransferRequest) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من إلغاء وحذف هذه الطلبية نهائياً؟');">
                                 @csrf
                                 @method('DELETE')

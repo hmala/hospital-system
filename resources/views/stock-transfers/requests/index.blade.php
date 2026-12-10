@@ -172,16 +172,24 @@
                                             </a>
                                         @endif
                                         @php
+                                            $isWarehouseUser = !empty($isSuperAdmin) || (auth()->user() && (auth()->user()->hasRole(['hospital_admin', 'inventory_manager']) || auth()->user()->can('manage inventory')));
+                                            $canEditThis = $req->status === 'pending' && (
+                                                $isWarehouseUser ||
+                                                $req->requested_by == auth()->id() ||
+                                                (auth()->user()?->location_id && ($req->to_location_id == auth()->user()->location_id || $req->from_location_id == auth()->user()->location_id))
+                                            );
                                             $canEditOrCancelThis = $req->status === 'pending' && (
                                                 !empty($isSuperAdmin) ||
                                                 $req->requested_by == auth()->id() ||
                                                 (auth()->user()?->location_id && $req->to_location_id == auth()->user()->location_id)
                                             );
                                         @endphp
-                                        @if($canEditOrCancelThis)
+                                        @if($canEditThis)
                                             <a href="{{ route('stock-transfers.requests.edit', $req) }}" class="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 text-dark fw-medium" title="تعديل الطلبية">
                                                 <i class="fas fa-edit me-1"></i> تعديل
                                             </a>
+                                        @endif
+                                        @if($canEditOrCancelThis)
                                             <form action="{{ route('stock-transfers.requests.destroy', $req) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من إلغاء وحذف هذه الطلبية نهائياً؟');">
                                                 @csrf
                                                 @method('DELETE')
