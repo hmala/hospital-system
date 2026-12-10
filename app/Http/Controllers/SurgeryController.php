@@ -2144,10 +2144,11 @@ class SurgeryController extends Controller
                     ->exists();
 
                 $isOccupiedByBedRes = \App\Models\BedReservation::where('room_id', $newRoom->id)
+                    ->whereNull('surgery_id')
                     ->whereIn('status', ['pending', 'confirmed'])
                     ->exists();
 
-                if (($newRoom->status !== 'available' || $isOccupiedBySurgery || $isOccupiedByBedRes) && (int) $surgery->room_id !== (int) $newRoom->id) {
+                if (($newRoom->status === 'maintenance' || $isOccupiedBySurgery || $isOccupiedByBedRes) && (int) $surgery->room_id !== (int) $newRoom->id) {
                     throw new \RuntimeException("الغرفة ({$newRoom->room_number}) مشغولة أو غير متاحة حالياً.");
                 }
 
