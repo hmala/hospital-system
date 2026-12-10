@@ -496,6 +496,39 @@ class SurgeryController extends Controller
         ));
     }
 
+    /**
+     * مزامنة حالة إشغال غرف الرقود مع العمليات النشطة وحجوزات الأسرة المستقلة (بنفس آلية RoomCalendarService)
+     */
+    private function syncBedRoomOccupancyStatuses(): void
+    {
+        $occupiedRoomIds = Surgery::whereNotNull('room_id')
+            ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->pluck('room_id')
+            ->merge(
+                \App\Models\BedReservation::whereNotNull('room_id')
+                    ->whereNull('surgery_id')
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->pluck('room_id')
+            )
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($occupiedRoomIds->isNotEmpty()) {
+            Room::whereIn('id', $occupiedRoomIds)
+                ->where('status', 'available')
+                ->update(['status' => 'occupied']);
+        }
+
+        // تحرير أي غرفة عالقة على occupied بدون مريض نشط فعلي (مع استثناء الصيانة)
+        Room::where('room_purpose', 'beds')
+            ->where('status', 'occupied')
+            ->when($occupiedRoomIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $occupiedRoomIds))
+            ->update(['status' => 'available']);
+    }
+
     public function create()
     {
         $user = auth()->user();
@@ -537,36 +570,19 @@ class SurgeryController extends Controller
         $radiologyTypes = RadiologyType::active()->orderBy('name')->get();
         $surgicalOperations = \App\Models\SurgicalOperation::where('is_active', true)->orderBy('category')->orderBy('name')->get();
 
-        // مزامنة حالة إشغال الغرف مع العمليات النشطة وحجوزات الأسرة المؤكدة
-        $occupiedRoomIds = Surgery::whereNotNull('room_id')
-            ->whereNull('discharged_at')
-            ->whereNull('medical_discharged_at')
-            ->where('status', '!=', 'cancelled')
-            ->pluck('room_id')
-            ->merge(
-                \App\Models\BedReservation::whereNotNull('room_id')
-                    ->whereIn('status', ['pending', 'confirmed'])
-                    ->pluck('room_id')
-            )
-            ->filter()
-            ->unique();
-
-        if ($occupiedRoomIds->isNotEmpty()) {
-            Room::whereIn('id', $occupiedRoomIds)
-                ->where('status', 'available')
-                ->update(['status' => 'occupied']);
-        }
+        $this->syncBedRoomOccupancyStatuses();
 
         // جلب كافة غرف الإقامة الفندقية والأسرة مع تفاصيل المريض إن كانت مشغولة
         $rooms = Room::with([
             'surgeries' => function ($q) {
-                $q->whereNull('discharged_at')
+                $q->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+                    ->whereNull('discharged_at')
                     ->whereNull('medical_discharged_at')
-                    ->where('status', '!=', 'cancelled')
                     ->with('patient.user');
             },
             'bedReservations' => function ($q) {
                 $q->whereIn('status', ['pending', 'confirmed'])
+                    ->whereNull('surgery_id')
                     ->with('patient.user');
             },
         ])
@@ -734,16 +750,17 @@ class SurgeryController extends Controller
             if ($room) {
                 // التحقق الصارم: منع حجز غرفة مشغولة بمريض آخر في عملية جراحية أو رقود سريري
                 $isOccupiedByActiveSurgery = Surgery::where('room_id', $room->id)
+                    ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
                     ->whereNull('discharged_at')
                     ->whereNull('medical_discharged_at')
-                    ->whereNotIn('status', ['cancelled'])
                     ->exists();
 
                 $isOccupiedByBedReservation = \App\Models\BedReservation::where('room_id', $room->id)
+                    ->whereNull('surgery_id')
                     ->whereIn('status', ['pending', 'confirmed'])
                     ->exists();
 
-                if ($room->status !== 'available' || $isOccupiedByActiveSurgery || $isOccupiedByBedReservation) {
+                if ($room->status === 'maintenance' || $isOccupiedByActiveSurgery || $isOccupiedByBedReservation) {
                     return back()->withInput()->with('error', "الغرفة ({$room->room_number}) مشغولة حالياً بمريض آخر ولا يمكن حجزها إلا بعد تخريجه وإخلاء السرير.");
                 }
 
@@ -1129,37 +1146,20 @@ class SurgeryController extends Controller
             });
         $surgicalOperations = \App\Models\SurgicalOperation::where('is_active', true)->orderBy('category')->orderBy('name')->get();
 
-        // مزامنة حالة إشغال الغرف مع العمليات النشطة وحجوزات الأسرة المؤكدة
-        $occupiedRoomIds = Surgery::whereNotNull('room_id')
-            ->whereNull('discharged_at')
-            ->whereNull('medical_discharged_at')
-            ->where('status', '!=', 'cancelled')
-            ->pluck('room_id')
-            ->merge(
-                \App\Models\BedReservation::whereNotNull('room_id')
-                    ->whereIn('status', ['pending', 'confirmed'])
-                    ->pluck('room_id')
-            )
-            ->filter()
-            ->unique();
-
-        if ($occupiedRoomIds->isNotEmpty()) {
-            Room::whereIn('id', $occupiedRoomIds)
-                ->where('status', 'available')
-                ->update(['status' => 'occupied']);
-        }
+        $this->syncBedRoomOccupancyStatuses();
 
         // جلب كافة غرف الإقامة الفندقية والأسرة مع تفاصيل المريض المقيم
         $rooms = Room::with([
             'surgeries' => function ($q) use ($surgery) {
                 $q->where('id', '!=', $surgery->id)
+                    ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
                     ->whereNull('discharged_at')
                     ->whereNull('medical_discharged_at')
-                    ->where('status', '!=', 'cancelled')
                     ->with('patient.user');
             },
             'bedReservations' => function ($q) {
                 $q->whereIn('status', ['pending', 'confirmed'])
+                    ->whereNull('surgery_id')
                     ->with('patient.user');
             },
         ])
@@ -1357,16 +1357,17 @@ class SurgeryController extends Controller
                     // التحقق الصارم: منع إسناد غرفة مشغولة بمريض آخر في عملية جراحية أو رقود سريري
                     $isOccupiedByAnother = Surgery::where('room_id', $newRoom->id)
                         ->where('id', '!=', $surgery->id)
+                        ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
                         ->whereNull('discharged_at')
                         ->whereNull('medical_discharged_at')
-                        ->whereNotIn('status', ['cancelled'])
                         ->exists();
 
                     $isOccupiedByBed = \App\Models\BedReservation::where('room_id', $newRoom->id)
+                        ->whereNull('surgery_id')
                         ->whereIn('status', ['pending', 'confirmed'])
                         ->exists();
 
-                    if ($newRoom->status !== 'available' || $isOccupiedByAnother || $isOccupiedByBed) {
+                    if ($newRoom->status === 'maintenance' || $isOccupiedByAnother || $isOccupiedByBed) {
                         return back()->withInput()->with('error', "الغرفة ({$newRoom->room_number}) مشغولة حالياً بمريض آخر ولا يمكن إسنادها.");
                     }
 

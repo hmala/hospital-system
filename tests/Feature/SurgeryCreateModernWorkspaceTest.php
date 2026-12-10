@@ -119,4 +119,55 @@ class SurgeryCreateModernWorkspaceTest extends TestCase
         $editResponse->assertSee('اختيار الغرفة والإقامة السريرية');
         $editResponse->assertSee('حفظ وتحديث حجز العملية الجراحية');
     }
+
+    public function test_stale_occupied_room_without_active_occupant_is_released_and_bookable(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(HospitalSeeder::class);
+        $this->seed(DepartmentSeeder::class);
+
+        $adminUser = User::factory()->create();
+        $adminUser->assignRole('admin');
+
+        $patientUser = User::factory()->create(['name' => 'مريض اختبار الغرفة']);
+        $patient = Patient::create([
+            'user_id' => $patientUser->id,
+            'gender' => 'ذكر',
+            'birth_date' => now()->subYears(30)->toDateString(),
+        ]);
+
+        $staleRoom = Room::create([
+            'room_number' => '205',
+            'floor' => 'الطابق الثاني',
+            'room_type' => 'regular',
+            'room_purpose' => 'beds',
+            'daily_fee' => 50000,
+            'status' => 'occupied',
+            'is_active' => true,
+        ]);
+
+        $maintRoom = Room::create([
+            'room_number' => '206',
+            'floor' => 'الطابق الثاني',
+            'room_type' => 'regular',
+            'room_purpose' => 'beds',
+            'daily_fee' => 50000,
+            'status' => 'maintenance',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($adminUser)->get(route('surgeries.create', ['patient_id' => $patient->id]));
+
+        $response->assertStatus(200);
+        $staleRoom->refresh();
+        $maintRoom->refresh();
+
+        $this->assertSame('available', $staleRoom->status);
+        $this->assertSame('maintenance', $maintRoom->status);
+
+        $html = $response->getContent();
+        $this->assertStringContainsString('data-room-id="'.$staleRoom->id.'"', $html);
+        $this->assertMatchesRegularExpression('/data-room-id="'.$staleRoom->id.'"[^>]*data-available="1"/s', $html);
+        $this->assertMatchesRegularExpression('/data-room-id="'.$maintRoom->id.'"[^>]*data-available="0"/s', $html);
+    }
 }

@@ -818,13 +818,13 @@ body {
                                 $rcMaintCount = 0;
                                 foreach ($rooms as $rItem) {
                                     $isCur = ($selectedRoomId == $rItem->id);
-                                    $occ = ! $isCur && (($rItem->status === 'occupied') || ($rItem->surgeries?->isNotEmpty() ?? false) || ($rItem->bedReservations?->isNotEmpty() ?? false));
+                                    $occ = ! $isCur && (($rItem->surgeries?->isNotEmpty() ?? false) || ($rItem->bedReservations?->isNotEmpty() ?? false));
                                     $maint = ($rItem->status === 'maintenance');
                                     if ($occ || $isCur) {
                                         $rcOccCount++;
                                     } elseif ($maint) {
                                         $rcMaintCount++;
-                                    } elseif ($rItem->status === 'available') {
+                                    } elseif ($rItem->is_active) {
                                         $rcAvailCount++;
                                     }
                                 }
@@ -965,14 +965,14 @@ body {
                                             $isThisRoom = ($selectedRoomId == $room->id);
                                             $activeSurgery = $room->surgeries?->first();
                                             $activeBed = $room->bedReservations?->first();
-                                            $isOccupied = ! $isThisRoom && (($room->status === 'occupied') || $activeSurgery || $activeBed);
+                                            $isOccupied = ! $isThisRoom && ($activeSurgery || $activeBed);
                                             $isMaintenance = ($room->status === 'maintenance');
                                             $occupantName = $activeSurgery?->patient?->user?->name ?? $activeSurgery?->patient?->name ?? $activeBed?->patient?->user?->name ?? $activeBed?->patient?->name ?? null;
 
                                             $topBg = $isThisRoom ? '#dbeafe' : ($isOccupied ? '#dbeafe' : ($isMaintenance ? '#f1f5f9' : '#dcfce7'));
                                             $topColor = $isThisRoom ? '#1e40af' : ($isOccupied ? '#1e40af' : ($isMaintenance ? '#475569' : '#166534'));
                                             $borderHex = $isThisRoom ? '#0d6efd' : ($isOccupied ? '#93c5fd' : ($isMaintenance ? '#cbd5e1' : '#86efac'));
-                                            $isAvailable = ($isThisRoom || (! $isOccupied && $room->status === 'available' && $room->is_active));
+                                            $isAvailable = ($isThisRoom || (! $isOccupied && ! $isMaintenance && $room->is_active));
                                         @endphp
                                         <div class="sg-rc-cell room-tile room-selectable {{ !$room->is_active ? 'opacity-50' : '' }}"
                                              data-room-id="{{ $room->id }}"
@@ -984,7 +984,7 @@ body {
                                              data-orig-border="{{ $borderHex }}"
                                              data-orig-width="{{ $isThisRoom ? '2px' : '1px' }}"
                                              data-bs-toggle="tooltip"
-                                             title="غرفة {{ $room->room_number }} ({{ $room->room_type_name }}) - {{ $isThisRoom ? 'غرفة العملية الحالية' : ($isOccupied ? 'مشغولة (' . ($occupantName ?? 'مريض آخر') . ')' : ($room->status === 'available' ? 'شاغرة ومتاحة' : 'غير متاحة')) }} - {{ number_format($room->daily_fee) }} د.ع"
+                                             title="غرفة {{ $room->room_number }} ({{ $room->room_type_name }}) - {{ $isThisRoom ? 'غرفة العملية الحالية' : ($isOccupied ? 'مشغولة (' . ($occupantName ?? 'مريض آخر') . ')' : ($isMaintenance ? 'قيد الصيانة' : ($room->is_active ? 'شاغرة ومتاحة' : 'غير متاحة'))) }} - {{ number_format($room->daily_fee) }} د.ع"
                                              style="border-color: {{ $borderHex }}; border-width: {{ $isThisRoom ? '2px' : '1px' }}; box-shadow: {{ $isThisRoom ? '0 0 0 2px rgba(13,110,253,.2)' : '' }}; {{ !$isAvailable ? 'pointer-events:none; cursor:not-allowed;' : 'cursor:pointer;' }}">
                                             <div class="sg-rc-cell-top" style="background: {{ $topBg }}; color: {{ $topColor }};">
                                                 <span>{{ $room->room_number }}</span>

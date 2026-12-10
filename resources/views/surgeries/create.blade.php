@@ -810,13 +810,13 @@ body {
                             $rcOccCount = 0;
                             $rcMaintCount = 0;
                             foreach ($rooms as $rItem) {
-                                $occ = ($rItem->status === 'occupied') || $rItem->surgeries->isNotEmpty() || $rItem->bedReservations->isNotEmpty();
+                                $occ = $rItem->surgeries->isNotEmpty() || $rItem->bedReservations->isNotEmpty();
                                 $maint = ($rItem->status === 'maintenance');
                                 if ($occ) {
                                     $rcOccCount++;
                                 } elseif ($maint) {
                                     $rcMaintCount++;
-                                } elseif ($rItem->status === 'available') {
+                                } elseif ($rItem->is_active) {
                                     $rcAvailCount++;
                                 }
                             }
@@ -948,9 +948,9 @@ body {
                                     @php
                                         $activeSurgery = $room->surgeries->first();
                                         $activeBed = $room->bedReservations->first();
-                                        $isOccupied = ($room->status === 'occupied') || $activeSurgery || $activeBed;
+                                        $isOccupied = (bool) ($activeSurgery || $activeBed);
                                         $isMaintenance = ($room->status === 'maintenance');
-                                        $isAvailable = ! $isOccupied && ! $isMaintenance && ($room->status === 'available');
+                                        $isAvailable = ! $isOccupied && ! $isMaintenance && $room->is_active;
 
                                         $topBg = $isAvailable ? '#dcfce7' : ($isMaintenance ? '#f1f5f9' : '#dbeafe');
                                         $topColor = $isAvailable ? '#166534' : ($isMaintenance ? '#475569' : '#1e40af');
