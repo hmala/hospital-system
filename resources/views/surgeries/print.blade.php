@@ -909,9 +909,9 @@
                             <!-- Post-Op Notes -->
                             <div class="clinical-entry entry-postop">
                                 <div class="clinical-entry-title">
-                                    <i class="fas fa-clipboard-check"></i> {{ __('ملاحظات ما بعد العملية (Post-Operative Notes):') }}
+                                    <i class="fas fa-clipboard-check"></i> {{ __('ملاحظات العملية (Operation Note):') }}
                                 </div>
-                                <div class="clinical-entry-text" dir="auto" style="font-weight: 600;">{!! $postOpNotes ? nl2br(e(trim($postOpNotes))) : __('قيد الإجراء — لم يتم توثيق ملاحظات ما بعد العملية بعد.') !!}</div>
+                                <div class="clinical-entry-text" dir="auto" style="font-weight: 600;">{!! $postOpNotes ? nl2br(e(trim($postOpNotes))) : __('قيد الإجراء — لم يتم توثيق ملاحظات العملية بعد.') !!}</div>
                             </div>
 
                             <!-- Procedure Notes / Description (if distinct) -->

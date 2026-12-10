@@ -2393,7 +2393,7 @@
                                         <th class="fw-semibold" style="width: 30%;">
                                             <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap">
                                                 <label for="post_op_notes" class="mb-0">
-                                                    <i class="fas fa-clipboard-check text-success me-1"></i>{{ __('ملاحظات ما بعد العملية') }}
+                                                    <i class="fas fa-clipboard-check text-success me-1"></i>{{ __('ملاحظات العملية (Operation Note)') }}
                                                 </label>
                                                 @if($canWriteDiagnosis)
                                                     <button type="button" class="clin-quick-chip" onclick="fillDetailQuickText('post_op_notes', @js(__('حالة مستقرة — دون مضاعفات أثناء التداخل الجراحي')))">{{ __('حالة مستقرة') }}</button>
@@ -2435,7 +2435,7 @@
                                                                id="postOpTemplateSearch"
                                                                class="form-control form-control-sm"
                                                                autocomplete="off"
-                                                               placeholder="{{ __('اختر قالب جاهز لملاحظات ما بعد العملية...') }}">
+                                                               placeholder="{{ __('اختر قالب جاهز لملاحظات العملية (Operation Note)...') }}">
                                                         <button type="button" class="btn btn-outline-secondary d-none" id="clearPostOpTemplateBtn" title="{{ __('مسح') }}">
                                                             <i class="fas fa-times"></i>
                                                         </button>
@@ -2457,7 +2457,7 @@
                                                     </div>
                                                 </div>
                                             @endif
-                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" dir="auto" placeholder="{{ __('ملاحظات الجراح بعد التداخل أو اختر قالباً من الأعلى...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
+                                            <textarea class="form-control form-control-sm {{ $canWriteDiagnosis ? '' : 'bg-light' }}" id="post_op_notes" @if($canWriteDiagnosis) name="post_op_notes" form="detailDiagnosisForm" @else readonly disabled @endif rows="4" dir="auto" placeholder="{{ __('ملاحظات العملية (Operation Note) أو اختر قالباً من الأعلى...') }}">{{ old('post_op_notes', $surgery->post_op_notes) }}</textarea>
                                         </td>
                                     </tr>
                                 </tbody>

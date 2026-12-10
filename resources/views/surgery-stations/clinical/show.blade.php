@@ -1436,7 +1436,7 @@
                                     @endif
                                     @if(!empty($surgery->post_op_notes) || ($surgeonSt && !empty($surgeonSt->notes)))
                                         <span class="badge bg-white text-success border border-success-subtle rounded-pill fw-normal text-truncate" style="max-width: 360px;" title="{{ $surgery->post_op_notes ?? $surgeonSt->notes }}">
-                                            <strong><i class="fas fa-clipboard-check text-success me-1"></i>{{ __("ملاحظات ما بعد العملية:") }}</strong> {{ $surgery->post_op_notes ?? $surgeonSt->notes }}
+                                            <strong><i class="fas fa-clipboard-check text-success me-1"></i>{{ __("ملاحظات العملية (Operation Note):") }}</strong> {{ $surgery->post_op_notes ?? $surgeonSt->notes }}
                                         </span>
                                     @endif
                                     @if(!empty($surgery->treatment_plan) || ($surgeonSt && !empty($surgeonSt->treatment_plan)))
