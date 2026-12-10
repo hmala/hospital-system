@@ -34,6 +34,7 @@ class HospitalExtraService extends Model
         'default_price',
         'is_active',
         'available_in_surgery',
+        'requires_settlement_split',
     ];
 
     protected function casts(): array
@@ -42,6 +43,7 @@ class HospitalExtraService extends Model
             'default_price' => 'decimal:2',
             'is_active' => 'boolean',
             'available_in_surgery' => 'boolean',
+            'requires_settlement_split' => 'boolean',
         ];
     }
 

@@ -283,13 +283,40 @@
                                 <input type="text" name="anesthesia_type" class="form-control" value="{{ old('anesthesia_type', $observation->anesthesia_type) }}">
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold">طبيب الخدج المسؤول</label>
-                                <input type="text" name="nicu_doctor_name" class="form-control" list="nicuDoctorsList" value="{{ old('nicu_doctor_name', $observation->nicu_doctor_name) }}" placeholder="اسم طبيب الخدج بالاستمارة">
-                                <datalist id="nicuDoctorsList">
-                                    @foreach($nicuDoctors as $doc)
-                                        <option value="{{ $doc->name }}"></option>
-                                    @endforeach
-                                </datalist>
+                                @php
+                                    $selectedPedId = old('pediatric_doctor_id', $observation->pediatric_doctor_id);
+                                    if (! $selectedPedId && $observation->nicu_doctor_id) {
+                                        $matchedPed = collect($pediatricDoctors['pediatrics'] ?? [])
+                                            ->merge($pediatricDoctors['others'] ?? [])
+                                            ->firstWhere('user_id', $observation->nicu_doctor_id);
+                                        $selectedPedId = $matchedPed?->id;
+                                    }
+                                @endphp
+                                <label class="form-label small fw-bold">طبيب الأطفال / الخدج المسؤول</label>
+                                <select name="pediatric_doctor_id" class="form-select">
+                                    <option value="">-- اختر طبيب الأطفال المسؤول --</option>
+                                    @if(! $selectedPedId && $observation->nicu_doctor_name)
+                                        <option value="" selected>{{ $observation->nicu_doctor_name }} (مسجل نصياً سابقاً)</option>
+                                    @endif
+                                    @if(!empty($pediatricDoctors['pediatrics']) && $pediatricDoctors['pediatrics']->isNotEmpty())
+                                        <optgroup label="أطباء الأطفال والخدج">
+                                            @foreach($pediatricDoctors['pediatrics'] as $pDoc)
+                                                <option value="{{ $pDoc->id }}" @selected((int)$selectedPedId === (int)$pDoc->id)>
+                                                    {{ $pDoc->user?->name ?? $pDoc->full_name }} ({{ $pDoc->specialization ?? 'أطفال' }})
+                                                </option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                    @if(!empty($pediatricDoctors['others']) && $pediatricDoctors['others']->isNotEmpty())
+                                        <optgroup label="أطباء آخرون">
+                                            @foreach($pediatricDoctors['others'] as $oDoc)
+                                                <option value="{{ $oDoc->id }}" @selected((int)$selectedPedId === (int)$oDoc->id)>
+                                                    {{ $oDoc->user?->name ?? $oDoc->full_name }} {{ $oDoc->specialization ? '('.$oDoc->specialization.')' : '' }}
+                                                </option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                </select>
                             </div>
 
                             <div class="col-md-6">

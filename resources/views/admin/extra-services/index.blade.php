@@ -228,6 +228,7 @@
                         <th class="text-center">{{ __('التصنيف') }}</th>
                         <th class="text-center" style="width: 220px;">{{ __('السعر الافتراضي (د.ع)') }}</th>
                         <th class="text-center">{{ __('متاحة للعمليات') }}</th>
+                        <th class="text-center">{{ __('تقسيم محاسبي') }}</th>
                         <th class="text-center">{{ __('الحالة') }}</th>
                         <th class="text-center pe-4" style="width: 170px;">{{ __('الإجراءات') }}</th>
                     </tr>
@@ -285,6 +286,15 @@
                                 </form>
                             </td>
                             <td class="text-center">
+                                <form action="{{ route('admin.extra-services.toggle-settlement-split', $srv) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm rounded-pill px-2.5 py-0.5 fw-semibold {{ $srv->requires_settlement_split ? 'btn-info text-dark' : 'btn-outline-secondary' }}" title="{{ __('تحديد ما إذا كانت الخدمة تفتح شيت تقسيم مستقل في حسابات العمليات') }}">
+                                        <i class="fas {{ $srv->requires_settlement_split ? 'fa-columns' : 'fa-stream' }} me-1"></i>
+                                        {{ $srv->requires_settlement_split ? __('شيت تقسيم مستقل') : __('ترحيل مباشر') }}
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-center">
                                 @if($srv->is_active)
                                     <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1">
                                         <i class="fas fa-circle me-1" style="font-size: 7px;"></i>{{ __('فعّال') }}
@@ -309,6 +319,7 @@
                                             data-price="{{ (float)$srv->default_price }}"
                                             data-active="{{ $srv->is_active ? '1' : '0' }}"
                                             data-surgery="{{ $srv->available_in_surgery ? '1' : '0' }}"
+                                            data-splittable="{{ $srv->requires_settlement_split ? '1' : '0' }}"
                                             title="{{ __('تعديل كامل') }}">
                                         <i class="fas fa-edit"></i>
                                     </button>
@@ -330,7 +341,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="9" class="text-center py-5 text-muted">
                                 <i class="fas fa-inbox fa-2x mb-2 d-block opacity-50"></i>
                                 {{ __('لا توجد خدمات متفرقة مطابقة لخيارات البحث الحالية.') }}
                             </td>
@@ -395,9 +406,13 @@
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="add_is_active" checked>
                         <label class="form-check-label fw-bold small" for="add_is_active">{{ __('تفعيل الخدمة وإظهارها في الكاشير') }}</label>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="add_available_in_surgery">
                         <label class="form-check-label fw-bold small text-success" for="add_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="requires_settlement_split" value="1" id="add_requires_settlement_split">
+                        <label class="form-check-label fw-bold small text-info-emphasis" for="add_requires_settlement_split">{{ __('فتح شيت تقسيم مستقل في حسابات العمليات (مثل PCA / إنعاش طفل)') }}</label>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -465,10 +480,15 @@
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="edit_is_active">
                         <label class="form-check-label fw-bold small" for="edit_is_active">{{ __('تفعيل الخدمة وإظهارها في الكاشير') }}</label>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input type="hidden" name="available_in_surgery" value="0">
                         <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="edit_available_in_surgery">
                         <label class="form-check-label fw-bold small text-success" for="edit_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input type="hidden" name="requires_settlement_split" value="0">
+                        <input class="form-check-input" type="checkbox" name="requires_settlement_split" value="1" id="edit_requires_settlement_split">
+                        <label class="form-check-label fw-bold small text-info-emphasis" for="edit_requires_settlement_split">{{ __('فتح شيت تقسيم مستقل في حسابات العمليات (مثل PCA / إنعاش طفل)') }}</label>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -496,6 +516,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_price').value = this.dataset.price || 0;
             document.getElementById('edit_is_active').checked = (this.dataset.active === '1');
             document.getElementById('edit_available_in_surgery').checked = (this.dataset.surgery === '1');
+            document.getElementById('edit_requires_settlement_split').checked = (this.dataset.splittable === '1');
         });
     });
 

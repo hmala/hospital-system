@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Doctor;
 use App\Models\NicuDeliveryObservation;
 use App\Models\NicuDeliveryObservationBaby;
 use App\Models\NicuSetting;
@@ -111,6 +112,7 @@ class NicuDeliveryObservationController extends Controller
 
         $canManageSettings = $isAdmin || ($user && ($user->can('manage nicu delivery radar settings') || $user->hasRole('nicu_doctor')));
         $canManageObservations = $isAdmin || ($user && $user->can('manage nicu delivery observations'));
+        $pediatricDoctors = $this->loadSelectablePediatricDoctors();
 
         return view('nicu.observations.index', compact(
             'activeObservations',
@@ -119,8 +121,41 @@ class NicuDeliveryObservationController extends Controller
             'observationSettings',
             'stats',
             'canManageSettings',
-            'canManageObservations'
+            'canManageObservations',
+            'pediatricDoctors'
         ));
+    }
+
+    /**
+     * تحميل قائمة الأطباء للاختيار مع تقديم أطباء الأطفال والخدج أولاً.
+     */
+    protected function loadSelectablePediatricDoctors(): array
+    {
+        $doctors = Doctor::with(['user.roles', 'department'])
+            ->where('is_active', true)
+            ->get()
+            ->sortBy(fn (Doctor $doc) => $doc->user?->name ?? $doc->full_name ?? '');
+
+        $pediatrics = collect();
+        $others = collect();
+
+        foreach ($doctors as $doc) {
+            $spec = mb_strtolower((string) ($doc->specialization ?? ''));
+            $dept = mb_strtolower((string) ($doc->department?->name ?? ''));
+            $hasNicuRole = $doc->user?->hasRole('nicu_doctor') ?? false;
+
+            if ($hasNicuRole || str_contains($spec, 'طفال') || str_contains($spec, 'خدج') || str_contains($spec, 'pediat')
+                || str_contains($dept, 'طفال') || str_contains($dept, 'خدج')) {
+                $pediatrics->push($doc);
+            } else {
+                $others->push($doc);
+            }
+        }
+
+        return [
+            'pediatrics' => $pediatrics->values(),
+            'others' => $others->values(),
+        ];
     }
 
     /**
@@ -206,6 +241,7 @@ class NicuDeliveryObservationController extends Controller
                 'observation_fee' => $config['is_billable'] ? $config['fee'] : 0,
                 'payment_status' => ($config['is_billable'] && $config['fee'] > 0) ? 'pending' : 'free',
                 'nicu_doctor_id' => $user?->hasRole('nicu_doctor') ? $user->id : null,
+                'pediatric_doctor_id' => $user?->hasRole('nicu_doctor') ? $user->doctor?->id : null,
                 'nicu_doctor_name' => $user?->hasRole('nicu_doctor') ? $user->name : null,
                 'created_by' => $user?->id,
             ]);
@@ -243,6 +279,7 @@ class NicuDeliveryObservationController extends Controller
             'baby_gender' => 'nullable|string|max:30',
             'baby_weight_kg' => 'nullable|numeric|min:0.2|max:10',
             'requesting_doctor_name' => 'nullable|string|max:255',
+            'pediatric_doctor_id' => 'nullable|exists:doctors,id',
             'department_name' => 'nullable|string|max:255',
             'delivery_note' => 'nullable|string',
         ]);
@@ -259,8 +296,19 @@ class NicuDeliveryObservationController extends Controller
 
         $config = NicuSetting::observationConfig();
         $user = auth()->user();
+        $selectedPedDoc = ! empty($validated['pediatric_doctor_id'])
+            ? Doctor::with('user')->find($validated['pediatric_doctor_id'])
+            : ($user?->hasRole('nicu_doctor') ? $user->doctor()->with('user')->first() : null);
 
-        $observation = DB::transaction(function () use ($validated, $patient, $motherName, $count, $caseOfDelivery, $config, $user) {
+        $linkedSurgeryId = null;
+        if ($patient) {
+            $linkedSurgeryId = Surgery::where('patient_id', $patient->id)
+                ->whereBetween('scheduled_date', [now()->subDays(2)->toDateString(), now()->addDays(2)->toDateString()])
+                ->latest('id')
+                ->value('id');
+        }
+
+        $observation = DB::transaction(function () use ($validated, $patient, $motherName, $count, $caseOfDelivery, $config, $user, $selectedPedDoc, $linkedSurgeryId) {
             $ageGender = null;
             if ($patient && $patient->age !== null) {
                 $ageGender = $patient->age.'F';
@@ -268,15 +316,18 @@ class NicuDeliveryObservationController extends Controller
 
             $deliveryDate = $validated['delivery_date'] ?? now()->toDateString();
             $deliveryTime = $validated['delivery_time'] ?? now()->format('h:i a');
+            $pedDocName = $selectedPedDoc ? ($selectedPedDoc->user?->name ?? $selectedPedDoc->full_name) : null;
+            $reqDocName = trim((string) ($validated['requesting_doctor_name'] ?? '')) ?: $pedDocName;
 
             $obs = NicuDeliveryObservation::create([
+                'surgery_id' => $linkedSurgeryId,
                 'patient_id' => $patient?->id,
                 'mother_name' => $motherName,
                 'mother_age_gender' => $ageGender,
                 'mother_birth_date' => $patient?->date_of_birth,
                 'reference_date' => $deliveryDate,
                 'department_name' => $validated['department_name'] ?? 'صالة الولادة الطبيعية',
-                'requesting_doctor_name' => $validated['requesting_doctor_name'] ?? null,
+                'requesting_doctor_name' => $reqDocName,
                 'report_type' => 'Obstetrics Case Sheet',
                 'stay_type' => 'In Patient',
                 'admission_date' => $deliveryDate,
@@ -285,7 +336,7 @@ class NicuDeliveryObservationController extends Controller
                 'delivery_time' => $deliveryTime,
                 'case_of_delivery' => $caseOfDelivery,
                 'no_of_borns' => $count,
-                'surgeon_name' => $validated['requesting_doctor_name'] ?? null,
+                'surgeon_name' => $reqDocName,
                 'delivery_note' => $validated['delivery_note'] ?? $deliveryTime,
                 'started_at' => now(),
                 'target_duration_minutes' => $config['duration_minutes'],
@@ -293,8 +344,9 @@ class NicuDeliveryObservationController extends Controller
                 'is_billable' => $config['is_billable'],
                 'observation_fee' => $config['is_billable'] ? $config['fee'] : 0,
                 'payment_status' => ($config['is_billable'] && $config['fee'] > 0) ? 'pending' : 'free',
-                'nicu_doctor_id' => $user?->hasRole('nicu_doctor') ? $user->id : null,
-                'nicu_doctor_name' => $user?->hasRole('nicu_doctor') ? $user->name : null,
+                'nicu_doctor_id' => $selectedPedDoc?->user_id ?? ($user?->hasRole('nicu_doctor') ? $user->id : null),
+                'pediatric_doctor_id' => $selectedPedDoc?->id,
+                'nicu_doctor_name' => $pedDocName ?? ($user?->hasRole('nicu_doctor') ? $user->name : null),
                 'created_by' => $user?->id,
             ]);
 
@@ -333,6 +385,7 @@ class NicuDeliveryObservationController extends Controller
             'surgery.patient.user',
             'patient.user',
             'nicuDoctor',
+            'pediatricDoctor.user',
             'handedOverBy',
             'signedFormUploadedBy',
         ]);
@@ -342,6 +395,7 @@ class NicuDeliveryObservationController extends Controller
         $nicuDoctors = User::whereHas('roles', function ($q) {
             $q->whereIn('name', ['nicu_doctor', 'doctor', 'admin']);
         })->orderBy('name')->get();
+        $pediatricDoctors = $this->loadSelectablePediatricDoctors();
 
         $quickTreatments = [
             ['generic_name' => 'Phytomenadione (Vitamin K1)', 'brand_name' => 'Konakion 1 mg IM', 'frequency' => 'Stat once after birth'],
@@ -353,6 +407,7 @@ class NicuDeliveryObservationController extends Controller
             'observation',
             'config',
             'nicuDoctors',
+            'pediatricDoctors',
             'quickTreatments'
         ));
     }
@@ -387,6 +442,7 @@ class NicuDeliveryObservationController extends Controller
             'history_of_illness' => 'nullable|string',
             'delivery_note' => 'nullable|string',
             'nicu_doctor_id' => 'nullable|exists:users,id',
+            'pediatric_doctor_id' => 'nullable|exists:doctors,id',
             'nicu_doctor_name' => 'nullable|string|max:255',
             'treatments' => 'nullable|array',
             'treatments.*.generic_name' => 'nullable|string|max:255',
@@ -412,9 +468,17 @@ class NicuDeliveryObservationController extends Controller
                 ->values()
                 ->all();
 
-            $doctorName = trim((string) ($validated['nicu_doctor_name'] ?? ''));
-            if ($doctorName === '' && ! empty($validated['nicu_doctor_id'])) {
-                $doctorName = User::find($validated['nicu_doctor_id'])?->name ?? '';
+            $selectedPedDoc = ! empty($validated['pediatric_doctor_id'])
+                ? Doctor::with('user')->find($validated['pediatric_doctor_id'])
+                : null;
+
+            $nicuUserId = $selectedPedDoc?->user_id ?? ($validated['nicu_doctor_id'] ?? null);
+            $doctorName = $selectedPedDoc
+                ? ($selectedPedDoc->user?->name ?? $selectedPedDoc->full_name ?? '')
+                : trim((string) ($validated['nicu_doctor_name'] ?? ''));
+
+            if ($doctorName === '' && $nicuUserId) {
+                $doctorName = User::find($nicuUserId)?->name ?? '';
             }
 
             $submittedBabies = collect($validated['babies']);
@@ -483,7 +547,8 @@ class NicuDeliveryObservationController extends Controller
                 'assessment' => $validated['assessment'] ?? null,
                 'history_of_illness' => $validated['history_of_illness'] ?? null,
                 'delivery_note' => $validated['delivery_note'] ?? null,
-                'nicu_doctor_id' => $validated['nicu_doctor_id'] ?? null,
+                'nicu_doctor_id' => $nicuUserId,
+                'pediatric_doctor_id' => $selectedPedDoc?->id,
                 'nicu_doctor_name' => $doctorName !== '' ? $doctorName : null,
                 'treatments' => $treatments,
             ]);

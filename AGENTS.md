@@ -56,6 +56,28 @@ Consult these files before making changes or proposing fixes:
 - Validate Laravel-specific changes with `php artisan test` or `composer test` when appropriate.
 - When working on permissions or role-related logic, search for `spatie/laravel-permission`, `RolesAndPermissionsSeeder`, and `permission:cache-reset`.
 
+## Session log (2026-12-10 — المرحلة 370: شيتات تقسيم مستقلة للخدمات المتفرقة (PCA / إنعاش طفل) + اختيار طبيب الأطفال من القاعدة)
+
+### Done
+- إضافة `hospital_extra_services.requires_settlement_split` (زر في `/admin/extra-services`)، و`surgery_settlements.surgery_extra_service_id`، و`nicu_delivery_observations.pediatric_doctor_id` (migration `2026_12_10_170000`).
+- `AccountantController` (review/settle/posting/postJournal/reopen/print) يدعم `extra_id` لشيت مستقل لكل خدمة؛ ترحيل قيد متوازن مستقل عبر `FinancialRoutingService` مع حساب `RevenueMapping`؛ `HospitalRevenueCatalogService` يستثني الخدمات المقسّمة من التفكيك التلقائي لمنع الخصم المزدوج من `2326111`.
+- `StaffSettlementController`: مفاتيح بلا تصادم (`surgery_extra_srv_doc`, `surgery_anesthesia_extra_srv`, `surgery_assistant_extra_srv`).
+- عرض السعر الأصلي للمتفرقات المشمولة بالباقة واستقطاعه من أجور العملية (`original_catalog_price`, `effective_deductible_amount`).
+- `/nicu/observations`: اختيار طبيب الأطفال من جدول الأطباء وربط المعاينة بالعملية وتعبئته تلقائياً بشيت إنعاش طفل.
+- الجودة: `SurgeryExtraServiceSplitSheetsTest` + اختبارات الشيت/محاسبة الكوادر (25 passed)، Pint، view:cache. لم يتم `git push`.
+
+## Session log (2026-12-10 — المرحلة 369: تقارير الاستشارية والطوارئ بالمتفرقات + سجل وإحصائيات الولادات والتواصل مع الأهل Outpatient/Emergency Medical Reports with Misc Cashier Fee Gating & Statistics Births Registry with Family Contact Tracking)
+
+### Done
+- **تقارير الاستشارية والطوارئ ([OutpatientEmergencyReportController.php](file:///c:/get/hospital-system/app/Http/Controllers/Statistics/OutpatientEmergencyReportController.php), [OutpatientEmergencyReportService.php](file:///c:/get/hospital-system/app/Services/Statistics/OutpatientEmergencyReportService.php), [outpatient-report/index.blade.php](file:///c:/get/hospital-system/resources/views/statistics/outpatient-report/index.blade.php), [outpatient-report/print.blade.php](file:///c:/get/hospital-system/resources/views/statistics/outpatient-report/print.blade.php), [app.blade.php](file:///c:/get/hospital-system/resources/views/layouts/app.blade.php), [statistics/index.blade.php](file:///c:/get/hospital-system/resources/views/statistics/index.blade.php))**:
+  * إضافة الرابط الفرعي `تقارير الاستشارية والطوارئ` تحت `التقارير الطبية` في السايدبار وفي بوابة `/statistics`، مع صياغة تلقائية حسب الجنس والعيادة وحساب اليوم بالعربي واختيار الطبيب واختصاصه من النظام وطباعة A4 بتوقيع واحد لـ `مدير المستشفى` وQR التحقق.
+- **مسار المتفرقات بين الكاشير الأرضي وإحصاء السرداب ([CashierController.php](file:///c:/get/hospital-system/app/Http/Controllers/CashierController.php), [cashier/index.blade.php](file:///c:/get/hospital-system/resources/views/cashier/index.blade.php), [cashier/surgeries/index.blade.php](file:///c:/get/hospital-system/resources/views/cashier/surgeries/index.blade.php), [StatisticsCashierRequestController.php](file:///c:/get/hospital-system/app/Http/Controllers/Statistics/StatisticsCashierRequestController.php))**:
+  * إضافة تبويب `المتفرقات والتقارير` في الكاشير الرئيسي لإصدار وقبض وصل `تقرير الاستشارية والطوارئ` (`outpatient_emergency`) مباشرة مع إتاحة إرسال الطلب من الإحصاء عند عدم التسديد وقصر الطباعة على وجود وصل مدفوع.
+- **سجل وإحصائيات الولادات والتواصل مع الأهل ([2026_12_10_120000_create_statistics_birth_followups_table.php](file:///c:/get/hospital-system/database/migrations/2026_12_10_120000_create_statistics_birth_followups_table.php), [StatisticsBirthFollowup.php](file:///c:/get/hospital-system/app/Models/StatisticsBirthFollowup.php), [BirthsRegistryService.php](file:///c:/get/hospital-system/app/Services/Statistics/BirthsRegistryService.php), [BirthsReportController.php](file:///c:/get/hospital-system/app/Http/Controllers/Statistics/BirthsReportController.php), [BirthsRegistryExport.php](file:///c:/get/hospital-system/app/Exports/Statistics/BirthsRegistryExport.php), [births/index.blade.php](file:///c:/get/hospital-system/resources/views/statistics/births/index.blade.php), [births/print.blade.php](file:///c:/get/hospital-system/resources/views/statistics/births/print.blade.php), [RoleManagementController.php](file:///c:/get/hospital-system/app/Http/Controllers/RoleManagementController.php))**:
+  * عدّ موحّد للولادات والمواليد بدون تكرار مع تجميع هواتف الأم والأهل والمستلم وتوثيق حالة التواصل وطباعة A4 وتصدير Excel.
+- **ضمان الجودة ([OutpatientEmergencyReportTest.php](file:///c:/get/hospital-system/tests/Feature/OutpatientEmergencyReportTest.php), [StatisticsBirthsRegistryTest.php](file:///c:/get/hospital-system/tests/Feature/StatisticsBirthsRegistryTest.php))**:
+  * اجتياز جميع الاختبارات (`13 passed, 157 assertions`)، فحص `Laravel Pint` (`PASS`, 19 files)، و`php artisan view:cache; php artisan view:clear`.
+
 ## Session log (2026-12-08 — المرحلة 368: تعديل أسعار خدمات العمليات بملاحظة إجبارية، توحيد تقويم غرف الرقود، مسار كاشير ← إحصاء وتفصيل كشف الحساب، أطباء الأطفال بالخدمات الإضافية، والتوليد التلقائي لقوالب العمليات Per-Service Price Overrides with Mandatory Reasons, Bed Reservation Room Calendar, Cashier-to-Statistics Report Flow & Itemized Print, Pediatrician Extra-Service Selector, and Operative Template Auto-Seed)
 
 ### Done

@@ -30,6 +30,8 @@
                     شيت محاسبة وتصفية العملية الجراحية #{{ $surgery->id }}
                     @if($activeAdditionalOp)
                         <span class="badge bg-info text-dark fs-6 ms-1">العملية الإضافية #{{ $activeAdditionalOp->id }}</span>
+                    @elseif($activeExtraService)
+                        <span class="badge bg-info text-dark fs-6 ms-1">شيت خدمة: {{ $activeExtraService->name ?: ($activeExtraService->service?->name ?? 'متفرقة') }}</span>
                     @endif
                 </h3>
                 @if($settlement)
@@ -55,10 +57,10 @@
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0 flex-wrap">
             @if($settlement)
-                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" class="btn btn-primary shadow-sm fw-bold">
+                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id, 'extra_id' => $activeExtraService?->id])) }}" class="btn btn-primary shadow-sm fw-bold">
                     <i class="fas fa-book-journal-whills me-1"></i> واجهة الترحيل الحسابي
                 </a>
-                <a href="{{ route('accountant.surgeries.print_sheet', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
+                <a href="{{ route('accountant.surgeries.print_sheet', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id, 'extra_id' => $activeExtraService?->id])) }}" target="_blank" class="btn btn-outline-dark shadow-sm">
                     <i class="fas fa-print me-1"></i> طباعة شيت التصفية
                 </a>
             @endif
@@ -66,6 +68,7 @@
                 <form method="POST" action="{{ route('accountant.surgeries.reopen', $surgery->id) }}" class="d-inline" onsubmit="return confirm('هل أنت متأكد من إعادة فتح شيت التصفية لإعادة التقسيم والتعديل؟');">
                     @csrf
                     <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
+                    <input type="hidden" name="surgery_extra_service_id" value="{{ $activeExtraService?->id }}">
                     <button type="submit" class="btn btn-outline-danger shadow-sm fw-bold">
                         <i class="fas fa-unlock me-1"></i> إعادة فتح التقسيم للتعديل
                     </button>
@@ -77,15 +80,22 @@
         </div>
     </div>
 
-    @if($surgery->additionalOperations->isNotEmpty())
-    <!-- 🔀 شريط التبديل والدمج بين العمليات الجراحية داخل نفس الحجز -->
+    @if($surgery->additionalOperations->isNotEmpty() || $splittableExtraServices->isNotEmpty())
+    <!-- 🔀 شريط التبديل والدمج بين العمليات الجراحية وشيتات الخدمات المتفرقة المستقلة داخل نفس الحجز -->
     <div class="card border-primary border-opacity-25 shadow-sm rounded-3 mb-3 bg-light">
         <div class="card-body p-2">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
                 <div class="small fw-bold text-muted">
-                    <i class="fas fa-layer-group text-primary me-1"></i> يحتوي هذا الحجز على {{ $surgery->additionalOperations->count() + 1 }} عمليات (الإجمالي: <span class="text-primary">{{ number_format($combinedSurgeriesFee, 0) }} د.ع</span>) — اختر أسلوب التقسيم:
+                    <i class="fas fa-layer-group text-primary me-1"></i>
+                    يحتوي هذا الحجز على {{ 1 + $surgery->additionalOperations->count() + $splittableExtraServices->count() }} شيتات تقسيم مستقلة
+                    @if($surgery->additionalOperations->isNotEmpty())
+                        (العمليات: <span class="text-primary">{{ number_format($combinedSurgeriesFee, 0) }} د.ع</span>)
+                    @endif
+                    @if($splittableExtraServices->isNotEmpty())
+                        | خدمات مستقلة: <span class="text-info-emphasis">{{ number_format($splittableExtrasPaidTotal, 0) }} د.ع</span>
+                    @endif
                 </div>
-                @if(!$activeAdditionalOp && !$isLocked)
+                @if(!$activeAdditionalOp && !$activeExtraService && $surgery->additionalOperations->isNotEmpty() && !$isLocked)
                     <div class="d-flex gap-2">
                         @if($combineOps)
                             <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'combine_ops' => 0]) }}" class="btn btn-xs btn-outline-secondary fw-bold">
@@ -100,16 +110,16 @@
                 @endif
             </div>
             <div class="row g-2">
-                <div class="col-md-6">
+                <div class="col-md-6 col-xl-4">
                     <a href="{{ route('accountant.surgeries.review', $surgery->id) }}"
-                       class="btn w-100 text-start p-2 border {{ ! $activeAdditionalOp ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
+                       class="btn w-100 text-start p-2 border {{ (! $activeAdditionalOp && ! $activeExtraService) ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="fw-bold"><i class="fas fa-procedures me-1"></i> {{ $combineOps ? 'شيت موحد (الأساسية + الإضافية):' : 'العملية الأولى (الأساسية):' }} {{ $surgery->surgery_type }}</span>
                             <span class="badge {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'bg-success' : 'bg-info text-dark') : 'bg-warning text-dark' }}">
                                 {{ $surgery->settlement ? ($surgery->settlement->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
                             </span>
                         </div>
-                        <div class="small mt-1 {{ ! $activeAdditionalOp ? 'text-white-50' : 'text-muted' }}">
+                        <div class="small mt-1 {{ (! $activeAdditionalOp && ! $activeExtraService) ? 'text-white-50' : 'text-muted' }}">
                             التسعيرة: {{ number_format((float) $surgery->surgery_fee, 0) }} د.ع
                             @if($combineOps)
                                 | المدمج بالشيت: {{ number_format($registeredSurgeryFee, 0) }} د.ع
@@ -124,7 +134,7 @@
                         $isIncludedInPrimary = in_array((int) $addOpItem->id, $primaryIncludedOpIds ?? [], true) || ($combineOps && in_array((int) $addOpItem->id, $includedAdditionalOpIds ?? [], true));
                         $isAddCash = ($addOpItem->coverage_type === 'cash');
                     @endphp
-                    <div class="col-md-6">
+                    <div class="col-md-6 col-xl-4">
                         <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'op_id' => $addOpItem->id]) }}"
                            class="btn w-100 text-start p-2 border {{ $isThisActive ? 'btn-primary text-white shadow-sm' : 'btn-white bg-white text-dark' }}">
                             <div class="d-flex justify-content-between align-items-center">
@@ -139,9 +149,42 @@
                         </a>
                     </div>
                 @endforeach
+                @foreach($splittableExtraServices as $esItem)
+                    @php
+                        $isThisEsActive = $activeExtraService && (int) $activeExtraService->id === (int) $esItem->id;
+                        $esSettled = $esItem->settlement;
+                        $esName = $esItem->name ?: ($esItem->service?->name ?? 'خدمة متفرقة');
+                    @endphp
+                    <div class="col-md-6 col-xl-4">
+                        <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'extra_id' => $esItem->id]) }}"
+                           class="btn w-100 text-start p-2 border {{ $isThisEsActive ? 'btn-info text-dark shadow-sm border-info' : 'btn-white bg-white text-dark' }}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold"><i class="fas fa-columns me-1"></i> شيت خدمة: {{ $esName }}</span>
+                                <span class="badge {{ $esSettled ? ($esSettled->status === 'posted' ? 'bg-success' : 'bg-primary') : 'bg-warning text-dark' }}">
+                                    {{ $esSettled ? ($esSettled->status === 'posted' ? 'مرحلة' : 'مقسمة') : 'بانتظار التقسيم' }}
+                                </span>
+                            </div>
+                            <div class="small mt-1 {{ $isThisEsActive ? 'text-dark' : 'text-muted' }}">
+                                المبلغ المسدد: {{ number_format((float) $esItem->actual_paid_amount, 0) }} د.ع | شيت تقسيم مستقل
+                            </div>
+                        </a>
+                    </div>
+                @endforeach
             </div>
         </div>
     </div>
+    @endif
+
+    @if($pediatricObservationDoctor)
+        <div class="alert alert-info border-0 shadow-sm py-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <i class="fas fa-baby me-1 text-info-emphasis"></i>
+                <strong>طبيب الأطفال المسجل من معاينة الخدج (#{{ $pediatricObservationDoctor['observation_id'] }}):</strong>
+                <span class="badge bg-info text-dark ms-1">{{ $pediatricObservationDoctor['name'] }}</span>
+                <span class="small text-muted ms-1">({{ $pediatricObservationDoctor['specialization'] }})</span>
+            </div>
+            <span class="small text-muted">يُقترح تلقائياً عند فتح شيت خدمة متفرقة تخص الأطفال / إنعاش طفل.</span>
+        </div>
     @endif
 
     <!-- 🌟 HERO SURGERY & INSURANCE BANNER (تكبير نوع العملية، سجل التبديل، العمليتين، الأجهزة، والصالة) -->
@@ -387,9 +430,12 @@
                 </div>
                 <div class="col-md-3">
                     <div class="p-2 border rounded bg-warning bg-opacity-10 text-center">
-                        <small class="text-muted d-block fw-bold">المستلم بالكاشير (شامل المنفصل)</small>
+                        <small class="text-muted d-block fw-bold">{{ $isExtraServiceSheet ? 'المبلغ المسدد للخدمة' : 'المستلم بالكاشير (للشيت النشط)' }}</small>
                         <span class="fs-4 fw-bold text-dark font-monospace" id="header_paid_display">{{ number_format($totalPaidInCashier) }}</span>
                         <small class="text-muted">د.ع</small>
+                        @if(! $activeAdditionalOp && ! $activeExtraService && ($splittableExtrasPaidTotal ?? 0) > 0)
+                            <div class="small text-info-emphasis mt-1">مفصول لشيتات مستقلة: {{ number_format($splittableExtrasPaidTotal, 0) }} د.ع</div>
+                        @endif
                     </div>
                 </div>
                 <div class="col-md-3">
@@ -417,12 +463,37 @@
     <form method="POST" action="{{ route('accountant.surgeries.settle', $surgery->id) }}" id="settlementForm" onsubmit="return confirmSettlementBalance();">
         @csrf
         <input type="hidden" name="additional_operation_id" value="{{ $activeAdditionalOp?->id }}">
+        <input type="hidden" name="surgery_extra_service_id" value="{{ $activeExtraService?->id }}">
         <input type="hidden" name="total_duration_minutes" value="{{ $durationMinutes }}">
         @if($combineOps && ! empty($includedAdditionalOpIds))
             @foreach($includedAdditionalOpIds as $incOpId)
                 <input type="hidden" name="included_additional_op_ids[]" value="{{ $incOpId }}">
             @endforeach
         @endif
+
+        @php
+            $sheetSurgeonId = $surgery->doctor_id;
+            $sheetSurgeonName = $surgery->doctor?->user?->name ?? $surgery->surgeon_name;
+            $sheetAnesthId = $surgery->anesthesiologist_id;
+            $sheetAnesthName = $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name;
+
+            if ($isExtraServiceSheet) {
+                $esTitleLower = mb_strtolower((string) ($activeExtraService->name ?: ($activeExtraService->service?->name ?? '')));
+                $isPediatricEs = str_contains($esTitleLower, 'طفل') || str_contains($esTitleLower, 'خدج') || str_contains($esTitleLower, 'وليد') || str_contains($esTitleLower, 'انعاش') || str_contains($esTitleLower, 'إنعاش');
+
+                if ($settlement) {
+                    $sheetSurgeonId = $settlement->surgeon_id;
+                    $sheetSurgeonName = $settlement->surgeon?->user?->name ?? $settlement->surgeon?->name ?? '';
+                    $sheetAnesthId = $settlement->anesthesiologist_id;
+                    $sheetAnesthName = $settlement->anesthesiologist?->user?->name ?? $settlement->anesthesiologist?->name ?? '';
+                } else {
+                    $sheetSurgeonId = ($isPediatricEs && ! empty($pediatricObservationDoctor['doctor_id'])) ? $pediatricObservationDoctor['doctor_id'] : null;
+                    $sheetSurgeonName = ($isPediatricEs && ! empty($pediatricObservationDoctor['name'])) ? $pediatricObservationDoctor['name'] : '';
+                    $sheetAnesthId = str_contains($esTitleLower, 'pca') ? $surgery->anesthesiologist_id : null;
+                    $sheetAnesthName = str_contains($esTitleLower, 'pca') ? ($surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name ?? '') : '';
+                }
+            }
+        @endphp
 
         <!-- 1. Operative Header Card (بيانات الكادر، التخدير، المساعدين مع البحث اللحظي) -->
         <div class="card border-0 shadow-sm rounded-3 mb-3">
@@ -437,19 +508,19 @@
             <div class="card-body p-3 bg-light bg-opacity-25">
                 <div class="row g-3">
                     <!-- الطبيب الجراح (بحث فوري ذكي) -->
-                    <!-- الطبيب الجراح (بحث فوري ذكي) -->
+                    <!-- الطبيب الجراح / الطبيب المسؤول (بحث فوري ذكي) -->
                     <div class="col-md-4 position-relative">
                         <label class="form-label small fw-bold text-danger mb-1">
-                            <i class="fas fa-stethoscope me-1"></i> الطبيب الجراح <span class="text-danger">*</span>
+                            <i class="fas fa-stethoscope me-1"></i> {{ $isExtraServiceSheet ? 'الطبيب المسؤول (مثل طبيب الأطفال)' : 'الطبيب الجراح' }} <span class="text-danger">*</span>
                             <small class="text-muted fw-normal">(بحث فوري ذكي)</small>
                         </label>
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-white border-danger"><i class="fas fa-search text-danger"></i></span>
                             <input type="text" id="surgeon_search_input" class="form-control form-control-sm surgery-active-choice"
-                                   placeholder="ابحث باسم الجراح..." autocomplete="off"
-                                   value="{{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}"
+                                   placeholder="ابحث باسم الطبيب..." autocomplete="off"
+                                   value="{{ $sheetSurgeonName }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
-                            <input type="hidden" name="surgeon_id" id="surgeon_id" value="{{ old('surgeon_id', $surgery->doctor_id) }}">
+                            <input type="hidden" name="surgeon_id" id="surgeon_id" value="{{ old('surgeon_id', $sheetSurgeonId) }}">
                         </div>
                         <div id="surgeon_dropdown" class="dropdown-menu shadow border-0 w-100 mt-1" style="max-height: 220px; overflow-y: auto; display: none;">
                             @foreach($allDoctors as $doc)
@@ -474,9 +545,9 @@
                             <span class="input-group-text bg-white border-danger"><i class="fas fa-search text-danger"></i></span>
                             <input type="text" id="anesthesia_search_input" class="form-control form-control-sm surgery-active-choice"
                                    placeholder="ابحث باسم طبيب التخدير..." autocomplete="off"
-                                   value="{{ $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name }}"
+                                   value="{{ $sheetAnesthName }}"
                                    {{ $isLocked ? 'readonly' : '' }}>
-                            <input type="hidden" name="anesthesiologist_id" id="anesthesiologist_id" value="{{ old('anesthesiologist_id', $surgery->anesthesiologist_id) }}">
+                            <input type="hidden" name="anesthesiologist_id" id="anesthesiologist_id" value="{{ old('anesthesiologist_id', $sheetAnesthId) }}">
                         </div>
                         <div id="anesthesia_dropdown" class="dropdown-menu shadow border-0 w-100 mt-1" style="max-height: 220px; overflow-y: auto; display: none;">
                             <a href="javascript:void(0)" class="dropdown-item py-2 px-3 small text-muted anes-opt" data-id="" data-name="">
@@ -710,21 +781,21 @@
             // أجور العملية المسجلة هي المستهدفة بالتوزيع في الشيت المالي
             $defaultTotalPaid = $registeredSurgeryFee > 0 ? $registeredSurgeryFee : ($totalPaidInCashier > 0 ? $totalPaidInCashier : $totalSurgeryFee);
 
-            // الفحوصات والخدمات المشمولة بالباقة فقط تُقتطع افتراضياً من أتعاب العملية الجديدة؛ المنفصلة تُسدد خارج الشيت
-            $packageLabTotal = $activeAdditionalOp
+            // الفحوصات والخدمات المشمولة بالباقة فقط تُقتطع افتراضياً من أتعاب العملية؛ المنفصلة تُسدد خارج الشيت
+            $packageLabTotal = ($activeAdditionalOp || $isExtraServiceSheet)
                 ? 0.0
                 : (float) $surgery->labTests->where('is_package_included', true)->sum(
                     fn ($lt) => (float) (($lt->included_deductible_price ?? 0) > 0 ? $lt->included_deductible_price : ($lt->labTest?->price ?? 0))
                 );
-            $packageRadTotal = $activeAdditionalOp
+            $packageRadTotal = ($activeAdditionalOp || $isExtraServiceSheet)
                 ? 0.0
                 : (float) $surgery->radiologyTests->where('is_package_included', true)->sum(
                     fn ($rt) => (float) (($rt->included_deductible_price ?? 0) > 0 ? $rt->included_deductible_price : ($rt->radiologyType?->base_price ?? 0))
                 );
-            $packageExtraServicesTotal = $activeAdditionalOp
+            $packageExtraServicesTotal = ($activeAdditionalOp || $isExtraServiceSheet)
                 ? 0.0
                 : (float) $surgery->extraServices->where('is_package_included', true)->sum(
-                    fn ($es) => (float) (($es->included_deductible_price ?? 0) > 0 ? $es->included_deductible_price : (($es->total_amount ?? 0) > 0 ? $es->total_amount : ($es->price ?? 0)))
+                    fn ($es) => (float) $es->effective_deductible_amount
                 );
 
             if ($settlement) {
@@ -750,6 +821,27 @@
                 $savedExtraLineItems = $dist['extra_line_items'] ?? [];
                 $initOrFee = (float) $dist['or_fee'];
                 $initHospitalShare = (float) $dist['hospital_share'];
+            } elseif ($isExtraServiceSheet) {
+                $initSurgeonShare = 0;
+                $initAnesthesiaShare = 0;
+                $initAssistantShare = 0;
+                $initAnesAssistantShare = 0;
+                $initAttendantShare = 0;
+                $initDevicesCost = 0;
+                $initLabCost = 0;
+                $initRadCost = 0;
+                $initOrConsumables = 0;
+                $initOtherFees = 0;
+                $initRoomFee = 0;
+                $valHiBank = 0;
+                $valHiProfit = 0;
+                $valHiMisc = 0;
+                $valMoiFee = 0;
+                $savedCompanyCreditors = [];
+                $savedExtraStaff = [];
+                $savedExtraLineItems = [];
+                $initOrFee = 0;
+                $initHospitalShare = $defaultTotalPaid;
             } else {
                 $initSurgeonShare = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.45) : 0;
                 $initAnesthesiaShare = $defaultTotalPaid > 0 ? max(0, $defaultTotalPaid * 0.15) : 0;
@@ -835,7 +927,7 @@
                                     </div>
                                 </td>
                                 <td class="text-start ps-2" id="surgeon_account_display">
-                                    {{ $surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? 'الجراح' }}
+                                    {{ $sheetSurgeonName ?: ($isExtraServiceSheet ? 'الطبيب المسؤول (اختياري)' : 'الجراح') }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>{{ $orCostCenterText }}</td>
@@ -866,7 +958,7 @@
                                     </div>
                                 </td>
                                 <td class="text-start ps-2" id="anesthesia_account_display">
-                                    {{ $surgery->anesthesiologist?->user?->name ?? $surgery->anesthesiologist?->name ?? 'طبيب التخدير' }}
+                                    {{ $sheetAnesthName ?: 'طبيب التخدير' }}
                                 </td>
                                 <td><span class="badge bg-secondary font-monospace">232141</span></td>
                                 <td>{{ $orCostCenterText }}</td>
@@ -1286,8 +1378,14 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="text-start ps-2">إيرادات وخدمات طبية أخرى</td>
-                                <td><span class="badge bg-secondary font-monospace">431218</span></td>
+                                <td class="text-start ps-2">
+                                    {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? $extraServiceRevenueAccount->name.' (دليل الإيرادات)' : 'إيرادات وخدمات طبية أخرى' }}
+                                </td>
+                                <td>
+                                    <span class="badge {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? 'bg-info text-dark' : 'bg-secondary' }} font-monospace">
+                                        {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? $extraServiceRevenueAccount->code : '431218' }}
+                                    </span>
+                                </td>
                                 <td>{{ $orCostCenterText }}</td>
                                 <td>
                                     @if($surgery->extraServices->isNotEmpty())
@@ -1319,9 +1417,9 @@
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th>الخدمة الإضافية / المتفرقات</th>
-                                                        <th>السعر المسجل</th>
-                                                        <th>المسدد بالكاشير</th>
-                                                        <th>حالة الباقة والشمول</th>
+                                                        <th>السعر الأصلي (الدليل)</th>
+                                                        <th>المسدد / المستقطع</th>
+                                                        <th>حالة الباقة والتقسيم</th>
                                                         <th>حالة الدفع</th>
                                                     </tr>
                                                 </thead>
@@ -1329,15 +1427,26 @@
                                                     @foreach($surgery->extraServices as $extra)
                                                         <tr>
                                                             <td class="fw-bold">{{ $extra->name ?: ($extra->service?->name ?? 'خدمة كاشير إضافية') }}</td>
-                                                            <td>{{ number_format($extra->price) }} د.ع</td>
-                                                            <td class="text-success fw-bold">{{ number_format($extra->paid_amount) }} د.ع</td>
+                                                            <td class="font-monospace fw-bold text-primary">{{ number_format($extra->original_catalog_price) }} د.ع</td>
+                                                            <td class="font-monospace fw-bold {{ $extra->is_package_included ? 'text-danger' : 'text-success' }}">
+                                                                @if($extra->is_package_included)
+                                                                    مستقطع: {{ number_format($extra->effective_deductible_amount) }} د.ع
+                                                                @else
+                                                                    {{ number_format($extra->actual_paid_amount) }} د.ع
+                                                                @endif
+                                                            </td>
                                                             <td>
                                                                 @if($extra->is_package_included)
                                                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
                                                                         <i class="fas fa-exclamation-triangle me-1"></i> مشمولة بالباقة (استقطاع من العملية)
                                                                     </span>
+                                                                @elseif($extra->service?->requires_settlement_split && $extra->actual_paid_amount > 0)
+                                                                    <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'extra_id' => $extra->id]) }}"
+                                                                       class="badge bg-info text-dark text-decoration-none">
+                                                                        <i class="fas fa-columns me-1"></i> شيت تقسيم مستقل (افتح الشيت)
+                                                                    </a>
                                                                 @else
-                                                                    <span class="badge bg-secondary-subtle text-secondary border">منفصلة (تُسدد بحساب مستقل)</span>
+                                                                    <span class="badge bg-secondary-subtle text-secondary border">منفصلة (تُسدد بحساب مستقل) — ترحيل مباشر</span>
                                                                 @endif
                                                             </td>
                                                             <td>
@@ -1574,8 +1683,14 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="text-start ps-2">إيرادات وخدمات طبية أخرى</td>
-                                <td><span class="badge bg-secondary font-monospace">431218</span></td>
+                                <td class="text-start ps-2">
+                                    {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? $extraServiceRevenueAccount->name.' (دليل الإيرادات)' : 'إيرادات وخدمات طبية أخرى' }}
+                                </td>
+                                <td>
+                                    <span class="badge {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? 'bg-info text-dark' : 'bg-secondary' }} font-monospace">
+                                        {{ ($isExtraServiceSheet && $extraServiceRevenueAccount) ? $extraServiceRevenueAccount->code : '431218' }}
+                                    </span>
+                                </td>
                                 <td>{{ $orCostCenterText }}</td>
                                 <td class="text-muted fs-7">تسوية إضافية</td>
                                 <td>
@@ -1626,7 +1741,7 @@
                                     <i class="fas fa-save me-1"></i> حفظ واعتماد شيت التصفية والتقسيم
                                 </button>
                             @else
-                                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id])) }}" class="btn btn-primary px-4 shadow-sm fw-bold">
+                                <a href="{{ route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id, 'extra_id' => $activeExtraService?->id])) }}" class="btn btn-primary px-4 shadow-sm fw-bold">
                                     <i class="fas fa-arrow-left me-1"></i> الانتقال لواجهة الترحيل الحسابي
                                 </a>
                             @endif

@@ -9,6 +9,7 @@ use App\Models\Accounting\FiscalPeriod;
 use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\JournalEntry;
 use App\Models\Accounting\JournalEntryLine;
+use App\Models\Accounting\RevenueMapping;
 use App\Models\ConsultationRevenue;
 use App\Models\Doctor;
 use App\Models\DoctorDue;
@@ -1301,6 +1302,7 @@ class FinancialRoutingService
                 'surgery.labTests',
                 'surgery.radiologyTests',
                 'additionalOperation.surgicalOperation',
+                'extraService.service',
                 'surgeon.user',
                 'anesthesiologist.user',
             ]);
@@ -1338,22 +1340,48 @@ class FinancialRoutingService
                 ?? $orRevenueAcc;
             $otherRevenueAcc = Account::where('code', '431218')->first() ?? $orRevenueAcc;
 
+            $extraServiceHospitalAcc = $otherRevenueAcc;
+            $extraServiceCostCenterId = null;
+            if ($settlement->extraService) {
+                $hes = $settlement->extraService->service;
+                $revMap = RevenueMapping::resolveFor(
+                    'extra_service',
+                    $hes ? trim((string) ($hes->category ?: 'general')) : 'general',
+                    $hes ? (string) $hes->id : null
+                );
+                if ($revMap && $revMap->account) {
+                    $extraServiceHospitalAcc = $revMap->account;
+                }
+                $extraServiceCostCenterId = $revMap?->cost_center_id;
+            }
+
             $dist = $settlement->getNormalizedDistribution();
             $totalAmount = (float) $dist['total_amount'];
 
-            $surgeonDisplayName = $settlement->surgeon?->user?->name
-                ?? $settlement->surgeon?->name
-                ?? $surgery->doctor?->user?->name
-                ?? $surgery->surgeon_name
-                ?? 'الجراح';
-            $anesthDisplayName = $settlement->anesthesiologist?->user?->name
-                ?? $settlement->anesthesiologist?->name
-                ?? $surgery->anesthesiologist?->user?->name
-                ?? 'طبيب التخدير';
+            if ($settlement->extraService) {
+                $surgeonDisplayName = $settlement->surgeon?->user?->name
+                    ?? $settlement->surgeon?->name
+                    ?? 'الطبيب المسؤول';
+                $anesthDisplayName = $settlement->anesthesiologist?->user?->name
+                    ?? $settlement->anesthesiologist?->name
+                    ?? 'طبيب التخدير';
+                $extraTitle = $settlement->extraService->name ?: ($settlement->extraService->service?->name ?? 'خدمة متفرقة');
+                $opLabel = "خدمة: {$extraTitle} (شيت منفصل للعملية #{$surgery->id})";
+            } else {
+                $surgeonDisplayName = $settlement->surgeon?->user?->name
+                    ?? $settlement->surgeon?->name
+                    ?? $surgery->doctor?->user?->name
+                    ?? $surgery->surgeon_name
+                    ?? 'الجراح';
+                $anesthDisplayName = $settlement->anesthesiologist?->user?->name
+                    ?? $settlement->anesthesiologist?->name
+                    ?? $surgery->anesthesiologist?->user?->name
+                    ?? 'طبيب التخدير';
 
-            $opLabel = $settlement->additionalOperation?->surgicalOperation?->name
-                ? ($settlement->additionalOperation->surgicalOperation->name." (عملية إضافية ضمن #{$surgery->id})")
-                : ($surgery->surgery_type." (#{$surgery->id})");
+                $opLabel = $settlement->additionalOperation?->surgicalOperation?->name
+                    ? ($settlement->additionalOperation->surgicalOperation->name." (عملية إضافية ضمن #{$surgery->id})")
+                    : ($surgery->surgery_type." (#{$surgery->id})");
+            }
 
             $entry = JournalEntry::create([
                 'entry_number' => JournalEntry::generateEntryNumber(),
@@ -1723,11 +1751,13 @@ class FinancialRoutingService
             if ($dist['hospital_share'] > 0) {
                 $lastCreditLine = JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
-                    'account_id' => $otherRevenueAcc->id,
-                    'cost_center_id' => $orCostCenterId,
+                    'account_id' => $settlement->extraService ? $extraServiceHospitalAcc->id : $otherRevenueAcc->id,
+                    'cost_center_id' => $settlement->extraService ? ($extraServiceCostCenterId ?? $orCostCenterId) : $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => (float) $dist['hospital_share'],
-                    'description' => "إيرادات وتسويات أخرى للمستشفى عن العملية #{$surgery->id}",
+                    'description' => $settlement->extraService
+                        ? ('حصة المستشفى من خدمة ('.($settlement->extraService->name ?: ($settlement->extraService->service?->name ?? 'متفرقة')).") - عملية #{$surgery->id}")
+                        : "إيرادات وتسويات أخرى للمستشفى عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
                 $totalCreditAllocated += (float) $dist['hospital_share'];
@@ -1769,11 +1799,13 @@ class FinancialRoutingService
             if ($dist['or_fee'] <= 0 && $delta > 0.01) {
                 JournalEntryLine::create([
                     'journal_entry_id' => $entry->id,
-                    'account_id' => $orRevenueAcc->id,
-                    'cost_center_id' => $orCostCenterId,
+                    'account_id' => $settlement->extraService ? $extraServiceHospitalAcc->id : $orRevenueAcc->id,
+                    'cost_center_id' => $settlement->extraService ? ($extraServiceCostCenterId ?? $orCostCenterId) : $orCostCenterId,
                     'debit' => 0.00,
                     'credit' => $delta,
-                    'description' => "إيراد صالة العمليات وحصة المستشفى عن العملية #{$surgery->id}",
+                    'description' => $settlement->extraService
+                        ? ('متبقي إيراد خدمة ('.($settlement->extraService->name ?: ($settlement->extraService->service?->name ?? 'متفرقة')).") - عملية #{$surgery->id}")
+                        : "إيراد صالة العمليات وحصة المستشفى عن العملية #{$surgery->id}",
                     'patient_id' => $surgery->patient_id,
                 ]);
             } elseif (abs($delta) > 0 && abs($delta) < 0.05 && $lastCreditLine) {

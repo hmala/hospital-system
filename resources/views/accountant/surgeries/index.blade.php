@@ -234,6 +234,21 @@
                                                 @endforeach
                                             </div>
                                         @endif
+                                        @php
+                                            $rowSplitExtras = $surgery->extraServices->filter(fn ($es) => ! $es->is_package_included && $es->actual_paid_amount > 0 && ($es->service?->requires_settlement_split || $es->settlement));
+                                        @endphp
+                                        @if($rowSplitExtras->isNotEmpty())
+                                            <div class="mt-1 d-flex flex-column gap-1">
+                                                @foreach($rowSplitExtras as $esRow)
+                                                    <div class="d-flex align-items-center gap-1 flex-wrap small">
+                                                        <span class="badge bg-light text-dark border">+ خدمة: {{ $esRow->name ?: ($esRow->service?->name ?? 'متفرقة') }} ({{ number_format($esRow->actual_paid_amount, 0) }} د.ع)</span>
+                                                        <a href="{{ route('accountant.surgeries.review', ['surgery' => $surgery->id, 'extra_id' => $esRow->id]) }}" class="badge {{ $esRow->settlement ? 'bg-primary' : 'bg-warning text-dark' }} text-decoration-none">
+                                                            {{ $esRow->settlement ? ($esRow->settlement->status === 'posted' ? 'مرحلة' : 'تم تقسيمها') : 'شيت خدمة' }}
+                                                        </a>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                         <div class="text-muted small mt-1">
                                             <i class="far fa-calendar-alt me-1"></i>{{ $surgery->scheduled_date ? \Carbon\Carbon::parse($surgery->scheduled_date)->format('Y-m-d') : '-' }}
                                             @if($surgery->operationTheater)

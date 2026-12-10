@@ -2281,7 +2281,19 @@
                                     <i class="fas fa-file-medical-alt text-primary"></i><span class="fw-bold"> {{ __('التقارير الطبية') }}</span>
                                 </a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link ps-4 py-1 {{ request()->routeIs('statistics.outpatient-report.*') ? 'active' : '' }}" href="{{ route('statistics.outpatient-report.index') }}" style="font-size: 0.86rem;">
+                                    <i class="fas fa-stethoscope text-info"></i><span class="fw-semibold"> {{ __('تقارير الاستشارية والطوارئ') }}</span>
+                                </a>
+                            </li>
                             @endcan
+                            @canany(['view statistics births', 'view statistics reports'])
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs('statistics.births.*') ? 'active' : '' }}" href="{{ route('statistics.births.index') }}">
+                                    <i class="fas fa-baby text-danger"></i><span class="fw-bold"> {{ __('سجل وإحصائيات الولادات') }}</span>
+                                </a>
+                            </li>
+                            @endcanany
                             @can('view statistics daily surgeries')
                             <li class="nav-item">
                                 <a class="nav-link {{ request()->routeIs('statistics.daily-surgeries.*') ? 'active' : '' }}" href="{{ route('statistics.daily-surgeries.index') }}">

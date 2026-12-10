@@ -319,6 +319,7 @@ class StaffSettlementController extends Controller
             ->where('payment_status', '!=', 'refunded')
             ->whereHas('settlement', function ($q) {
                 $q->whereNull('additional_operation_id')
+                    ->whereNull('surgery_extra_service_id')
                     ->where('status', 'posted')
                     ->whereNotNull('journal_entry_id')
                     ->where('surgeon_share', '>', 0);
@@ -402,8 +403,41 @@ class StaffSettlementController extends Controller
             ]);
         }
 
+        // 1.2 شيتات الخدمات المتفرقة القابلة للتقسيم (مثل إنعاش طفل / PCA) كطبيب مسؤول
+        $extraServiceDocSettlements = SurgerySettlement::with(['surgery.patient.user', 'extraService.service'])
+            ->whereNotNull('surgery_extra_service_id')
+            ->where('surgeon_id', $doctor->id)
+            ->where('surgeon_share', '>', 0)
+            ->where('status', 'posted')
+            ->whereNotNull('journal_entry_id')
+            ->whereHas('surgery', fn ($q) => $q->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded'))
+            ->latest('id')
+            ->get();
+
+        foreach ($extraServiceDocSettlements as $esSt) {
+            $extraSrvId = (int) $esSt->surgery_extra_service_id;
+            $key = 'surgery_extra_srv_doc_'.$extraSrvId;
+            $settledItem = $settledMap->get($key);
+            $srvTitle = $esSt->extraService?->name ?: ($esSt->extraService?->service?->name ?? 'خدمة متفرقة');
+
+            $items->push([
+                'key' => $key,
+                'service_type' => 'surgery_extra_srv_doc',
+                'reference_id' => $extraSrvId,
+                'reference_number' => 'OP-'.$esSt->surgery_id.'-SRV-'.$extraSrvId,
+                'service_date' => $esSt->surgery?->operation_date ? Carbon::parse($esSt->surgery->operation_date)->toDateString() : $esSt->created_at->toDateString(),
+                'patient_name' => $esSt->surgery?->patient?->name ?? 'غير محدد',
+                'service_title' => 'خدمة متفرقة: '.$srvTitle.' (الطبيب المسؤول)',
+                'coverage_type' => 'cash',
+                'amount' => (float) $esSt->surgeon_share,
+                'is_settled' => (bool) $settledItem,
+                'settlement_number' => $settledItem?->settlement?->settlement_number,
+                'settled_at' => $settledItem?->settlement?->paid_at,
+            ]);
+        }
+
         // 2. العمليات الجراحية كطبيب تخدير (مقسمة ومرحلة فقط)
-        $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+        $anesthesiaSettlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation', 'extraService.service'])
             ->where('anesthesiologist_id', $doctor->id)
             ->where('anesthesiologist_share', '>', 0)
             ->where('status', 'posted')
@@ -413,14 +447,15 @@ class StaffSettlementController extends Controller
             ->get();
 
         foreach ($anesthesiaSettlements as $st) {
-            $isAdd = ! empty($st->additional_operation_id);
-            $sType = $isAdd ? 'surgery_anesthesia_add' : 'surgery_anesthesia';
-            $refId = $isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id;
+            $isExtraSrv = ! empty($st->surgery_extra_service_id);
+            $isAdd = ! $isExtraSrv && ! empty($st->additional_operation_id);
+            $sType = $isExtraSrv ? 'surgery_anesthesia_extra_srv' : ($isAdd ? 'surgery_anesthesia_add' : 'surgery_anesthesia');
+            $refId = $isExtraSrv ? (int) $st->surgery_extra_service_id : ($isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id);
             $key = $sType.'_'.$refId;
             $settledItem = $settledMap->get($key);
 
             $coverage = 'cash';
-            if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+            if ($isExtraSrv || ($isAdd && $st->additionalOperation?->coverage_type === 'cash')) {
                 $coverage = 'cash';
             } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
                 $coverage = 'health_insurance';
@@ -428,12 +463,14 @@ class StaffSettlementController extends Controller
                 $coverage = 'moi';
             }
 
-            $addTitle = $isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '';
+            $addTitle = $isExtraSrv
+                ? (' — خدمة ('.($st->extraService?->name ?: ($st->extraService?->service?->name ?? 'متفرقة')).')')
+                : ($isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '');
             $items->push([
                 'key' => $key,
                 'service_type' => $sType,
                 'reference_id' => $refId,
-                'reference_number' => $isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id),
+                'reference_number' => $isExtraSrv ? ('OP-'.$st->surgery_id.'-SRV-'.$refId) : ($isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id)),
                 'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
                 'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
                 'service_title' => 'أتعاب تخدير عن العملية #'.$st->surgery_id.$addTitle,
@@ -554,7 +591,7 @@ class StaffSettlementController extends Controller
     {
         $items = collect();
 
-        $settlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation'])
+        $settlements = SurgerySettlement::with(['surgery.patient.user', 'additionalOperation.surgicalOperation', 'extraService.service'])
             ->where('status', 'posted')
             ->whereNotNull('journal_entry_id')
             ->where(function ($q) use ($assistant) {
@@ -585,14 +622,15 @@ class StaffSettlementController extends Controller
                 continue;
             }
 
-            $isAdd = ! empty($st->additional_operation_id);
-            $sType = $isAdd ? 'surgery_assistant_add' : 'surgery_assistant';
-            $refId = $isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id;
+            $isExtraSrv = ! empty($st->surgery_extra_service_id);
+            $isAdd = ! $isExtraSrv && ! empty($st->additional_operation_id);
+            $sType = $isExtraSrv ? 'surgery_assistant_extra_srv' : ($isAdd ? 'surgery_assistant_add' : 'surgery_assistant');
+            $refId = $isExtraSrv ? (int) $st->surgery_extra_service_id : ($isAdd ? (int) $st->additional_operation_id : (int) $st->surgery_id);
             $key = $sType.'_'.$refId.'_'.$assistant->id;
             $settledItem = $settledMap->get($key);
 
             $coverage = 'cash';
-            if ($isAdd && $st->additionalOperation?->coverage_type === 'cash') {
+            if ($isExtraSrv || ($isAdd && $st->additionalOperation?->coverage_type === 'cash')) {
                 $coverage = 'cash';
             } elseif ($st->surgery?->insurance_type === 'hi' || $st->surgery?->insurance_type === 'health_insurance') {
                 $coverage = 'health_insurance';
@@ -600,12 +638,14 @@ class StaffSettlementController extends Controller
                 $coverage = 'moi';
             }
 
-            $addTitle = $isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '';
+            $addTitle = $isExtraSrv
+                ? (' — خدمة ('.($st->extraService?->name ?: ($st->extraService?->service?->name ?? 'متفرقة')).')')
+                : ($isAdd ? (' ('.$st->additionalOperation?->surgicalOperation?->name.')') : '');
             $items->push([
                 'key' => $key,
                 'service_type' => $sType,
                 'reference_id' => $refId,
-                'reference_number' => $isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id),
+                'reference_number' => $isExtraSrv ? ('OP-'.$st->surgery_id.'-SRV-'.$refId) : ($isAdd ? ('OP-'.$st->surgery_id.'-ADD-'.$refId) : ('OP-'.$st->surgery_id)),
                 'service_date' => $st->surgery?->operation_date ? Carbon::parse($st->surgery->operation_date)->toDateString() : $st->created_at->toDateString(),
                 'patient_name' => $st->surgery?->patient?->name ?? 'غير محدد',
                 'service_title' => "أتعاب ({$roleLabel}) عن العملية #{$st->surgery_id}{$addTitle}",
@@ -704,12 +744,19 @@ class StaffSettlementController extends Controller
             return (clone $query)
                 ->where('surgery_id', $referenceId)
                 ->whereNull('additional_operation_id')
+                ->whereNull('surgery_extra_service_id')
                 ->exists();
         }
 
         if ($serviceType === 'surgery_add_surgeon' || $serviceType === 'surgery_anesthesia_add' || $serviceType === 'surgery_assistant_add') {
             return (clone $query)
                 ->where('additional_operation_id', $referenceId)
+                ->exists();
+        }
+
+        if ($serviceType === 'surgery_extra_srv_doc' || $serviceType === 'surgery_anesthesia_extra_srv' || $serviceType === 'surgery_assistant_extra_srv') {
+            return (clone $query)
+                ->where('surgery_extra_service_id', $referenceId)
                 ->exists();
         }
 
@@ -739,6 +786,7 @@ class StaffSettlementController extends Controller
             })
             ->whereDoesntHave('settlement', function ($q) {
                 $q->whereNull('additional_operation_id')
+                    ->whereNull('surgery_extra_service_id')
                     ->where('status', 'posted')
                     ->whereNotNull('journal_entry_id');
             })
@@ -785,6 +833,7 @@ class StaffSettlementController extends Controller
                 'action_url' => route('accountant.surgeries.posting', array_filter([
                     'surgery' => $st->surgery_id,
                     'op_id' => $st->additional_operation_id,
+                    'extra_id' => $st->surgery_extra_service_id,
                 ])),
                 'action_label' => 'الذهاب للترحيل',
             ]);
@@ -819,6 +868,7 @@ class StaffSettlementController extends Controller
                 'action_url' => route('accountant.surgeries.posting', array_filter([
                     'surgery' => $st->surgery_id,
                     'op_id' => $st->additional_operation_id,
+                    'extra_id' => $st->surgery_extra_service_id,
                 ])),
                 'action_label' => 'الذهاب للترحيل',
             ])

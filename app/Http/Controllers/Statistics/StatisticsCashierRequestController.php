@@ -50,7 +50,7 @@ class StatisticsCashierRequestController extends Controller
         $validated = $request->validate([
             'patient_id' => 'required|exists:patients,id',
             'extra_service_id' => 'required|exists:hospital_extra_services,id',
-            'report_type' => 'required|in:medical_certificate,patient_account',
+            'report_type' => 'required|in:medical_certificate,patient_account,outpatient_emergency',
             'source_type' => 'nullable|string|max:30',
             'source_id' => 'nullable|integer',
             'from' => 'nullable|date',
@@ -85,9 +85,11 @@ class StatisticsCashierRequestController extends Controller
             ? (float) $validated['custom_amount']
             : (float) $service->default_price;
 
-        $reportLabel = $validated['report_type'] === 'medical_certificate'
-            ? 'التقرير الطبي (شهادة دخول وخروج)'
-            : 'قائمة حساب المرضى (العمليات)';
+        $reportLabel = match ($validated['report_type']) {
+            'medical_certificate' => 'التقرير الطبي (شهادة دخول وخروج)',
+            'outpatient_emergency' => 'تقرير الاستشارية والطوارئ',
+            default => 'قائمة حساب المرضى (العمليات)',
+        };
 
         $meta = array_filter([
             'report_type' => $validated['report_type'],
@@ -111,6 +113,14 @@ class StatisticsCashierRequestController extends Controller
             'notes' => json_encode($meta, JSON_UNESCAPED_UNICODE),
             'paid_at' => null,
         ]);
+
+        if ($validated['report_type'] === 'outpatient_emergency') {
+            return redirect()->route('statistics.outpatient-report.index', array_filter([
+                'patient_id' => $validated['patient_id'],
+                'source_type' => $validated['source_type'] ?? null,
+                'source_id' => $validated['source_id'] ?? null,
+            ]))->with('success', 'تم إرسال طلب الوصل إلى الكاشير (قسم المتفرقات) بنجاح بمبلغ '.number_format($amount, 0).' د.ع ('.$service->name.').');
+        }
 
         return redirect()->route('statistics.index')
             ->with('success', 'تم إرسال طلب الوصل إلى الكاشير بنجاح بمبلغ '.number_format($amount, 0).' د.ع ('.$service->name.').');

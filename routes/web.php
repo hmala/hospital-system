@@ -134,6 +134,9 @@ Route::get('/statistics/verify/medical-certificate', [\App\Http\Controllers\Stat
 Route::get('/statistics/verify/patient-account', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'verify'])
     ->middleware('signed')
     ->name('statistics.patient-account.verify');
+Route::get('/statistics/verify/outpatient-report', [\App\Http\Controllers\Statistics\OutpatientEmergencyReportController::class, 'verify'])
+    ->middleware('signed')
+    ->name('statistics.outpatient-report.verify');
 
 // التقرير الطبي العام المعتمد لنتائج المختبر (متاح للمريض عبر الواتساب برابط مشفر وآمن)
 Route::get('/lab/results/view/{request}', [\App\Http\Controllers\LabPublicReportController::class, 'view'])
@@ -896,6 +899,7 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('extra-services/{extraService}/quick-price', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'updateQuickPrice'])->name('extra-services.quick-price');
         Route::post('extra-services/{extraService}/toggle', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'toggle'])->name('extra-services.toggle');
         Route::post('extra-services/{extraService}/toggle-surgery', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'toggleSurgery'])->name('extra-services.toggle-surgery');
+        Route::post('extra-services/{extraService}/toggle-settlement-split', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'toggleSettlementSplit'])->name('extra-services.toggle-settlement-split');
         Route::delete('extra-services/{extraService}', [\App\Http\Controllers\Admin\HospitalExtraServiceController::class, 'destroy'])->name('extra-services.destroy');
     });
 
@@ -1627,9 +1631,9 @@ Route::prefix('accounting')->name('accounting.')->middleware(['auth'])->group(fu
 // قسم الإحصاء والتقارير الرسمية (معزول 100% — قراءة فقط)
 Route::prefix('statistics')
     ->name('statistics.')
-    ->middleware(['auth', 'permission:view statistics|view statistics reports|view statistics daily surgeries|view statistics icd10|view statistics emergency form'])
+    ->middleware(['auth', 'permission:view statistics|view statistics reports|view statistics daily surgeries|view statistics births|view statistics icd10|view statistics emergency form'])
     ->group(function () {
-        // الواجهة 1: التقارير الطبية (التقرير الطبي + كشف حساب المريض + طلب الكاشير)
+        // الواجهة 1: التقارير الطبية (التقرير الطبي + تقارير الاستشارية والطوارئ + كشف حساب المريض + طلب الكاشير)
         Route::middleware('permission:view statistics reports')->group(function () {
             Route::get('/', [\App\Http\Controllers\Statistics\StatisticsDashboardController::class, 'index'])->name('index');
             Route::get('/patients/search', [\App\Http\Controllers\Statistics\StatisticsDashboardController::class, 'searchPatients'])->name('patients.search');
@@ -1638,6 +1642,11 @@ Route::prefix('statistics')
             Route::get('/medical-certificate', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'index'])->name('medical-certificate.index');
             Route::get('/medical-certificate/episode/{sourceType}/{sourceId}', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'episode'])->name('medical-certificate.episode');
             Route::get('/medical-certificate/print', [\App\Http\Controllers\Statistics\MedicalCertificateController::class, 'print'])->name('medical-certificate.print');
+
+            // التقرير 1ب: تقارير الاستشارية والطوارئ
+            Route::get('/outpatient-report', [\App\Http\Controllers\Statistics\OutpatientEmergencyReportController::class, 'index'])->name('outpatient-report.index');
+            Route::get('/outpatient-report/episode/{sourceType}/{sourceId}', [\App\Http\Controllers\Statistics\OutpatientEmergencyReportController::class, 'episode'])->name('outpatient-report.episode');
+            Route::get('/outpatient-report/print', [\App\Http\Controllers\Statistics\OutpatientEmergencyReportController::class, 'print'])->name('outpatient-report.print');
 
             // التقرير 2: قائمة حساب المرضى
             Route::get('/patient-account', [\App\Http\Controllers\Statistics\PatientAccountStatementController::class, 'index'])->name('patient-account.index');
@@ -1664,6 +1673,19 @@ Route::prefix('statistics')
             Route::get('/daily-surgeries/export', [\App\Http\Controllers\Statistics\DailySurgeriesReportController::class, 'export'])
                 ->middleware('permission:export statistics')
                 ->name('daily-surgeries.export');
+        });
+
+        // الواجهة 2ب: سجل وإحصائيات الولادات والتواصل مع الأهل
+        Route::middleware('permission:view statistics births|view statistics reports')->group(function () {
+            Route::get('/births', [\App\Http\Controllers\Statistics\BirthsReportController::class, 'index'])
+                ->name('births.index');
+            Route::post('/births/followup', [\App\Http\Controllers\Statistics\BirthsReportController::class, 'updateFollowup'])
+                ->name('births.followup');
+            Route::get('/births/print', [\App\Http\Controllers\Statistics\BirthsReportController::class, 'print'])
+                ->name('births.print');
+            Route::get('/births/export', [\App\Http\Controllers\Statistics\BirthsReportController::class, 'export'])
+                ->middleware('permission:export statistics')
+                ->name('births.export');
         });
 
         // الواجهة 3: دليل التصنيف الدولي للأمراض (ICD-10) للإحصاء — قراءة فقط

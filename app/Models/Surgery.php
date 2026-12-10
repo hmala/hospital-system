@@ -194,6 +194,38 @@ class Surgery extends Model
         }
     }
 
+    /**
+     * مزامنة الغرفة وحالة الانتظار في سجلات الرقود المبدئي المرتبطة بهذه العملية.
+     */
+    public function syncLinkedBedReservationsRoom(?Room $room): void
+    {
+        $reservations = BedReservation::where('surgery_id', $this->id)
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->get();
+
+        foreach ($reservations as $reservation) {
+            if ($room) {
+                $dailyFee = (float) $room->daily_fee;
+                $days = max(1, (int) ($reservation->expected_stay_days ?? 1));
+                $reservation->update([
+                    'room_id' => $room->id,
+                    'room_waiting_mode' => false,
+                    'daily_fee' => $dailyFee,
+                    'total_fee' => $dailyFee * $days,
+                    'status' => 'confirmed',
+                ]);
+            } else {
+                $reservation->update([
+                    'room_id' => null,
+                    'room_waiting_mode' => true,
+                    'daily_fee' => 0,
+                    'total_fee' => 0,
+                    'status' => 'pending',
+                ]);
+            }
+        }
+    }
+
     public function roomCheckinBy()
     {
         return $this->belongsTo(User::class, 'room_checkin_by');
@@ -296,7 +328,9 @@ class Surgery extends Model
 
     public function settlement()
     {
-        return $this->hasOne(SurgerySettlement::class)->whereNull('additional_operation_id');
+        return $this->hasOne(SurgerySettlement::class)
+            ->whereNull('additional_operation_id')
+            ->whereNull('surgery_extra_service_id');
     }
 
     public function settlements()
@@ -993,9 +1027,12 @@ class Surgery extends Model
             || (! $isCancelled && ($excessSurgeryFee > 0 || $excessRoomFee > 0))
             || $hasPendingRefundLabTests;
 
+        $isWaitingInpatientRoom = ! $isCancelled && (bool) $this->is_inpatient && is_null($this->room_id) && is_null($this->discharged_at);
+
         return [
             'is_cancelled' => $isCancelled,
             'is_price_pending_review' => $isPricePendingReview,
+            'is_waiting_room' => $isWaitingInpatientRoom,
             'total_surgery_fee' => $totalSurgeryFee,
             'target_surgery_fee' => $targetPatientSurgeryFee,
             'surgery_paid_amount' => $surgeryPaidAmount,
@@ -1014,7 +1051,7 @@ class Surgery extends Model
             'pending_consultations_fee' => (float) $pendingConsultations->sum('fee'),
             'has_unpaid_items' => $hasUnpaidItems,
             'has_refund_due' => $hasRefundDue,
-            'has_any_pending_reason' => $hasUnpaidItems || $hasRefundDue || $isPricePendingReview,
+            'has_any_pending_reason' => $hasUnpaidItems || $hasRefundDue || $isPricePendingReview || $isWaitingInpatientRoom,
         ];
     }
 
@@ -1081,7 +1118,7 @@ class Surgery extends Model
             || $this->extraServices()->where('payment_status', 'paid')->exists()
             || $this->consultations()->where('payment_status', 'paid')->exists();
 
-        if (! $breakdown['has_unpaid_items'] && ($hasAnyPaidItem || $breakdown['total_surgery_fee'] <= 0)) {
+        if (! $breakdown['has_unpaid_items'] && ($hasAnyPaidItem || ($breakdown['total_surgery_fee'] <= 0 && ! ($this->is_inpatient && is_null($this->room_id))))) {
             $paymentStatus = 'paid';
         } elseif ($hasAnyPaidItem) {
             $paymentStatus = 'partial';

@@ -773,13 +773,23 @@ class NicuBillingService
             }
         }
 
-        // في حال عدم تحديد العمر الحملي: نسبة الضمان الافتراضية للرقود (90% ضمان / 10% مريض)
+        // في حال عدم تحديد العمر الحملي: تطبيق شريحة الخدج التدرجية الافتراضية (تبدأ بـ 25% مريض / 75% ضمان وتصل إلى 90% مريض / 10% ضمان)
+        [$hiaPct, $dayRangeLabel] = match (true) {
+            $dayNumber <= 5 => [75.0, 'الأيام 1-5'],
+            $dayNumber <= 10 => [50.0, 'الأيام 6-10'],
+            $dayNumber <= 15 => [25.0, 'الأيام 11-15'],
+            default => [10.0, 'الأيام 16+'],
+        };
+        $patPct = 100.0 - $hiaPct;
+        $patShare = round($dailyFee * ($patPct / 100), 2);
+        $hiaShare = round($dailyFee - $patShare, 2);
+
         return [
-            'hia_percent' => 90.0,
-            'patient_percent' => 10.0,
-            'hia_share' => round($dailyFee * 0.90, 2),
-            'patient_share' => round($dailyFee * 0.10, 2),
-            'tier_label' => 'نسبة تغطية اعتيادية (90% ضمان / 10% مريض)',
+            'hia_percent' => $hiaPct,
+            'patient_percent' => $patPct,
+            'hia_share' => $hiaShare,
+            'patient_share' => $patShare,
+            'tier_label' => "شريحة خدج افتراضية لحين تثبيت العمر الحملي ({$dayRangeLabel}: {$hiaPct}% ضمان / {$patPct}% مريض)",
         ];
     }
 

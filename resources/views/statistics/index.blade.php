@@ -17,9 +17,17 @@
             <a href="{{ route('statistics.medical-certificate.index') }}" class="btn btn-light btn-sm fw-bold px-3 rounded-pill shadow-sm">
                 <i class="fas fa-file-medical-alt text-info me-1"></i> التقرير الطبي (دخول وخروج)
             </a>
+            <a href="{{ route('statistics.outpatient-report.index') }}" class="btn btn-light btn-sm fw-bold px-3 rounded-pill shadow-sm">
+                <i class="fas fa-stethoscope text-primary me-1"></i> تقارير الاستشارية والطوارئ
+            </a>
             <a href="{{ route('statistics.patient-account.index') }}" class="btn btn-light btn-sm fw-bold px-3 rounded-pill shadow-sm">
                 <i class="fas fa-file-invoice-dollar text-success me-1"></i> قائمة حساب المرضى (العمليات)
             </a>
+            @canany(['view statistics births', 'view statistics reports'])
+                <a href="{{ route('statistics.births.index') }}" class="btn btn-light btn-sm fw-bold px-3 rounded-pill shadow-sm">
+                    <i class="fas fa-baby text-danger me-1"></i> سجل الولادات
+                </a>
+            @endcanany
         </div>
     </div>
 
@@ -136,6 +144,8 @@
                                         $meta = json_decode((string) $req->notes, true);
                                         $isPatientAccount = (is_array($meta) && ($meta['report_type'] ?? '') === 'patient_account')
                                             || str_contains((string) $req->description, 'قائمة حساب');
+                                        $isOutpatientEmergency = (is_array($meta) && ($meta['report_type'] ?? '') === 'outpatient_emergency')
+                                            || str_contains((string) $req->description, 'الاستشارية والطوارئ');
 
                                         $reportPrintUrl = null;
                                         if ($req->patient_id) {
@@ -145,6 +155,14 @@
                                                     'from' => is_array($meta) ? ($meta['from'] ?? now()->subYears(2)->toDateString()) : now()->subYears(2)->toDateString(),
                                                     'to' => is_array($meta) ? ($meta['to'] ?? now()->addYear()->toDateString()) : now()->addYear()->toDateString(),
                                                 ]);
+                                            } elseif ($isOutpatientEmergency) {
+                                                $reportPrintUrl = route('statistics.outpatient-report.index', array_filter([
+                                                    'patient_id' => $req->patient_id,
+                                                    'source_type' => is_array($meta) ? ($meta['source_type'] ?? null) : null,
+                                                    'source_id' => is_array($meta) ? ($meta['source_id'] ?? null) : null,
+                                                    'from' => now()->subYears(2)->toDateString(),
+                                                    'to' => now()->addYear()->toDateString(),
+                                                ]));
                                             } else {
                                                 $reportPrintUrl = route('statistics.medical-certificate.index', array_filter([
                                                     'patient_id' => $req->patient_id,

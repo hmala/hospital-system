@@ -246,6 +246,12 @@
                                                     <span class="badge bg-danger ms-1 rounded-pill">{{ $pendingCcuCount ?? 0 }}</span>
                                                 </button>
                                             </li>
+                                            <li class="nav-item" role="presentation">
+                                                <button class="nav-link fw-bold px-3 py-1-5 rounded-pill" id="tab-misc-reports-btn" data-bs-toggle="pill" data-bs-target="#tab-misc-reports" type="button" role="tab">
+                                                    <i class="fas fa-file-medical-alt me-1 text-info"></i> {{ __("المتفرقات والتقارير") }}
+                                                    <span class="badge bg-info text-dark ms-1 rounded-pill">{{ $otherCount ?? 0 }}</span>
+                                                </button>
+                                            </li>
                                             <li class="nav-item ms-auto" role="presentation">
                                                 <button class="nav-link fw-bold px-3 py-1-5 rounded-pill {{ ($pendingRefundCount ?? 0) > 0 ? 'text-danger border border-danger' : '' }}" id="tab-refunds-btn" data-bs-toggle="pill" data-bs-target="#tab-refunds" type="button" role="tab">
                                                     <i class="fas fa-undo-alt me-1 text-danger"></i> {{ __("مستحقات الاسترجاع") }}
@@ -1587,6 +1593,151 @@
 
 
 
+                                        <!-- تبويب المتفرقات والتقارير (إصدار وقبض وصولات التقارير الطبية من الأرضي إلى الإحصاء بالسرداب) -->
+                                        <div class="tab-pane fade" id="tab-misc-reports" role="tabpanel">
+                                            @if(isset($reportExtraServices) && $reportExtraServices->isNotEmpty())
+                                                @php
+                                                    $defaultMiscReportService = $reportExtraServices->first(fn ($srv) => str_contains($srv->name, 'تقرير')) ?? $reportExtraServices->first();
+                                                @endphp
+                                                <div class="p-3 border-bottom bg-light">
+                                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                                        <span class="fw-bold text-primary small">
+                                                            <i class="fas fa-bolt me-1"></i> {{ __('قبض وإصدار وصل تقرير مباشر (كاشير الأرضي ← إحصاء السرداب)') }}
+                                                        </span>
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill small">
+                                                            {{ __('يُفعّل الطباعة فوراً في الإحصاء بدون إعادة المريض للكاشير') }}
+                                                        </span>
+                                                    </div>
+                                                    <form method="POST" action="{{ route('cashier.other.payment.quick-store') }}" class="row g-2 align-items-end" id="cashierMainQuickReportForm">
+                                                        @csrf
+                                                        <input type="hidden" name="patient_id" id="cm_quick_report_patient_id" required>
+                                                        <div class="col-md-4 position-relative">
+                                                            <label class="form-label small fw-bold text-muted mb-1">{{ __('المريض (بحث بالاسم / الرقم / الهاتف)') }}</label>
+                                                            <input type="text" id="cm_quick_report_patient_search" class="form-control form-control-sm" placeholder="{{ __('اكتب اسم المريض أو رقمه...') }}" autocomplete="off" required>
+                                                            <div id="cm_quick_report_patient_results" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1055; max-height: 220px; overflow-y: auto;"></div>
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small fw-bold text-muted mb-1">{{ __('نوع التقرير') }}</label>
+                                                            <select name="report_type" id="cm_quick_report_type" class="form-select form-select-sm">
+                                                                <option value="outpatient_emergency" selected>{{ __('استشارية وطوارئ') }}</option>
+                                                                <option value="medical_certificate">{{ __('دخول وخروج (عمليات)') }}</option>
+                                                                <option value="patient_account">{{ __('قائمة حساب المرضى') }}</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small fw-bold text-muted mb-1">{{ __('خدمة المتفرقات') }}</label>
+                                                            <select name="extra_service_id" id="cm_quick_report_service" class="form-select form-select-sm">
+                                                                @foreach($reportExtraServices as $srv)
+                                                                    <option value="{{ $srv->id }}" data-price="{{ (float) $srv->default_price }}" {{ $srv->id === $defaultMiscReportService->id ? 'selected' : '' }}>
+                                                                        {{ $srv->name }} ({{ number_format($srv->default_price, 0) }})
+                                                                    </option>
+                                                                @endforeach
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-md-1">
+                                                            <label class="form-label small fw-bold text-muted mb-1">{{ __('المبلغ') }}</label>
+                                                            <input type="number" name="custom_amount" id="cm_quick_report_amount" class="form-control form-control-sm" min="0" step="250" value="{{ (float) $defaultMiscReportService->default_price }}">
+                                                        </div>
+                                                        <div class="col-md-1">
+                                                            <label class="form-label small fw-bold text-muted mb-1">{{ __('الدفع') }}</label>
+                                                            <select name="payment_method" class="form-select form-select-sm">
+                                                                <option value="cash">{{ __('كاش') }}</option>
+                                                                <option value="card">{{ __('بطاقة') }}</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                                                                <i class="fas fa-receipt me-1"></i> {{ __('قبض وإصدار') }}
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            @endif
+
+                                            @if(isset($pendingOtherPayments) && $pendingOtherPayments->isNotEmpty())
+                                                <div class="table-responsive border-bottom">
+                                                    <table class="table table-hover align-middle mb-0">
+                                                        <thead class="table-light small">
+                                                            <tr>
+                                                                <th>#</th>
+                                                                <th>{{ __('المريض') }}</th>
+                                                                <th>{{ __('البيان / التقرير المطلوب') }}</th>
+                                                                <th class="text-end">{{ __('المبلغ') }}</th>
+                                                                <th>{{ __('تاريخ الطلب') }}</th>
+                                                                <th class="text-center">{{ __('الإجراء') }}</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @foreach($pendingOtherPayments as $otherPay)
+                                                                <tr>
+                                                                    <td><strong>#{{ $otherPay->id }}</strong></td>
+                                                                    <td class="fw-bold">{{ optional(optional($otherPay->patient)->user)->name ?? __('غير محدد') }}</td>
+                                                                    <td class="small">{{ $otherPay->description }}</td>
+                                                                    <td class="text-end fw-bold text-success">{{ number_format($otherPay->amount, 0) }} IQD</td>
+                                                                    <td class="small font-monospace">{{ $otherPay->created_at->format('Y-m-d H:i') }}</td>
+                                                                    <td class="text-center">
+                                                                        <div class="d-inline-flex gap-1">
+                                                                            <a href="{{ route('cashier.other.payment.form', $otherPay->id) }}" class="btn btn-success btn-sm px-3">
+                                                                                <i class="fas fa-money-bill-wave me-1"></i> {{ __('تسديد') }}
+                                                                            </a>
+                                                                            <form method="POST" action="{{ route('cashier.other.payment.cancel', $otherPay->id) }}" onsubmit="return confirm('هل تريد إلغاء طلب الوصل هذا؟');">
+                                                                                @csrf
+                                                                                <button type="submit" class="btn btn-outline-danger btn-sm px-2">
+                                                                                    <i class="fas fa-times"></i>
+                                                                                </button>
+                                                                            </form>
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            @endforeach
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            @else
+                                                <div class="text-center py-3 text-muted small border-bottom">
+                                                    {{ __('لا توجد طلبات متفرقات أو تقارير معلقة حالياً.') }}
+                                                </div>
+                                            @endif
+
+                                            @if(isset($paidOtherReportPayments) && $paidOtherReportPayments->isNotEmpty())
+                                                <div class="p-3 bg-white">
+                                                    <div class="fw-bold small text-success mb-2">
+                                                        <i class="fas fa-check-circle me-1"></i> {{ __('أحدث وصولات التقارير المدفوعة (المتفرقات)') }}
+                                                    </div>
+                                                    <div class="table-responsive">
+                                                        <table class="table table-sm table-hover align-middle mb-0">
+                                                            <thead class="table-light small">
+                                                                <tr>
+                                                                    <th>{{ __('رقم الوصل') }}</th>
+                                                                    <th>{{ __('المريض') }}</th>
+                                                                    <th>{{ __('البيان') }}</th>
+                                                                    <th class="text-end">{{ __('المبلغ') }}</th>
+                                                                    <th>{{ __('التاريخ') }}</th>
+                                                                    <th class="text-center">{{ __('الوصل') }}</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                @foreach($paidOtherReportPayments as $pRep)
+                                                                    <tr class="small">
+                                                                        <td class="font-monospace fw-bold">#{{ $pRep->receipt_number }}</td>
+                                                                        <td class="fw-bold">{{ optional(optional($pRep->patient)->user)->name ?? __('غير محدد') }}</td>
+                                                                        <td>{{ $pRep->description }}</td>
+                                                                        <td class="text-end fw-bold text-success">{{ number_format($pRep->amount, 0) }}</td>
+                                                                        <td class="font-monospace">{{ optional($pRep->paid_at)->format('Y-m-d H:i') }}</td>
+                                                                        <td class="text-center">
+                                                                            <a href="{{ route('cashier.receipt.print', $pRep->id) }}" target="_blank" class="btn btn-outline-secondary btn-sm py-0 px-2">
+                                                                                <i class="fas fa-print"></i>
+                                                                            </a>
+                                                                        </td>
+                                                                    </tr>
+                                                                @endforeach
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            @endif
+                                        </div>
+
                                         <!-- تبويب مستحقات الاسترجاع (Refunds) -->
                                         <div class="tab-pane fade" id="tab-refunds" role="tabpanel">
                                             @php
@@ -2383,6 +2534,93 @@ function openCashierCancelReqModal(requestId, patientName, description) {
         new bootstrap.Modal(modalEl).show();
     }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const cmInput = document.getElementById('cm_quick_report_patient_search');
+    const cmHidden = document.getElementById('cm_quick_report_patient_id');
+    const cmResults = document.getElementById('cm_quick_report_patient_results');
+    const cmType = document.getElementById('cm_quick_report_type');
+    const cmService = document.getElementById('cm_quick_report_service');
+    const cmAmount = document.getElementById('cm_quick_report_amount');
+    const cmForm = document.getElementById('cashierMainQuickReportForm');
+
+    if (cmService && cmAmount) {
+        cmService.addEventListener('change', function() {
+            const opt = this.options[this.selectedIndex];
+            if (opt && opt.dataset.price !== undefined) {
+                cmAmount.value = opt.dataset.price;
+            }
+        });
+    }
+
+    if (cmInput && cmHidden && cmResults) {
+        let cmTimer = null;
+        cmInput.addEventListener('input', function() {
+            cmHidden.value = '';
+            const q = this.value.trim();
+            clearTimeout(cmTimer);
+            if (q.length < 2) {
+                cmResults.classList.add('d-none');
+                cmResults.innerHTML = '';
+                return;
+            }
+            const rType = cmType ? cmType.value : 'outpatient_emergency';
+            cmTimer = setTimeout(function() {
+                fetch('{{ route('cashier.patients.search') }}?q=' + encodeURIComponent(q) + '&report_type=' + encodeURIComponent(rType), {
+                    headers: { 'Accept': 'application/json' }
+                })
+                .then(r => r.json())
+                .then(rows => {
+                    cmResults.innerHTML = '';
+                    if (!Array.isArray(rows) || rows.length === 0) {
+                        cmResults.innerHTML = '<div class="list-group-item small text-muted">{{ __('لا توجد نتائج مطابقة') }}</div>';
+                        cmResults.classList.remove('d-none');
+                        return;
+                    }
+                    rows.forEach(p => {
+                        const isEligible = p.eligible !== false;
+                        const item = document.createElement('button');
+                        item.type = 'button';
+                        item.className = 'list-group-item list-group-item-action py-1.5 px-2 small text-end d-flex justify-content-between align-items-center gap-2 ' + (isEligible ? '' : 'list-group-item-light text-muted');
+                        const badgeHtml = isEligible
+                            ? '<span class="badge bg-success-subtle text-success border border-success-subtle">' + (p.status_label || '{{ __('مؤهل') }}') + '</span>'
+                            : '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">' + (p.status_label || '{{ __('غير مؤهل') }}') + '</span>';
+                        item.innerHTML = '<span><strong>' + p.name + '</strong>' + (p.medical_number ? ' <span class="text-muted">(#' + p.medical_number + ')</span>' : '') + '</span>' + badgeHtml;
+                        if (isEligible) {
+                            item.addEventListener('click', function() {
+                                cmHidden.value = p.id;
+                                cmInput.value = p.name + (p.medical_number ? ' (#' + p.medical_number + ')' : '');
+                                cmResults.classList.add('d-none');
+                            });
+                        } else {
+                            item.disabled = true;
+                            item.style.cursor = 'not-allowed';
+                        }
+                        cmResults.appendChild(item);
+                    });
+                    cmResults.classList.remove('d-none');
+                })
+                .catch(() => cmResults.classList.add('d-none'));
+            }, 220);
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!cmResults.contains(e.target) && e.target !== cmInput) {
+                cmResults.classList.add('d-none');
+            }
+        });
+
+        if (cmForm) {
+            cmForm.addEventListener('submit', function(e) {
+                if (!cmHidden.value) {
+                    e.preventDefault();
+                    alert('{{ __('يرجى اختيار المريض من قائمة البحث أولاً') }}');
+                    cmInput.focus();
+                }
+            });
+        }
+    }
+});
 </script>
 
 <!-- مودال إلغاء الطلب غير المسدد من الكاشير -->

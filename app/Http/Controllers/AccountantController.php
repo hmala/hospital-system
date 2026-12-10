@@ -156,6 +156,8 @@ class AccountantController extends Controller
             'surgicalOperation',
             'additionalOperations.surgicalOperation',
             'additionalOperations.settlement',
+            'extraServices.service',
+            'extraServices.settlement',
             'room',
             'settlement.journalEntry',
             'settlements',
@@ -212,6 +214,8 @@ class AccountantController extends Controller
             'additionalOperations.settlement.journalEntry',
             'medicalDevices',
             'extraServices.service',
+            'extraServices.settlement.journalEntry',
+            'extraServices.payment',
             'labTests.labTest',
             'radiologyTests.radiologyType',
             'consultations.doctor.user',
@@ -229,13 +233,26 @@ class AccountantController extends Controller
             'surgeryTreatments.medicine',
         ]);
 
-        $requestedOpId = $request->query('op_id');
-        $activeAdditionalOp = $requestedOpId
+        $requestedExtraId = $request->query('extra_id');
+        $requestedOpId = $requestedExtraId ? null : $request->query('op_id');
+        $splittableExtraServices = $this->loadSplittableExtraServices($surgery);
+        $activeExtraService = $requestedExtraId
+            ? $splittableExtraServices->firstWhere('id', (int) $requestedExtraId)
+            : null;
+        $activeAdditionalOp = (! $activeExtraService && $requestedOpId)
             ? $surgery->additionalOperations->firstWhere('id', (int) $requestedOpId)
             : null;
-        $activeOperationTitle = $activeAdditionalOp
-            ? ($activeAdditionalOp->surgicalOperation?->name ?? 'عملية جراحية إضافية')
-            : ($surgery->surgery_type ?? 'عملية جراحية');
+        $isExtraServiceSheet = $activeExtraService !== null;
+
+        if ($activeExtraService) {
+            $activeOperationTitle = 'خدمة متفرقة: '.($activeExtraService->name ?: ($activeExtraService->service?->name ?? 'خدمة'));
+        } elseif ($activeAdditionalOp) {
+            $activeOperationTitle = $activeAdditionalOp->surgicalOperation?->name ?? 'عملية جراحية إضافية';
+        } else {
+            $activeOperationTitle = $surgery->surgery_type ?? 'عملية جراحية';
+        }
+
+        $pediatricObservationDoctor = $this->resolvePediatricDoctorForSurgery($surgery);
 
         // فرز واحتساب استهلاك المواد الطبية: صالة العمليات مقابل الرقود والردهات
         $orConsumables = collect();
@@ -316,24 +333,31 @@ class AccountantController extends Controller
         ])->values()->all();
 
         // إجمالي المبالغ المسددة في الكاشير حصراً بدون الوصولات الملغاة
-        $totalPaidInCashier = (float) $surgery->payments->whereNull('voided_at')->sum('amount');
-        $totalSurgeryFee = $activeAdditionalOp
-            ? (float) ($activeAdditionalOp->fee ?? 0)
-            : (float) ($surgery->surgery_fee ?? 0);
+        $splittableExtrasPaidTotal = (float) $splittableExtraServices->sum(fn ($es) => $es->actual_paid_amount);
+        $rawTotalPaidInCashier = (float) $surgery->payments->whereNull('voided_at')->sum('amount');
+        $totalPaidInCashier = (! $activeAdditionalOp && ! $activeExtraService)
+            ? max(0.0, round($rawTotalPaidInCashier - $splittableExtrasPaidTotal, 2))
+            : $rawTotalPaidInCashier;
+
+        $totalSurgeryFee = $activeExtraService
+            ? (float) $activeExtraService->actual_paid_amount
+            : ($activeAdditionalOp
+                ? (float) ($activeAdditionalOp->fee ?? 0)
+                : (float) ($surgery->surgery_fee ?? 0));
 
         // احتساب الأجهزة الطبية والغرفة والمستهلكات (تظهر في شيت العملية الأولى فقط لمنع التكرار)
-        $devicesTotal = $activeAdditionalOp ? 0.0 : (float) $surgery->getDevicesTotalFee();
+        $devicesTotal = ($activeAdditionalOp || $activeExtraService) ? 0.0 : (float) $surgery->getDevicesTotalFee();
 
         // حساب أتعاب الغرفة
         $roomDays = 1;
         if ($surgery->room_checkin_at && $surgery->discharged_at) {
             $roomDays = max(1, (int) Carbon::parse($surgery->room_checkin_at)->diffInDays(Carbon::parse($surgery->discharged_at)));
         }
-        $roomFee = $activeAdditionalOp
+        $roomFee = ($activeAdditionalOp || $activeExtraService)
             ? 0.0
             : (float) ($surgery->room_fee ?: ($surgery->room?->price_per_day ? $surgery->room->price_per_day * $roomDays : 0));
 
-        if ($activeAdditionalOp) {
+        if ($activeAdditionalOp || $activeExtraService) {
             $totalOrConsumablesCost = 0.0;
             $totalWardConsumablesCost = 0.0;
         }
@@ -362,14 +386,22 @@ class AccountantController extends Controller
         }
 
         // حالة القفل وصلاحية إعادة الفتح
-        $settlement = $activeAdditionalOp ? $activeAdditionalOp->settlement : $surgery->settlement;
+        if ($activeExtraService) {
+            $settlement = $activeExtraService->settlement;
+        } elseif ($activeAdditionalOp) {
+            $settlement = $activeAdditionalOp->settlement;
+        } else {
+            $settlement = $surgery->settlement;
+        }
         $isLocked = $settlement && in_array($settlement->status, ['distributed', 'posted']);
         $user = Auth::user();
         $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
 
         // تحديد نوع التأمين والتغطية وفئة الضمان ونسب الاستقطاع للعملية النشطة فقط
         $baseInsuranceType = $surgery->insurance_type ?: ($surgery->patient?->insurance_type ?: 'none');
-        if ($activeAdditionalOp) {
+        if ($activeExtraService) {
+            $insuranceType = 'none';
+        } elseif ($activeAdditionalOp) {
             $insuranceType = ($activeAdditionalOp->coverage_type === 'cash' || ! in_array($baseInsuranceType, ['hi', 'moi', 'health_insurance'], true))
                 ? 'none'
                 : $baseInsuranceType;
@@ -417,7 +449,7 @@ class AccountantController extends Controller
 
         $combineOps = false;
         $includedAdditionalOpIds = [];
-        if (! $activeAdditionalOp && $hasAdditionalOps) {
+        if (! $activeAdditionalOp && ! $activeExtraService && $hasAdditionalOps) {
             $combineOps = $request->has('combine_ops')
                 ? $request->boolean('combine_ops')
                 : ! empty($primaryIncludedOpIds);
@@ -433,9 +465,11 @@ class AccountantController extends Controller
                 $registeredSurgeryFee = (float) ($surgery->surgery_fee ?? 0);
             }
         } else {
-            $registeredSurgeryFee = $activeAdditionalOp
-                ? (float) ($activeAdditionalOp->fee ?? 0)
-                : (float) ($surgery->surgery_fee ?? 0);
+            $registeredSurgeryFee = $activeExtraService
+                ? (float) $activeExtraService->actual_paid_amount
+                : ($activeAdditionalOp
+                    ? (float) ($activeAdditionalOp->fee ?? 0)
+                    : (float) ($surgery->surgery_fee ?? 0));
         }
 
         $combinedSurgeriesFee = (float) $surgery->getTotalSurgeryPatientFee();
@@ -449,7 +483,9 @@ class AccountantController extends Controller
         // استقطاعات قوى الأمن الداخلي (الداخلية - MOI): 2% رسوم ضمان الداخلية
         $moiFeeAmount = $isMoi ? round($registeredSurgeryFee * 0.02, 2) : 0.0;
 
-        if ($activeAdditionalOp) {
+        if ($activeExtraService) {
+            $totalPaidInCashier = (float) $activeExtraService->actual_paid_amount;
+        } elseif ($activeAdditionalOp) {
             $addOpBd = $activeAdditionalOp->calculatePricingBreakdown($surgery, $baseInsuranceType);
             $totalPaidInCashier = (float) ($addOpBd['paid_amount'] > 0 ? $addOpBd['paid_amount'] : ($addOpBd['is_paid'] ? $addOpBd['patient_share'] : 0));
             if ($totalPaidInCashier <= 0 && (float) $surgery->payments->whereNull('voided_at')->sum('amount') > 0 && $surgery->payment_status === 'paid') {
@@ -489,9 +525,26 @@ class AccountantController extends Controller
             'usage_price' => (float) ($dev->usage_price ?? 0),
         ])->values()->all();
 
+        $extraServiceRevenueAccount = null;
+        if ($activeExtraService) {
+            $hes = $activeExtraService->service;
+            $revMap = \App\Models\Accounting\RevenueMapping::resolveFor(
+                'extra_service',
+                $hes ? trim((string) ($hes->category ?: 'general')) : 'general',
+                $hes ? (string) $hes->id : null
+            );
+            $extraServiceRevenueAccount = $revMap?->account;
+        }
+
         return view('accountant.surgeries.review-form', compact(
             'surgery',
             'activeAdditionalOp',
+            'activeExtraService',
+            'isExtraServiceSheet',
+            'splittableExtraServices',
+            'splittableExtrasPaidTotal',
+            'pediatricObservationDoctor',
+            'extraServiceRevenueAccount',
             'activeOperationTitle',
             'orConsumables',
             'wardConsumables',
@@ -536,19 +589,25 @@ class AccountantController extends Controller
 
     public function settleSurgery(Request $request, Surgery $surgery)
     {
-        $additionalOpId = $request->filled('additional_operation_id') ? (int) $request->input('additional_operation_id') : null;
+        $extraServiceId = $request->filled('surgery_extra_service_id') ? (int) $request->input('surgery_extra_service_id') : null;
+        if ($extraServiceId && ! $surgery->extraServices()->where('id', $extraServiceId)->exists()) {
+            $extraServiceId = null;
+        }
+
+        $additionalOpId = $extraServiceId ? null : ($request->filled('additional_operation_id') ? (int) $request->input('additional_operation_id') : null);
         if ($additionalOpId && ! $surgery->additionalOperations()->where('id', $additionalOpId)->exists()) {
             $additionalOpId = null;
         }
 
         $settlement = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->when($extraServiceId, fn ($q) => $q->where('surgery_extra_service_id', $extraServiceId), fn ($q) => $q->whereNull('surgery_extra_service_id'))
             ->when($additionalOpId, fn ($q) => $q->where('additional_operation_id', $additionalOpId), fn ($q) => $q->whereNull('additional_operation_id'))
             ->first();
         $user = Auth::user();
         $canReopen = $user && ($user->can('reopen surgery settlement') || $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']));
 
         if ($settlement && in_array($settlement->status, ['distributed', 'posted']) && ! $canReopen) {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('error', 'شيت التصفية مقفل وموزع مسبقاً، ولا يمكن تعديله إلا بصلاحية إعادة فتح التقسيم.');
         }
 
@@ -600,11 +659,11 @@ class AccountantController extends Controller
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        return DB::transaction(function () use ($request, $surgery, $validated, $additionalOpId) {
+        return DB::transaction(function () use ($request, $surgery, $validated, $additionalOpId, $extraServiceId) {
             $notesLog = [];
 
-            // 1. تحديث اسم الطبيب الجراح إذا تم تغييره من قبل المحاسب
-            if (! empty($validated['surgeon_id']) && $validated['surgeon_id'] != $surgery->doctor_id && ! $additionalOpId) {
+            // 1. تحديث اسم الطبيب الجراح إذا تم تغييره من قبل المحاسب (العملية الأساسية فقط)
+            if (! empty($validated['surgeon_id']) && $validated['surgeon_id'] != $surgery->doctor_id && ! $additionalOpId && ! $extraServiceId) {
                 $oldDoctor = $surgery->doctor;
                 $newDoctor = Doctor::with('user')->find($validated['surgeon_id']);
                 if ($newDoctor) {
@@ -615,7 +674,7 @@ class AccountantController extends Controller
             }
 
             // 2. تحديث الكادر الطبي للعملية الأساسية فقط
-            if (! $additionalOpId) {
+            if (! $additionalOpId && ! $extraServiceId) {
                 if (isset($validated['anesthesiologist_id'])) {
                     $surgery->anesthesiologist_id = $validated['anesthesiologist_id'];
                 }
@@ -660,9 +719,13 @@ class AccountantController extends Controller
                 }
             }
 
-            // 3. حفظ أو تحديث شيت التصفية (SurgerySettlement) مستقل لكل عملية (الأساسية أو الإضافية)
-            $effectiveSurgeonId = ! empty($validated['surgeon_id']) ? (int) $validated['surgeon_id'] : $surgery->doctor_id;
-            $effectiveAnesthId = ! empty($validated['anesthesiologist_id']) ? (int) $validated['anesthesiologist_id'] : $surgery->anesthesiologist_id;
+            // 3. حفظ أو تحديث شيت التصفية (SurgerySettlement) مستقل لكل شيت (الأساسية أو الإضافية أو الخدمة المتفرقة)
+            $effectiveSurgeonId = ! empty($validated['surgeon_id'])
+                ? (int) $validated['surgeon_id']
+                : ($extraServiceId ? null : $surgery->doctor_id);
+            $effectiveAnesthId = ! empty($validated['anesthesiologist_id'])
+                ? (int) $validated['anesthesiologist_id']
+                : ($extraServiceId ? null : $surgery->anesthesiologist_id);
 
             $rawBreakdown = is_array($validated['distribution_breakdown'] ?? null) ? $validated['distribution_breakdown'] : [];
             unset($rawBreakdown['moi_hospital_net_revenue']);
@@ -759,7 +822,7 @@ class AccountantController extends Controller
             }
 
             $validAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
-            $includedAddOpIds = $additionalOpId
+            $includedAddOpIds = ($additionalOpId || $extraServiceId)
                 ? []
                 : array_values(array_intersect(
                     array_unique(array_map('intval', $validated['included_additional_op_ids'] ?? [])),
@@ -779,16 +842,17 @@ class AccountantController extends Controller
                 [
                     'surgery_id' => $surgery->id,
                     'additional_operation_id' => $additionalOpId,
+                    'surgery_extra_service_id' => $extraServiceId,
                 ],
                 [
                     'settled_by' => Auth::id(),
                     'settled_at' => now(),
                     'surgeon_id' => $effectiveSurgeonId,
                     'anesthesiologist_id' => $effectiveAnesthId,
-                    'surgical_assistant_name' => $validated['surgical_assistant_name'] ?? $surgery->surgical_assistant_name,
-                    'anesthesia_assistant_name' => $validated['anesthesia_assistant_name'] ?? $surgery->anesthesia_assistant_name,
-                    'theater_attendant_name' => $validated['theater_attendant_name'] ?? $surgery->theater_attendant_name,
-                    'anesthesia_type' => $validated['anesthesia_type'] ?? $surgery->anesthesia_type,
+                    'surgical_assistant_name' => $validated['surgical_assistant_name'] ?? ($extraServiceId ? null : $surgery->surgical_assistant_name),
+                    'anesthesia_assistant_name' => $validated['anesthesia_assistant_name'] ?? ($extraServiceId ? null : $surgery->anesthesia_assistant_name),
+                    'theater_attendant_name' => $validated['theater_attendant_name'] ?? ($extraServiceId ? null : $surgery->theater_attendant_name),
+                    'anesthesia_type' => $validated['anesthesia_type'] ?? ($extraServiceId ? null : $surgery->anesthesia_type),
                     'start_time' => $request->input('start_time', $surgery->start_time),
                     'end_time' => $request->input('end_time', $surgery->end_time),
                     'total_duration_minutes' => $durationMinutes,
@@ -814,22 +878,11 @@ class AccountantController extends Controller
                 ]
             );
 
-            // تحديث حالة الحجز إلى settled عندما تكتمل تصفية جميع العمليات (إما بشيت مستقل أو مدمجة بالشيت الأساسي)
-            $primarySt = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->first();
-            $primaryIncludedIds = $primarySt ? ($primarySt->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
-            $settledAddOpIds = SurgerySettlement::where('surgery_id', $surgery->id)
-                ->whereNotNull('additional_operation_id')
-                ->pluck('additional_operation_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
-            $coveredAddOpIds = array_unique(array_merge($settledAddOpIds, $primaryIncludedIds));
-            $allAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
-            $allAddOpsCovered = empty(array_diff($allAddOpIds, $coveredAddOpIds));
-            $surgery->billing_status = ($primarySt && $allAddOpsCovered) ? 'settled' : 'ready';
-            $surgery->save();
+            // تحديث حالة الحجز إلى settled فقط عند اكتمال شيت العملية الأساسية وكل العمليات الإضافية والخدمات المتفرقة القابلة للتقسيم
+            $this->syncSurgeryBillingCompletionStatus($surgery);
 
             // 4. تحديث مستحق الطبيب الجراح للعملية الأساسية في جدول DoctorDue
-            if (! $additionalOpId) {
+            if (! $additionalOpId && ! $extraServiceId) {
                 $payment = $surgery->payments()->whereNull('voided_at')->where('payment_type', 'surgery')->latest()->first()
                     ?? $surgery->payments()->whereNull('voided_at')->latest()->first();
 
@@ -848,7 +901,7 @@ class AccountantController extends Controller
                 }
             }
 
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('success', 'تم اعتماد وحفظ شيت تقسيم وتوزيع العملية بنجاح وقفل التعديل. يمكنك الآن الانتقال لواجهة الترحيل الحسابي لترحيل القيد لشجرة الحسابات.');
         });
     }
@@ -873,6 +926,11 @@ class AccountantController extends Controller
             'additionalOperations.settlement.surgeon.user',
             'additionalOperations.settlement.anesthesiologist.user',
             'additionalOperations.settlement.journalEntry.lines.account',
+            'extraServices.service',
+            'extraServices.settlement.settledBy',
+            'extraServices.settlement.surgeon.user',
+            'extraServices.settlement.anesthesiologist.user',
+            'extraServices.settlement.journalEntry.lines.account',
             'settlement.settledBy',
             'settlement.surgeon.user',
             'settlement.anesthesiologist.user',
@@ -882,17 +940,29 @@ class AccountantController extends Controller
             },
         ]);
 
-        $requestedOpId = $request->query('op_id');
-        $activeAdditionalOp = $requestedOpId
+        $requestedExtraId = $request->query('extra_id');
+        $splittableExtraServices = $this->loadSplittableExtraServices($surgery);
+        $activeExtraService = $requestedExtraId
+            ? $splittableExtraServices->firstWhere('id', (int) $requestedExtraId)
+            : null;
+        $requestedOpId = $activeExtraService ? null : $request->query('op_id');
+        $activeAdditionalOp = (! $activeExtraService && $requestedOpId)
             ? $surgery->additionalOperations->firstWhere('id', (int) $requestedOpId)
             : null;
-        $activeOperationTitle = $activeAdditionalOp
-            ? ($activeAdditionalOp->surgicalOperation?->name ?? 'عملية جراحية إضافية')
-            : ($surgery->surgery_type ?? 'عملية جراحية');
 
-        $settlement = $activeAdditionalOp ? $activeAdditionalOp->settlement : $surgery->settlement;
+        if ($activeExtraService) {
+            $activeOperationTitle = 'خدمة متفرقة: '.($activeExtraService->name ?: ($activeExtraService->service?->name ?? 'خدمة'));
+            $settlement = $activeExtraService->settlement;
+        } elseif ($activeAdditionalOp) {
+            $activeOperationTitle = $activeAdditionalOp->surgicalOperation?->name ?? 'عملية جراحية إضافية';
+            $settlement = $activeAdditionalOp->settlement;
+        } else {
+            $activeOperationTitle = $surgery->surgery_type ?? 'عملية جراحية';
+            $settlement = $surgery->settlement;
+        }
+
         if (! $settlement) {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id, 'extra_id' => $activeExtraService?->id]))
                 ->with('error', 'يجب إكمال واعتماد شيت التقسيم المالي أولاً قبل الانتقال لواجهة الترحيل.');
         }
 
@@ -904,13 +974,10 @@ class AccountantController extends Controller
 
         $surgeonDisplayName = $settlement->surgeon?->user?->name
             ?? $settlement->surgeon?->name
-            ?? $surgery->doctor?->user?->name
-            ?? $surgery->surgeon_name
-            ?? 'الجراح';
+            ?? ($activeExtraService ? 'الطبيب المسؤول' : ($surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? 'الجراح'));
         $anesthDisplayName = $settlement->anesthesiologist?->user?->name
             ?? $settlement->anesthesiologist?->name
-            ?? $surgery->anesthesiologist?->user?->name
-            ?? 'طبيب التخدير';
+            ?? ($activeExtraService ? 'طبيب التخدير' : ($surgery->anesthesiologist?->user?->name ?? 'طبيب التخدير'));
 
         // إعداد أسطر القيد المقترح للمعاينة قبل الترحيل (متطابقة 100% مع شيت التقسيم)
         app(\App\Services\Accounting\FinancialRoutingService::class)->ensurePrivateCreditorsSplit();
@@ -926,6 +993,20 @@ class AccountantController extends Controller
         $orRevenueCode = $surgery->resolveOrRevenueAccount()?->code ?? '4312111'; // إيراد صالة العمليات للمستشفى
         $roomRevenueCode = '4312141'; // إيراد الغرف والإقامة
         $otherRevenueCode = '431218'; // إيرادات أخرى ومتفرقات
+        $hospitalShareRevCode = $otherRevenueCode;
+        $hospitalShareRevName = 'إيرادات وتسويات أخرى للمستشفى';
+        if ($activeExtraService) {
+            $hes = $activeExtraService->service;
+            $revMap = \App\Models\Accounting\RevenueMapping::resolveFor(
+                'extra_service',
+                $hes ? trim((string) ($hes->category ?: 'general')) : 'general',
+                $hes ? (string) $hes->id : null
+            );
+            if ($revMap && $revMap->account) {
+                $hospitalShareRevCode = $revMap->account->code;
+                $hospitalShareRevName = $revMap->account->name.' (دليل الإيرادات)';
+            }
+        }
 
         $proposedLines = [];
 
@@ -1178,12 +1259,12 @@ class AccountantController extends Controller
         if ($dist['hospital_share'] > 0) {
             $proposedLines[] = [
                 'type' => 'credit',
-                'code' => $otherRevenueCode,
-                'name' => 'إيرادات وتسويات أخرى للمستشفى',
+                'code' => $hospitalShareRevCode,
+                'name' => $hospitalShareRevName,
                 'cost_center' => $orCostCenterLabel,
                 'debit' => 0,
                 'credit' => (float) $dist['hospital_share'],
-                'note' => 'تسوية إضافية للمستشفى عن العملية #'.$surgery->id,
+                'note' => 'حصة المستشفى من '.($activeExtraService ? $activeOperationTitle : 'العملية #'.$surgery->id),
             ];
         }
 
@@ -1224,6 +1305,8 @@ class AccountantController extends Controller
         return view('accountant.surgeries.posting', compact(
             'surgery',
             'activeAdditionalOp',
+            'activeExtraService',
+            'splittableExtraServices',
             'activeOperationTitle',
             'settlement',
             'proposedLines',
@@ -1239,30 +1322,33 @@ class AccountantController extends Controller
 
     public function postJournal(Request $request, Surgery $surgery)
     {
-        $additionalOpId = $request->input('additional_operation_id') ?: $request->query('op_id');
+        $extraServiceId = $request->input('surgery_extra_service_id') ?: $request->query('extra_id');
+        $extraServiceId = $extraServiceId ? (int) $extraServiceId : null;
+        $additionalOpId = $extraServiceId ? null : ($request->input('additional_operation_id') ?: $request->query('op_id'));
         $additionalOpId = $additionalOpId ? (int) $additionalOpId : null;
 
         $settlement = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->when($extraServiceId, fn ($q) => $q->where('surgery_extra_service_id', $extraServiceId), fn ($q) => $q->whereNull('surgery_extra_service_id'))
             ->when($additionalOpId, fn ($q) => $q->where('additional_operation_id', $additionalOpId), fn ($q) => $q->whereNull('additional_operation_id'))
             ->first();
 
         if (! $settlement) {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('error', 'لا يوجد شيت تصفية محفوظ لهذه العملية.');
         }
 
         if ($settlement->status === 'posted' && $settlement->journal_entry_id) {
-            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('warning', 'تم ترحيل هذا القيد مسبقاً برقم #'.$settlement->journal_entry_id);
         }
 
         $dist = $settlement->getNormalizedDistribution();
         if (! $dist['is_balanced']) {
-            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('error', 'لا يمكن ترحيل القيد المحاسبي لوجود فارق بالتوازن بمقدار '.number_format(abs((float) $dist['difference'])).' د.ع. يرجى إعادة فتح شيت التقسيم وموازنة المبالغ أولاً.');
         }
 
-        return DB::transaction(function () use ($settlement, $surgery, $additionalOpId) {
+        return DB::transaction(function () use ($settlement, $surgery, $additionalOpId, $extraServiceId) {
             $financialRouting = app(FinancialRoutingService::class);
             $entry = $financialRouting->postSurgerySettlementEntry($settlement, Auth::id());
 
@@ -1270,21 +1356,9 @@ class AccountantController extends Controller
             $settlement->journal_entry_id = $entry->id;
             $settlement->save();
 
-            $primarySt = SurgerySettlement::where('surgery_id', $surgery->id)->whereNull('additional_operation_id')->first();
-            $primaryIncludedIds = $primarySt ? ($primarySt->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
-            $settledAddOpIds = SurgerySettlement::where('surgery_id', $surgery->id)
-                ->whereNotNull('additional_operation_id')
-                ->pluck('additional_operation_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
-            $coveredAddOpIds = array_unique(array_merge($settledAddOpIds, $primaryIncludedIds));
-            $allAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
-            if ($primarySt && empty(array_diff($allAddOpIds, $coveredAddOpIds))) {
-                $surgery->billing_status = 'settled';
-                $surgery->save();
-            }
+            $this->syncSurgeryBillingCompletionStatus($surgery);
 
-            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.posting', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('success', 'تم ترحيل القيد المحاسبي بنجاح إلى شجرة الحسابات برقم قيد #'.$entry->entry_number.' وتم إقفال وسيط المقبوضات.');
         });
     }
@@ -1297,18 +1371,21 @@ class AccountantController extends Controller
             abort(403, 'غير مصرح لك بإعادة فتح شيت تصفية العملية الجراحية.');
         }
 
-        $additionalOpId = $request->input('additional_operation_id') ?: $request->query('op_id');
+        $extraServiceId = $request->input('surgery_extra_service_id') ?: $request->query('extra_id');
+        $extraServiceId = $extraServiceId ? (int) $extraServiceId : null;
+        $additionalOpId = $extraServiceId ? null : ($request->input('additional_operation_id') ?: $request->query('op_id'));
         $additionalOpId = $additionalOpId ? (int) $additionalOpId : null;
 
         $settlement = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->when($extraServiceId, fn ($q) => $q->where('surgery_extra_service_id', $extraServiceId), fn ($q) => $q->whereNull('surgery_extra_service_id'))
             ->when($additionalOpId, fn ($q) => $q->where('additional_operation_id', $additionalOpId), fn ($q) => $q->whereNull('additional_operation_id'))
             ->first();
         if (! $settlement) {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]));
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]));
         }
 
         if ($settlement->status === 'posted') {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
                 ->with('error', 'لا يمكن إعادة فتح الشيت بعد ترحيل القيد لشجرة الحسابات إلا عبر إجراء تسوية عكسية للقيد.');
         }
 
@@ -1319,7 +1396,7 @@ class AccountantController extends Controller
         $surgery->notes = trim(($surgery->notes ? $surgery->notes."\n" : '').$logMsg);
         $surgery->save();
 
-        return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId]))
+        return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $additionalOpId, 'extra_id' => $extraServiceId]))
             ->with('success', 'تمت إعادة فتح شيت تقسيم وتوزيع العملية بنجاح، يمكنك الآن تعديل الحصص والمبالغ.');
     }
 
@@ -1334,6 +1411,11 @@ class AccountantController extends Controller
             'additionalOperations.surgicalOperation',
             'additionalOperations.settlement.settledBy',
             'additionalOperations.settlement.journalEntry',
+            'extraServices.service',
+            'extraServices.settlement.settledBy',
+            'extraServices.settlement.journalEntry',
+            'extraServices.settlement.surgeon.user',
+            'extraServices.settlement.anesthesiologist.user',
             'settlement.settledBy',
             'settlement.journalEntry',
             'payments' => function ($q) {
@@ -1341,22 +1423,117 @@ class AccountantController extends Controller
             },
         ]);
 
-        $requestedOpId = $request->query('op_id');
-        $activeAdditionalOp = $requestedOpId
+        $requestedExtraId = $request->query('extra_id');
+        $activeExtraService = $requestedExtraId
+            ? $surgery->extraServices->firstWhere('id', (int) $requestedExtraId)
+            : null;
+        $requestedOpId = $activeExtraService ? null : $request->query('op_id');
+        $activeAdditionalOp = (! $activeExtraService && $requestedOpId)
             ? $surgery->additionalOperations->firstWhere('id', (int) $requestedOpId)
             : null;
-        $activeSettlement = $activeAdditionalOp ? $activeAdditionalOp->settlement : $surgery->settlement;
+
+        $activeSettlement = $activeExtraService
+            ? $activeExtraService->settlement
+            : ($activeAdditionalOp ? $activeAdditionalOp->settlement : $surgery->settlement);
 
         if (! $activeSettlement) {
-            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id]))
+            return redirect()->route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $activeAdditionalOp?->id, 'extra_id' => $activeExtraService?->id]))
                 ->with('error', 'يجب إكمال واعتماد شيت التصفية قبل الطباعة.');
         }
 
-        if ($activeAdditionalOp) {
+        if ($activeAdditionalOp || $activeExtraService) {
             $surgery->setRelation('settlement', $activeSettlement);
         }
 
-        return view('accountant.surgeries.print-sheet', compact('surgery'));
+        return view('accountant.surgeries.print-sheet', compact('surgery', 'activeExtraService', 'activeAdditionalOp'));
+    }
+
+    protected function loadSplittableExtraServices(Surgery $surgery)
+    {
+        return $surgery->extraServices->filter(function ($es) {
+            if ($es->is_package_included) {
+                return false;
+            }
+            if ($es->actual_paid_amount <= 0) {
+                return false;
+            }
+
+            return (bool) ($es->service?->requires_settlement_split || $es->settlement !== null);
+        })->values();
+    }
+
+    protected function resolvePediatricDoctorForSurgery(Surgery $surgery): ?array
+    {
+        $obs = \App\Models\NicuDeliveryObservation::with('pediatricDoctor.user', 'nicuDoctor')
+            ->where('surgery_id', $surgery->id)
+            ->latest('id')
+            ->first();
+
+        if (! $obs && $surgery->patient_id) {
+            $baseDate = $surgery->scheduled_date ?? $surgery->created_at ?? now();
+            $obs = \App\Models\NicuDeliveryObservation::with('pediatricDoctor.user', 'nicuDoctor')
+                ->where('patient_id', $surgery->patient_id)
+                ->whereBetween('delivery_date', [
+                    Carbon::parse($baseDate)->subDays(2)->toDateString(),
+                    Carbon::parse($baseDate)->addDays(2)->toDateString(),
+                ])
+                ->latest('id')
+                ->first();
+        }
+
+        if (! $obs) {
+            return null;
+        }
+
+        $pedDoc = $obs->pediatricDoctor;
+        if (! $pedDoc && $obs->nicu_doctor_id) {
+            $pedDoc = Doctor::with('user')->where('user_id', $obs->nicu_doctor_id)->first();
+        }
+
+        $name = $pedDoc ? ($pedDoc->user?->name ?? $pedDoc->full_name) : trim((string) ($obs->nicu_doctor_name ?? ''));
+        if (! $pedDoc && $name === '') {
+            return null;
+        }
+
+        return [
+            'observation_id' => $obs->id,
+            'doctor_id' => $pedDoc?->id,
+            'name' => $name,
+            'specialization' => $pedDoc?->specialization ?? 'طب الأطفال والخدج',
+        ];
+    }
+
+    protected function syncSurgeryBillingCompletionStatus(Surgery $surgery): void
+    {
+        $primarySt = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->whereNull('additional_operation_id')
+            ->whereNull('surgery_extra_service_id')
+            ->first();
+        $primaryIncludedIds = $primarySt ? ($primarySt->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
+        $settledAddOpIds = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->whereNotNull('additional_operation_id')
+            ->pluck('additional_operation_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $coveredAddOpIds = array_unique(array_merge($settledAddOpIds, $primaryIncludedIds));
+        $allAddOpIds = $surgery->additionalOperations()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $allAddOpsCovered = empty(array_diff($allAddOpIds, $coveredAddOpIds));
+
+        $surgery->loadMissing('extraServices.service');
+        $requiredExtraIds = $surgery->extraServices
+            ->filter(fn ($es) => ! $es->is_package_included && $es->actual_paid_amount > 0 && ($es->service?->requires_settlement_split ?? false))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $settledExtraIds = SurgerySettlement::where('surgery_id', $surgery->id)
+            ->whereNotNull('surgery_extra_service_id')
+            ->pluck('surgery_extra_service_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $allExtrasCovered = empty(array_diff($requiredExtraIds, $settledExtraIds));
+
+        $surgery->billing_status = ($primarySt && $allAddOpsCovered && $allExtrasCovered) ? 'settled' : 'ready';
+        $surgery->save();
     }
 
     public function confirmPrices(Request $request, Surgery $surgery)

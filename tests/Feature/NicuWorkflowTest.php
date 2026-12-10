@@ -662,6 +662,36 @@ class NicuWorkflowTest extends TestCase
         $this->assertEquals(20000.0, $dayWard['patient_share']);
     }
 
+    public function test_nicu_cpap_without_gestational_age_uses_default_progressive_tiers(): void
+    {
+        $billingService = app(NicuBillingService::class);
+        $dailyFee = 200000.0;
+
+        $day1 = $billingService->getInsuranceCoverageForDay(1, $dailyFee, null, 'E', 'incubator_cpap');
+        $this->assertEquals(75.0, $day1['hia_percent']);
+        $this->assertEquals(25.0, $day1['patient_percent']);
+        $this->assertEquals(150000.0, $day1['hia_share']);
+        $this->assertEquals(50000.0, $day1['patient_share']);
+
+        $day7 = $billingService->getInsuranceCoverageForDay(7, $dailyFee, null, 'E', 'incubator_cpap');
+        $this->assertEquals(50.0, $day7['hia_percent']);
+        $this->assertEquals(50.0, $day7['patient_percent']);
+        $this->assertEquals(100000.0, $day7['hia_share']);
+        $this->assertEquals(100000.0, $day7['patient_share']);
+
+        $day12 = $billingService->getInsuranceCoverageForDay(12, $dailyFee, null, 'E', 'incubator_cpap');
+        $this->assertEquals(25.0, $day12['hia_percent']);
+        $this->assertEquals(75.0, $day12['patient_percent']);
+        $this->assertEquals(50000.0, $day12['hia_share']);
+        $this->assertEquals(150000.0, $day12['patient_share']);
+
+        $day16 = $billingService->getInsuranceCoverageForDay(16, $dailyFee, null, 'E', 'incubator_cpap');
+        $this->assertEquals(10.0, $day16['hia_percent']);
+        $this->assertEquals(90.0, $day16['patient_percent']);
+        $this->assertEquals(20000.0, $day16['hia_share']);
+        $this->assertEquals(180000.0, $day16['patient_share']);
+    }
+
     public function test_admin_can_update_service_hi_price_and_official_claim_name(): void
     {
         $service = NicuService::where('code', 'incubator_o2')->first();

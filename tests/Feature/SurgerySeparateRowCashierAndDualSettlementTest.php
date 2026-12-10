@@ -166,10 +166,19 @@ class SurgerySeparateRowCashierAndDualSettlementTest extends TestCase
             'fee' => 1000000,
         ]);
 
+        $room = \App\Models\Room::create([
+            'room_number' => '501',
+            'type' => 'خاص',
+            'status' => 'occupied',
+            'department_id' => $this->department->id,
+            'price_per_day' => 50000,
+        ]);
+
         $surgery = Surgery::create([
             'patient_id' => $this->moiPatient->id,
             'doctor_id' => $this->surgeon->id,
             'department_id' => $this->department->id,
+            'room_id' => $room->id,
             'surgery_type' => 'اعادة عملية تكميم معدة الى تحويل مسار مطوق',
             'surgery_fee' => 1000000,
             'room_fee' => 0,
@@ -244,10 +253,19 @@ class SurgerySeparateRowCashierAndDualSettlementTest extends TestCase
             'fee' => 1000000,
         ]);
 
+        $room = \App\Models\Room::create([
+            'room_number' => '501',
+            'type' => 'خاص',
+            'status' => 'occupied',
+            'department_id' => $this->department->id,
+            'price_per_day' => 50000,
+        ]);
+
         $surgery = Surgery::create([
             'patient_id' => $this->moiPatient->id,
             'doctor_id' => $this->surgeon->id,
             'department_id' => $this->department->id,
+            'room_id' => $room->id,
             'surgery_type' => 'اعادة عملية تكميم معدة الى تحويل مسار مطوق',
             'surgery_fee' => 1000000,
             'surgery_fee_paid_amount' => 1150000,

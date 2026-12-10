@@ -475,6 +475,7 @@
                                         @php
                                             $reasons = [];
                                             if ($isCancelled) $reasons[] = ['ملغاة', 'danger'];
+                                            if ($surgery->is_inpatient && is_null($surgery->room_id) && ! $isCancelled) $reasons[] = ['بانتظار غرفة', 'warning'];
                                             if ($surgery->billing_status === 'pending_review') $reasons[] = ['بانتظار التسعير', 'warning'];
                                             if ($remainingSurgeryFee > 0) $reasons[] = ['رسم العملية', 'danger'];
                                             if ($remainingRoomFee > 0) $reasons[] = ['الإقامة', 'info'];
@@ -1110,8 +1111,9 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted mb-1">{{ __('نوع التقرير') }}</label>
-                            <select name="report_type" class="form-select form-select-sm">
+                            <select name="report_type" id="quick_report_type" class="form-select form-select-sm">
                                 <option value="medical_certificate">{{ __('التقرير الطبي (دخول وخروج)') }}</option>
+                                <option value="outpatient_emergency">{{ __('تقرير الاستشارية والطوارئ') }}</option>
                                 <option value="patient_account">{{ __('قائمة حساب المرضى') }}</option>
                             </select>
                         </div>
@@ -1395,7 +1397,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             qrTimer = setTimeout(function() {
-                fetch('{{ route('cashier.patients.search') }}?q=' + encodeURIComponent(q), {
+                const rType = document.getElementById('quick_report_type')?.value || 'medical_certificate';
+                fetch('{{ route('cashier.patients.search') }}?q=' + encodeURIComponent(q) + '&report_type=' + encodeURIComponent(rType), {
                     headers: { 'Accept': 'application/json' }
                 })
                 .then(r => {

@@ -15,9 +15,11 @@ use App\Models\Room;
 use App\Models\Surgery;
 use App\Models\SurgeryDocumentType;
 use App\Models\Visit;
+use App\Observers\BedReservationObserver;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -177,7 +179,7 @@ class BedReservationController extends Controller
         $patient = Patient::with('healthInsuranceCategory')->findOrFail($request->patient_id);
         $doctor = Doctor::findOrFail($request->doctor_id);
         $departmentId = $request->department_id ?: $doctor->department_id;
-        $isWaitingMode = $request->boolean('room_waiting_mode');
+        $isWaitingMode = $request->boolean('room_waiting_mode') || ! $request->filled('room_id');
 
         $roomId = null;
         $room = null;
@@ -207,20 +209,12 @@ class BedReservationController extends Controller
         // احتساب مسار التأمين والنسب
         $applyInsurance = $request->boolean('apply_insurance', true);
         $insType = $applyInsurance ? ($patient->insurance_type ?? 'none') : 'none';
-
-        if ($insType === 'hi') {
-            $copayPercentage = (float) ($patient->getCopayPercentageFor('stay') ?? 10.0);
-            $patientShare = round($dailyFee * ($copayPercentage / 100.0), 2);
-            $insuranceShare = max(0.0, $dailyFee - $patientShare);
-        } elseif ($insType === 'moi') {
-            $copayPercentage = $request->filled('copay_percentage') ? (float) $request->copay_percentage : 15.0;
-            $patientShare = round($dailyFee * ($copayPercentage / 100.0), 2);
-            $insuranceShare = max(0.0, $dailyFee - $patientShare);
-        } else {
-            $copayPercentage = 100.0;
-            $patientShare = $dailyFee;
-            $insuranceShare = 0.0;
-        }
+        [$copayPercentage, $patientShare, $insuranceShare] = $this->calculateStayInitialShares(
+            $patient,
+            $insType,
+            $dailyFee,
+            $request->filled('copay_percentage') ? (float) $request->copay_percentage : null
+        );
 
         $scheduledTimeStr = substr((string) $request->scheduled_time, 0, 5);
         $scheduledDateTime = Carbon::createFromFormat('Y-m-d H:i', $request->scheduled_date.' '.$scheduledTimeStr);
@@ -440,6 +434,30 @@ class BedReservationController extends Controller
         return view('bed_reservations.edit', compact('reservation', 'doctors', 'departments', 'roomsByFloor', 'standardRoomPrice'));
     }
 
+    /**
+     * احتساب نسبة التحمل وحصة المريض والتأمين لليوم الأول للإقامة.
+     */
+    private function calculateStayInitialShares(Patient $patient, string $insType, float $dailyFee, ?float $overrideCopay = null): array
+    {
+        if ($insType === 'hi') {
+            $copayPercentage = (float) ($patient->getCopayPercentageFor('stay') ?? 10.0);
+            $patientShare = round($dailyFee * ($copayPercentage / 100.0), 2);
+            $insuranceShare = max(0.0, $dailyFee - $patientShare);
+
+            return [$copayPercentage, $patientShare, $insuranceShare];
+        }
+
+        if ($insType === 'moi') {
+            $copayPercentage = $overrideCopay ?? 15.0;
+            $patientShare = round($dailyFee * ($copayPercentage / 100.0), 2);
+            $insuranceShare = max(0.0, $dailyFee - $patientShare);
+
+            return [$copayPercentage, $patientShare, $insuranceShare];
+        }
+
+        return [100.0, $dailyFee, 0.0];
+    }
+
     public function update(Request $request, BedReservation $bed_reservation)
     {
         $user = auth()->user();
@@ -455,56 +473,117 @@ class BedReservationController extends Controller
             'scheduled_time' => 'required',
             'department_id' => 'nullable|exists:departments,id',
             'room_id' => 'nullable|exists:rooms,id',
+            'room_waiting_mode' => 'nullable|in:0,1',
             'notes' => 'nullable|string|max:2000',
             'admission_reason' => 'nullable|string|max:2000',
         ]);
 
         $doctor = Doctor::findOrFail($request->doctor_id);
         $oldRoomId = $bed_reservation->room_id;
-        $newRoomId = $request->room_id;
-
-        // تحديث الحجز
-        $bed_reservation->doctor_id = $doctor->id;
-        $bed_reservation->department_id = $request->department_id ?: $doctor->department_id;
-        $bed_reservation->scheduled_date = $request->scheduled_date;
-        $bed_reservation->scheduled_time = $request->scheduled_time;
-        $bed_reservation->room_id = $newRoomId;
-        $bed_reservation->referring_doctor_name = $request->referring_doctor_name;
-        $bed_reservation->admission_reason = $request->admission_reason;
-        $bed_reservation->notes = $request->notes;
+        $isWaitingMode = $request->boolean('room_waiting_mode') || ! $request->filled('room_id');
+        $newRoomId = $isWaitingMode ? null : (int) $request->input('room_id');
+        $newRoom = null;
 
         if ($newRoomId) {
-            $newRoom = Room::find($newRoomId);
-            $bed_reservation->daily_fee = $newRoom ? $newRoom->daily_fee : 0;
-            $bed_reservation->total_fee = $bed_reservation->daily_fee * max(1, (int) $bed_reservation->expected_days);
-        }
-        $bed_reservation->save();
+            $newRoom = Room::findOrFail($newRoomId);
+            if ((int) $oldRoomId !== $newRoomId) {
+                $isOccupiedByActiveSurgery = Surgery::where('room_id', $newRoom->id)
+                    ->when($bed_reservation->surgery_id, fn ($q) => $q->where('id', '!=', $bed_reservation->surgery_id))
+                    ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+                    ->whereNull('discharged_at')
+                    ->whereNull('medical_discharged_at')
+                    ->exists();
+                $isOccupiedByBedReservation = BedReservation::where('room_id', $newRoom->id)
+                    ->whereNull('surgery_id')
+                    ->where('id', '!=', $bed_reservation->id)
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->exists();
 
-        // تحديث العملية المرتبطة إن وجدت
-        if ($bed_reservation->surgery_id && $bed_reservation->surgery) {
-            $surgery = $bed_reservation->surgery;
-            $surgery->doctor_id = $doctor->id;
-            $surgery->scheduled_date = $request->scheduled_date;
-            $surgery->scheduled_time = $request->scheduled_time;
-            $surgery->room_id = $newRoomId;
-            $surgery->notes = $request->notes;
-            if ($request->filled('admission_reason')) {
-                $surgery->admission_reason = $request->admission_reason;
+                if ($newRoom->status === 'maintenance' || $isOccupiedByActiveSurgery || $isOccupiedByBedReservation) {
+                    return back()->withInput()->with('error', "عذراً، الغرفة ({$newRoom->room_number}) محجوزة أو مشغولة حالياً. يرجى اختيار غرفة متاحة.");
+                }
             }
-            $surgery->save();
         }
 
-        // تحرير الغرفة السابقة إذا تم النقل لغرفة جديدة
-        if ($oldRoomId && $oldRoomId != $newRoomId) {
-            $oldRoomStillOccupied = Surgery::where('room_id', $oldRoomId)
-                ->whereNull('discharged_at')
-                ->whereNull('medical_discharged_at')
-                ->where('status', '!=', 'cancelled')
-                ->exists();
+        $dailyFee = $newRoom ? (float) $newRoom->daily_fee : 0.0;
+        $patient = $bed_reservation->patient()->with('healthInsuranceCategory')->first();
+        $insType = $bed_reservation->insurance_type ?: 'none';
+        $existingCopay = $bed_reservation->copay_percentage !== null ? (float) $bed_reservation->copay_percentage : null;
 
-            if (! $oldRoomStillOccupied) {
-                Room::where('id', $oldRoomId)->update(['status' => 'available']);
+        if ($patient) {
+            [$copayPct, $patientShare, $insuranceShare] = $this->calculateStayInitialShares($patient, $insType, $dailyFee, $existingCopay);
+        } else {
+            $copayPct = $existingCopay ?? 100.0;
+            $patientShare = $dailyFee;
+            $insuranceShare = 0.0;
+        }
+
+        $scheduledTimeStr = substr((string) $request->scheduled_time, 0, 5);
+        $scheduledDateTime = Carbon::createFromFormat('Y-m-d H:i', $request->scheduled_date.' '.$scheduledTimeStr);
+
+        DB::transaction(function () use ($bed_reservation, $doctor, $request, $newRoomId, $isWaitingMode, $dailyFee, $copayPct, $patientShare, $insuranceShare, $scheduledTimeStr, $scheduledDateTime) {
+            $bed_reservation->doctor_id = $doctor->id;
+            $bed_reservation->department_id = $request->department_id ?: $doctor->department_id;
+            $bed_reservation->scheduled_date = $request->scheduled_date;
+            $bed_reservation->scheduled_time = $scheduledTimeStr;
+            $bed_reservation->room_id = $newRoomId;
+            $bed_reservation->room_waiting_mode = $isWaitingMode;
+            $bed_reservation->referring_doctor_name = $request->referring_doctor_name;
+            $bed_reservation->admission_reason = $request->admission_reason;
+            $bed_reservation->notes = $request->notes;
+            $bed_reservation->daily_fee = $dailyFee;
+            $bed_reservation->total_fee = $dailyFee * max(1, (int) ($bed_reservation->expected_stay_days ?? 1));
+            $bed_reservation->copay_percentage = $copayPct;
+            $bed_reservation->patient_share = $patientShare;
+            $bed_reservation->insurance_share = $insuranceShare;
+
+            if (in_array($bed_reservation->status, ['pending', 'confirmed'], true)) {
+                $bed_reservation->status = $newRoomId ? 'confirmed' : 'pending';
             }
+
+            $bed_reservation->save();
+
+            // تحديث العملية المرتبطة ومزامنة حالتها المالية والغرفة
+            if ($bed_reservation->surgery_id && $bed_reservation->surgery) {
+                $surgery = $bed_reservation->surgery;
+                $surgery->doctor_id = $doctor->id;
+                $surgery->department_id = $bed_reservation->department_id;
+                $surgery->referring_doctor_name = $request->referring_doctor_name;
+                $surgery->scheduled_date = $request->scheduled_date;
+                $surgery->scheduled_time = $scheduledDateTime;
+                $surgery->room_id = $newRoomId;
+                $surgery->room_fee = $dailyFee;
+                $surgery->notes = $request->notes;
+
+                if ($request->filled('admission_reason')) {
+                    $surgery->admission_reason = $request->admission_reason;
+                }
+
+                if ($newRoomId) {
+                    $surgery->room_checkin_at = $surgery->room_checkin_at ?: now();
+                    $surgery->room_checkin_by = $surgery->room_checkin_by ?: Auth::id();
+                    if ($surgery->status === 'waiting') {
+                        $surgery->status = 'scheduled';
+                    }
+                } else {
+                    $surgery->room_checkin_at = null;
+                    $surgery->room_checkin_by = null;
+                    if ($surgery->status === 'scheduled') {
+                        $surgery->status = 'waiting';
+                    }
+                }
+
+                $surgery->save();
+                $surgery->syncPaymentStatus();
+            }
+        });
+
+        $this->syncBedRoomOccupancyStatuses();
+        if ($oldRoomId) {
+            BedReservationObserver::syncRoomStatus((int) $oldRoomId);
+        }
+        if ($newRoomId) {
+            BedReservationObserver::syncRoomStatus((int) $newRoomId);
         }
 
         return redirect()->route('bed-reservations.index')->with('success', 'تم تحديث بيانات حجز الرقود السريري بنجاح');
@@ -518,27 +597,66 @@ class BedReservationController extends Controller
             abort(403, 'غير مصرح لك بحذف أو إلغاء حجز السرير');
         }
 
-        // إذا كان هناك مدفوعات مسددة مرتبطة بالرقود
+        // التحقق من وجود مدفوعات فعالة أو بنود مسددة مرتبطة بالرقود بدون الاعتماد على عمود غير موجود
         if ($bed_reservation->surgery_id && $bed_reservation->surgery) {
             $surgery = $bed_reservation->surgery;
-            $hasPayments = $surgery->payments()->where('status', 'paid')->exists();
+            $hasPayments = $surgery->payments()
+                ->whereNull('voided_at')
+                ->where(function ($q) {
+                    $q->where('amount', '>', 0)
+                        ->orWhere(function ($insQ) {
+                            $insQ->whereNotNull('paid_at')
+                                ->where(function ($subQ) {
+                                    $subQ->where('insurance_share', '>', 0)
+                                        ->orWhere('total_amount', '>', 0);
+                                });
+                        });
+                })
+                ->exists()
+                || (float) ($surgery->surgery_fee_paid_amount ?? 0) > 0
+                || (float) ($surgery->room_fee_paid_amount ?? 0) > 0
+                || $surgery->labTests()->where('payment_status', 'paid')->exists()
+                || $surgery->radiologyTests()->where('payment_status', 'paid')->exists()
+                || $surgery->extraServices()->where('payment_status', 'paid')->exists()
+                || $surgery->consultations()->where('payment_status', 'paid')->exists();
+
             if ($hasPayments) {
                 return redirect()->route('bed-reservations.index')
                     ->with('error', 'لا يمكن حذف الحجز لوجود مبالغ أو أمانات مسددة في الكاشير. يمكنك إلغاء الحجز من شاشة العمليات أو تسوية حسابه.');
             }
-
-            // تحرير الغرفة
-            if ($surgery->room_id) {
-                Room::where('id', $surgery->room_id)->update(['status' => 'available']);
-            }
-
-            // حذف أو إلغاء الرقود/العملية
-            $surgery->delete();
-        } elseif ($bed_reservation->room_id) {
-            Room::where('id', $bed_reservation->room_id)->update(['status' => 'available']);
         }
 
-        $bed_reservation->delete();
+        $roomIdToSync = $bed_reservation->surgery?->room_id ?: $bed_reservation->room_id;
+
+        DB::transaction(function () use ($bed_reservation) {
+            $surgery = $bed_reservation->surgery_id ? $bed_reservation->surgery : null;
+            $visit = $surgery?->visit ?? $bed_reservation->visit;
+
+            $bed_reservation->delete();
+
+            if ($surgery) {
+                $surgery->labTests()->delete();
+                $surgery->radiologyTests()->delete();
+                $surgery->consultations()->delete();
+                $surgery->documents()->delete();
+                $surgery->delete();
+            }
+
+            if ($visit
+                && $visit->visit_type === 'surgery'
+                && ! Surgery::where('visit_id', $visit->id)->exists()
+                && ! BedReservation::where('visit_id', $visit->id)->exists()
+                && ! $visit->requests()->exists()
+                && ! $visit->extraServices()->exists()
+            ) {
+                $visit->delete();
+            }
+        });
+
+        $this->syncBedRoomOccupancyStatuses();
+        if ($roomIdToSync) {
+            BedReservationObserver::syncRoomStatus((int) $roomIdToSync);
+        }
 
         return redirect()->route('bed-reservations.index')->with('success', 'تم حذف حجز السرير وتحرير الغرفة بنجاح');
     }

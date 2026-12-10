@@ -45,7 +45,7 @@
     <!-- Toolbar (No Print) -->
     <div class="d-flex justify-content-between align-items-center mb-4 no-print pb-2 border-bottom">
         <div>
-            <a href="{{ route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $surgery->settlement?->additional_operation_id])) }}" class="btn btn-outline-secondary btn-sm">
+            <a href="{{ route('accountant.surgeries.review', array_filter(['surgery' => $surgery->id, 'op_id' => $surgery->settlement?->additional_operation_id, 'extra_id' => $surgery->settlement?->surgery_extra_service_id])) }}" class="btn btn-outline-secondary btn-sm">
                 <i class="fas fa-arrow-right me-1"></i> العودة لشيت التصفية
             </a>
         </div>
@@ -85,8 +85,13 @@
             <strong>{{ $surgery->patient?->national_id ?? $surgery->patient?->medical_number ?? '-' }}</strong>
         </div>
         <div class="col-4">
-            <span class="text-muted">نوع العملية:</span>
-            <strong class="text-primary">{{ $surgery->surgery_type }}</strong>
+            <span class="text-muted">{{ ($activeExtraService ?? null) ? 'الخدمة المستقلة:' : 'نوع العملية:' }}</span>
+            @if($activeExtraService ?? null)
+                <strong class="text-primary">{{ $activeExtraService->name ?: ($activeExtraService->service?->name ?? 'خدمة متفرقة') }}</strong>
+                <div class="small text-muted">ضمن حجز: {{ $surgery->surgery_type }}</div>
+            @else
+                <strong class="text-primary">{{ ($activeAdditionalOp ?? null) ? ($activeAdditionalOp->surgicalOperation?->name ?? $surgery->surgery_type) : $surgery->surgery_type }}</strong>
+            @endif
             @php
                 $printIncludedOps = $surgery->settlement ? ($surgery->settlement->getNormalizedDistribution()['included_additional_op_ids'] ?? []) : [];
                 $printCombinedAddOps = !empty($printIncludedOps)
@@ -112,8 +117,8 @@
             </div>
         @endif
         <div class="col-4">
-            <span class="text-muted">الطبيب الجراح:</span>
-            <strong>{{ $surgery->settlement?->surgeon?->name ?? $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}</strong>
+            <span class="text-muted">{{ ($activeExtraService ?? null) ? 'الطبيب المسؤول:' : 'الطبيب الجراح:' }}</span>
+            <strong>{{ $surgery->settlement?->surgeon?->user?->name ?? $surgery->settlement?->surgeon?->name ?? (($activeExtraService ?? null) ? 'غير محدد' : ($surgery->doctor?->user?->name ?? $surgery->surgeon_name)) }}</strong>
         </div>
         <div class="col-4">
             <span class="text-muted">طبيب التخدير:</span>
@@ -159,9 +164,9 @@
         <tbody>
             <tr>
                 <td>{{ $rowIndex++ }}</td>
-                <td class="text-start ps-3 fw-bold">حصة الطبيب الجراح</td>
+                <td class="text-start ps-3 fw-bold">{{ ($activeExtraService ?? null) ? 'حصة الطبيب المسؤول' : 'حصة الطبيب الجراح' }}</td>
                 <td><span class="font-monospace">232141</span></td>
-                <td>{{ $st?->surgeon?->user?->name ?? $st?->surgeon?->name ?? $surgery->doctor?->user?->name ?? $surgery->surgeon_name }}</td>
+                <td>{{ $st?->surgeon?->user?->name ?? $st?->surgeon?->name ?? (($activeExtraService ?? null) ? 'الطبيب المسؤول' : ($surgery->doctor?->user?->name ?? $surgery->surgeon_name)) }}</td>
                 <td class="fw-bold">{{ number_format($dist['surgeon_share'] ?? 0) }}</td>
             </tr>
             <tr>

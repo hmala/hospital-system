@@ -71,6 +71,7 @@ class HospitalExtraServiceController extends Controller
             'general' => HospitalExtraService::where('department', 'general')->count(),
             'nicu' => HospitalExtraService::where('department', 'nicu')->count(),
             'shared' => HospitalExtraService::where('department', 'all')->count(),
+            'splittable' => HospitalExtraService::where('requires_settlement_split', true)->count(),
         ];
 
         $departments = HospitalExtraService::DEPARTMENTS;
@@ -98,6 +99,7 @@ class HospitalExtraServiceController extends Controller
             'default_price' => 'required|numeric|min:0',
             'is_active' => 'nullable|boolean',
             'available_in_surgery' => 'nullable|boolean',
+            'requires_settlement_split' => 'nullable|boolean',
         ]);
 
         $service = HospitalExtraService::create([
@@ -108,6 +110,7 @@ class HospitalExtraServiceController extends Controller
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
             'available_in_surgery' => $request->boolean('available_in_surgery', false),
+            'requires_settlement_split' => $request->boolean('requires_settlement_split', false),
         ]);
 
         UserActivityLogger::log(
@@ -132,6 +135,7 @@ class HospitalExtraServiceController extends Controller
             'default_price' => 'required|numeric|min:0',
             'is_active' => 'nullable|boolean',
             'available_in_surgery' => 'nullable|boolean',
+            'requires_settlement_split' => 'nullable|boolean',
         ]);
 
         $extraService->update([
@@ -142,6 +146,7 @@ class HospitalExtraServiceController extends Controller
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
             'available_in_surgery' => $request->boolean('available_in_surgery', false),
+            'requires_settlement_split' => $request->boolean('requires_settlement_split', false),
         ]);
 
         UserActivityLogger::log(
@@ -210,6 +215,22 @@ class HospitalExtraServiceController extends Controller
 
         return redirect()->back()
             ->with('success', 'تم '.($extraService->available_in_surgery ? 'إتاحة' : 'إخفاء').' خدمة "'.$extraService->name.'" لموظف العمليات.');
+    }
+
+    public function toggleSettlementSplit(HospitalExtraService $extraService)
+    {
+        $extraService->update(['requires_settlement_split' => ! $extraService->requires_settlement_split]);
+
+        UserActivityLogger::log(
+            action: 'extra_service_catalog_settlement_split_toggled',
+            category: 'settings',
+            description: ($extraService->requires_settlement_split ? 'تفعيل' : 'إلغاء')." فتح شيت تقسيم مستقل للخدمة: {$extraService->name}",
+            subject: $extraService,
+            isSensitive: false
+        );
+
+        return redirect()->back()
+            ->with('success', 'تم '.($extraService->requires_settlement_split ? 'تفعيل شيت التقسيم المستقل لخدمة' : 'تحويل خدمة').' "'.$extraService->name.'" '.($extraService->requires_settlement_split ? 'بنجاح.' : 'إلى الترحيل المباشر بنجاح.'));
     }
 
     public function destroy(HospitalExtraService $extraService)

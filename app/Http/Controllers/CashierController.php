@@ -681,6 +681,24 @@ class CashierController extends Controller
         $dateTree = $this->buildCashierDateTree($generalDateCounts);
         $totalAllGeneralPending = (int) array_sum($generalDayTotals);
 
+        $reportExtraServices = HospitalExtraService::active()
+            ->whereIn('department', ['general', 'all'])
+            ->where(function ($q) {
+                $q->where('category', 'administrative')
+                    ->orWhere('name', 'like', '%تقرير%');
+            })
+            ->orderByRaw("CASE WHEN name LIKE '%تقرير%' THEN 0 ELSE 1 END, id ASC")
+            ->get();
+
+        $paidOtherReportPayments = Payment::with(['patient.user', 'cashier'])
+            ->where('payment_type', 'other')
+            ->where('description', 'like', 'إصدار تقرير%')
+            ->whereNotNull('paid_at')
+            ->whereNull('voided_at')
+            ->orderByDesc('paid_at')
+            ->limit(40)
+            ->get();
+
         return view('cashier.index', compact(
             'pendingAppointments',
             'pendingMedicalRequests',
@@ -707,6 +725,8 @@ class CashierController extends Controller
             'pendingSurgeriesList',
             'pendingSurgeriesCount',
             'pendingOtherPayments',
+            'reportExtraServices',
+            'paidOtherReportPayments',
             'canSurgeries',
             'todayStats',
             'todayPayments',
@@ -841,12 +861,17 @@ class CashierController extends Controller
             return response()->json([]);
         }
 
+        $reportType = (string) $request->query('report_type', '');
+        $isOutpatientEmergency = $reportType === 'outpatient_emergency';
+
         $patients = Patient::query()
             ->with('user:id,name,phone')
-            ->where(function ($sub) {
-                $sub->whereHas('surgeries', fn ($sq) => $sq->where('status', '!=', 'cancelled'))
-                    ->orWhereHas('bedReservations', fn ($bq) => $bq->where('status', '!=', 'cancelled'))
-                    ->orWhereHas('incubatorReservations', fn ($nq) => $nq->where('status', '!=', 'cancelled'));
+            ->when(! $isOutpatientEmergency, function ($query) {
+                $query->where(function ($sub) {
+                    $sub->whereHas('surgeries', fn ($sq) => $sq->where('status', '!=', 'cancelled'))
+                        ->orWhereHas('bedReservations', fn ($bq) => $bq->where('status', '!=', 'cancelled'))
+                        ->orWhereHas('incubatorReservations', fn ($nq) => $nq->where('status', '!=', 'cancelled'));
+                });
             })
             ->where(function ($sub) use ($q) {
                 if (ctype_digit($q)) {
@@ -865,7 +890,18 @@ class CashierController extends Controller
             })
             ->limit(15)
             ->get()
-            ->map(function (Patient $patient) {
+            ->map(function (Patient $patient) use ($isOutpatientEmergency) {
+                if ($isOutpatientEmergency) {
+                    return [
+                        'id' => $patient->id,
+                        'name' => $patient->user?->name ?? 'مريض #'.$patient->id,
+                        'medical_number' => (string) $patient->id,
+                        'phone' => $patient->user?->phone ?? '',
+                        'eligible' => true,
+                        'status_label' => 'مؤهل لتقرير الاستشارية / الطوارئ',
+                    ];
+                }
+
                 $elig = $this->resolveReportEligibility($patient);
 
                 return [
@@ -889,14 +925,14 @@ class CashierController extends Controller
     {
         $user = Auth::user();
         $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
-        if (! $isAdmin && (! $user || (! $user->can('process surgery payments') && ! $user->can('process consultation payments') && ! $user->can('view cashier')))) {
+        if (! $isAdmin && (! $user || (! $user->can('process surgery payments') && ! $user->can('process consultation payments') && ! $user->can('process emergency payments') && ! $user->can('view cashier')))) {
             abort(403, 'غير مصرح لك بإصدار وصولات التقارير من الكاشير');
         }
 
         $validated = $request->validate([
             'patient_id' => 'required|exists:patients,id',
             'extra_service_id' => 'nullable|exists:hospital_extra_services,id',
-            'report_type' => 'nullable|in:medical_certificate,patient_account',
+            'report_type' => 'nullable|in:medical_certificate,patient_account,outpatient_emergency',
             'payment_method' => 'required|in:cash,card,split',
             'cash_amount' => 'nullable|numeric|min:0',
             'card_amount' => 'nullable|numeric|min:0',
@@ -904,13 +940,16 @@ class CashierController extends Controller
             'notes' => 'nullable|string|max:500',
         ]);
 
+        $reportType = $validated['report_type'] ?? 'medical_certificate';
         $patient = Patient::findOrFail($validated['patient_id']);
-        $elig = $this->resolveReportEligibility($patient);
-        if (! $elig['has_episode']) {
-            return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ليست له عملية أو رقود أو خدج مسجل.');
-        }
-        if (! $elig['is_settled']) {
-            return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ما زالت عليه مستحقات غير مسددة في الكاشير.');
+        if ($reportType !== 'outpatient_emergency') {
+            $elig = $this->resolveReportEligibility($patient);
+            if (! $elig['has_episode']) {
+                return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ليست له عملية أو رقود أو خدج مسجل.');
+            }
+            if (! $elig['is_settled']) {
+                return back()->with('error', 'لا يمكن إصدار وصل تقرير لمريض ما زالت عليه مستحقات غير مسددة في الكاشير.');
+            }
         }
 
         $service = ! empty($validated['extra_service_id'])
@@ -931,12 +970,20 @@ class CashierController extends Controller
         $cashAmt = $method === 'cash' ? $amount : ($method === 'split' ? (float) ($validated['cash_amount'] ?? 0) : 0.0);
         $cardAmt = $method === 'card' ? $amount : ($method === 'split' ? (float) ($validated['card_amount'] ?? 0) : 0.0);
 
-        $reportType = $validated['report_type'] ?? 'medical_certificate';
-        $reportLabel = $reportType === 'patient_account'
-            ? 'قائمة حساب المرضى (العمليات)'
-            : 'التقرير الطبي (شهادة دخول وخروج)';
+        $reportLabel = match ($reportType) {
+            'patient_account' => 'قائمة حساب المرضى (العمليات)',
+            'outpatient_emergency' => 'تقرير الاستشارية والطوارئ',
+            default => 'التقرير الطبي (شهادة دخول وخروج)',
+        };
 
-        $payment = DB::transaction(function () use ($validated, $service, $amount, $method, $cashAmt, $cardAmt, $reportLabel, $user) {
+        $notesPayload = $reportType === 'outpatient_emergency'
+            ? json_encode(array_filter([
+                'report_type' => 'outpatient_emergency',
+                'user_notes' => trim((string) ($validated['notes'] ?? '')),
+            ], fn ($v) => $v !== ''), JSON_UNESCAPED_UNICODE)
+            : ($validated['notes'] ?? null);
+
+        $payment = DB::transaction(function () use ($validated, $service, $amount, $method, $cashAmt, $cardAmt, $reportLabel, $notesPayload, $user) {
             $created = Payment::create([
                 'patient_id' => $validated['patient_id'],
                 'receipt_number' => Payment::generateReceiptNumber(),
@@ -951,7 +998,7 @@ class CashierController extends Controller
                 'cashier_id' => $user->id,
                 'paid_at' => now(),
                 'description' => 'إصدار تقرير: '.$reportLabel.' — '.$service->name,
-                'notes' => $validated['notes'] ?? null,
+                'notes' => $notesPayload,
             ]);
 
             try {

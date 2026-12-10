@@ -56,6 +56,7 @@ class NicuDeliveryObservation extends Model
         'observation_fee',
         'payment_status',
         'nicu_doctor_id',
+        'pediatric_doctor_id',
         'nicu_doctor_name',
         'handover_text',
         'recipient_name',
@@ -104,6 +105,11 @@ class NicuDeliveryObservation extends Model
     public function nicuDoctor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'nicu_doctor_id');
+    }
+
+    public function pediatricDoctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class, 'pediatric_doctor_id');
     }
 
     public function handedOverBy(): BelongsTo

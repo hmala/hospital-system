@@ -2161,12 +2161,13 @@ class SurgeryController extends Controller
 
                 $updates = [
                     'room_id' => $newRoom->id,
-                    'room_fee' => Room::getInitialFeeForType($newRoom->room_type),
+                    'room_fee' => $surgery->is_inpatient ? (float) $newRoom->daily_fee : Room::getInitialFeeForType($newRoom->room_type),
                     'room_checkin_at' => $surgery->room_checkin_at ?: now(),
                     'room_checkin_by' => $surgery->room_checkin_by ?: $user->id,
                 ];
 
                 $surgery->update($updates);
+                $surgery->syncLinkedBedReservationsRoom($newRoom);
                 $surgery->refresh();
                 $surgery->syncPaymentStatus();
 
@@ -2247,13 +2248,16 @@ class SurgeryController extends Controller
                 // التبديل الذكي بين الغرفتين
                 $currentSurgery->update([
                     'room_id' => $room2Id,
-                    'room_fee' => Room::getInitialFeeForType($room2->room_type),
+                    'room_fee' => $currentSurgery->is_inpatient ? (float) $room2->daily_fee : Room::getInitialFeeForType($room2->room_type),
                 ]);
 
                 $targetSurgery->update([
                     'room_id' => $room1Id,
-                    'room_fee' => Room::getInitialFeeForType($room1->room_type),
+                    'room_fee' => $targetSurgery->is_inpatient ? (float) $room1->daily_fee : Room::getInitialFeeForType($room1->room_type),
                 ]);
+
+                $currentSurgery->syncLinkedBedReservationsRoom($room2);
+                $targetSurgery->syncLinkedBedReservationsRoom($room1);
 
                 $currentSurgery->refresh()->syncPaymentStatus();
                 $targetSurgery->refresh()->syncPaymentStatus();
@@ -2319,6 +2323,7 @@ class SurgeryController extends Controller
                     'room_checkin_at' => null,
                     'room_checkin_by' => null,
                 ]);
+                $lockedSurgery->syncLinkedBedReservationsRoom(null);
 
                 if ($room) {
                     $otherActive = Surgery::where('room_id', $room->id)
@@ -2389,10 +2394,13 @@ class SurgeryController extends Controller
             $surgery->surgery_fee_paid = 'cancelled';
             $surgery->save();
 
-            // تحرير الغرفة المرتبطة إن وجدت
+            // تحرير الغرفة المرتبطة إن وجدت وإغلاق حجز الرقود المبدئي المرتبط
             if ($surgery->room_id) {
                 Room::where('id', $surgery->room_id)->update(['status' => 'available']);
             }
+            \App\Models\BedReservation::where('surgery_id', $surgery->id)
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->update(['status' => 'cancelled']);
 
             // إلغاء الفحوصات وإيقافها مع الحفاظ على سجل المدفوع منها
             $surgery->labTests()->where('payment_status', '!=', 'paid')->update([
@@ -2496,6 +2504,14 @@ class SurgeryController extends Controller
             // مزامنة حالة الدفع والكاشير
             $surgery->syncPaymentStatus();
             $surgery->save();
+
+            \App\Models\BedReservation::where('surgery_id', $surgery->id)
+                ->where('status', 'cancelled')
+                ->update([
+                    'status' => $surgery->room_id ? 'confirmed' : 'pending',
+                    'room_id' => $surgery->room_id,
+                    'room_waiting_mode' => is_null($surgery->room_id),
+                ]);
         });
 
         $surgery->refresh();
@@ -3447,10 +3463,13 @@ class SurgeryController extends Controller
         try {
             DB::beginTransaction();
 
-            // تحرير الغرفة المرتبطة إن وجدت
+            // تحرير الغرفة المرتبطة إن وجدت وإغلاق حجز الرقود المبدئي المرتبط
             if ($surgery->room_id) {
                 Room::where('id', $surgery->room_id)->update(['status' => 'available']);
             }
+            \App\Models\BedReservation::where('surgery_id', $surgery->id)
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->update(['status' => 'cancelled']);
 
             // تنظيف المحطات المرتبطة
             if ($surgery->operationTheaterStation) {

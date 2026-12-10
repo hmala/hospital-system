@@ -390,8 +390,24 @@
                             <input type="number" step="0.01" min="0.2" max="10" name="baby_weight_kg" class="form-control" placeholder="3.0">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold">الطبيبة المشرفة / القابلة</label>
-                            <input type="text" name="requesting_doctor_name" class="form-control" placeholder="اسم الطبيبة">
+                            <label class="form-label small fw-bold">طبيب الأطفال / الطبيبة المشرفة (من النظام)</label>
+                            <select name="pediatric_doctor_id" class="form-select">
+                                <option value="">-- اختر طبيب الأطفال / المشرف --</option>
+                                @if(!empty($pediatricDoctors['pediatrics']) && $pediatricDoctors['pediatrics']->isNotEmpty())
+                                    <optgroup label="أطباء الأطفال والخدج">
+                                        @foreach($pediatricDoctors['pediatrics'] as $pDoc)
+                                            <option value="{{ $pDoc->id }}">{{ $pDoc->user?->name ?? $pDoc->full_name }} ({{ $pDoc->specialization ?? 'أطفال' }})</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                                @if(!empty($pediatricDoctors['others']) && $pediatricDoctors['others']->isNotEmpty())
+                                    <optgroup label="أطباء آخرون">
+                                        @foreach($pediatricDoctors['others'] as $oDoc)
+                                            <option value="{{ $oDoc->id }}">{{ $oDoc->user?->name ?? $oDoc->full_name }} {{ $oDoc->specialization ? '('.$oDoc->specialization.')' : '' }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                            </select>
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold">ملاحظة الولادة (Delivery Note)</label>

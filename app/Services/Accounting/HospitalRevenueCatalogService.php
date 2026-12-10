@@ -232,7 +232,7 @@ class HospitalRevenueCatalogService
                         'code' => $e->code,
                         'name' => $e->name,
                         'category_key' => $catKey,
-                        'category_label' => ($catLabels[$catKey] ?? $catKey).' ('.$e->department.')',
+                        'category_label' => ($catLabels[$catKey] ?? $catKey).' ('.$e->department.')'.($e->requires_settlement_split ? ' — [شيت تقسيم مستقل]' : ''),
                         'price' => (float) $e->default_price,
                         'hi_price' => 0.0,
                         'moi_price' => 0.0,
@@ -798,6 +798,11 @@ class HospitalRevenueCatalogService
 
         foreach ($extraRows as $ses) {
             $hes = $ses->service;
+            // الخدمات المعلّمة بـ "شيت تقسيم مستقل" (مثل PCA / إنعاش طفل) تبقى في حساب التسوية المؤقت 2326111
+            // ليتم تفكيكها وترحيلها لاحقاً من شيت تقسيم العملية الخاصة بها بدون تكرار خصم من 2326111.
+            if ($hes && $hes->requires_settlement_split) {
+                continue;
+            }
             $catKey = $hes ? trim((string) ($hes->category ?: 'general')) : 'general';
             $itemId = $ses->service_id ? (string) $ses->service_id : '';
             $map = $resolve('extra_service', $catKey, $itemId !== '' ? $itemId : null);
