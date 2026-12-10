@@ -3660,9 +3660,90 @@ class CashierController extends Controller
             });
         }
 
+        // جلب مدفوعات الخدج والحاضنات (NicuPayment) ودمجها في الكشف عند عرض الكل أو فلتر incubator
+        $nicuPayments = collect();
+        if (! $paymentType || $paymentType === 'incubator') {
+            $nicuQuery = NicuPayment::with(['patient.user', 'cashier', 'reservation'])
+                ->where('financial_status', 'paid');
+
+            if ($fromDate) {
+                $nicuQuery->whereDate('paid_at', '>=', $fromDate);
+            }
+            if ($toDate) {
+                $nicuQuery->whereDate('paid_at', '<=', $toDate);
+            }
+            if ($paymentMethod) {
+                $nicuQuery->where('payment_method', $paymentMethod);
+            }
+            if ($insuranceType) {
+                if ($insuranceType === 'insured') {
+                    $nicuQuery->whereHas('reservation', fn ($rq) => $rq->whereIn('insurance_type', ['moi', 'hi']));
+                } elseif ($insuranceType === 'none') {
+                    $nicuQuery->where(function ($nq) {
+                        $nq->whereDoesntHave('reservation')
+                            ->orWhereHas('reservation', fn ($rq) => $rq->whereNull('insurance_type')->orWhere('insurance_type', 'none')->orWhere('insurance_type', ''));
+                    });
+                } else {
+                    $nicuQuery->whereHas('reservation', fn ($rq) => $rq->where('insurance_type', $insuranceType));
+                }
+            }
+            if (! $canViewAllCashiers) {
+                $nicuQuery->where('cashier_id', $user->id);
+            } elseif ($cashierId) {
+                $nicuQuery->where('cashier_id', $cashierId);
+            }
+            if ($search) {
+                $nicuQuery->where(function ($nq) use ($search) {
+                    $nq->where('receipt_number', 'like', "%{$search}%")
+                        ->orWhere('notes', 'like', "%{$search}%")
+                        ->orWhereHas('patient.user', fn ($pq) => $pq->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
+                        ->orWhereHas('reservation', fn ($rq) => $rq->where('baby_name', 'like', "%{$search}%")->orWhere('insurance_card_no', 'like', "%{$search}%"));
+                });
+            }
+
+            $nicuPayments = $nicuQuery->get()->map(function (NicuPayment $np) {
+                $isRefund = ($np->payment_type === NicuPayment::TYPE_REFUND);
+                $netAmount = $isRefund ? -abs((float) $np->amount) : (float) $np->amount;
+                $insType = $np->reservation?->insurance_type ?: 'none';
+                $insName = match ($insType) {
+                    'hi' => 'الضمان الصحي',
+                    'moi' => 'تأمين الداخلية',
+                    default => 'نقدي',
+                };
+
+                return (object) [
+                    'id' => $np->id,
+                    'is_nicu' => true,
+                    'nicu_payment_id' => $np->id,
+                    'receipt_number' => $np->receipt_number,
+                    'paid_at' => $np->paid_at,
+                    'created_at' => $np->created_at,
+                    'patient' => $np->patient,
+                    'patient_name' => $np->reservation?->baby_name ?: ($np->patient?->user?->name ?? 'مريض'),
+                    'service_details_text' => $np->notes ?: $np->payment_type_name,
+                    'emergency' => null,
+                    'cashier' => $np->cashier,
+                    'payment_type' => 'incubator',
+                    'payment_type_name' => \App\Models\Payment::PAYMENT_TYPES['incubator'] ?? 'الخدج والحاضنات (NICU)',
+                    'description' => $np->notes ?: $np->payment_type_name,
+                    'insurance_type' => $insType,
+                    'insurance_type_name' => $insName,
+                    'insurance_card_no' => $np->reservation?->insurance_card_no,
+                    'amount' => $netAmount,
+                    'insurance_share' => 0.0,
+                    'patient_share' => $netAmount,
+                    'payment_method' => $np->payment_method ?: 'cash',
+                    'payment_method_name' => NicuPayment::PAYMENT_METHODS[$np->payment_method] ?? 'نقدي (كاش)',
+                    'cash_amount' => $np->payment_method === 'card' ? 0.0 : $netAmount,
+                    'card_amount' => $np->payment_method === 'card' ? $netAmount : 0.0,
+                ];
+            });
+        }
+
         // حساب الإحصائيات قبل التقسيم للصفحات
         $statsQuery = clone $query;
-        $allPayments = $statsQuery->get();
+        $regularPayments = $statsQuery->get();
+        $allPayments = $regularPayments->concat($nicuPayments);
 
         $totalAmount = $allPayments->sum('amount');
         $totalInsuranceShare = $allPayments->sum('insurance_share');
@@ -3691,7 +3772,11 @@ class CashierController extends Controller
 
         // إذا كان الطلب طباعة
         if ($request->query('print') == '1') {
-            $payments = $query->orderBy('paid_at', 'asc')->get();
+            $payments = $allPayments->sortBy(function ($p) {
+                $dt = $p->paid_at ?? $p->created_at;
+
+                return $dt ? $dt->timestamp : 0;
+            })->values();
 
             // 1. استعلام الاسترجاعات المالية الصادرة في نفس النطاق الزمني والكاشير
             // يقتصر حصراً على الاسترداد النقدي الفعلي للمريض (refund) ولا يشمل إبطال إعادة الفتح للتصحيح (rebill)
@@ -3755,7 +3840,21 @@ class CashierController extends Controller
             ));
         }
 
-        $payments = $query->orderBy('paid_at', 'desc')->paginate(25)->withQueryString();
+        $sortedPayments = $allPayments->sortByDesc(function ($p) {
+            $dt = $p->paid_at ?? $p->created_at;
+
+            return $dt ? $dt->timestamp : 0;
+        })->values();
+
+        $perPage = 25;
+        $currentPage = \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPage();
+        $payments = new \Illuminate\Pagination\LengthAwarePaginator(
+            $sortedPayments->forPage($currentPage, $perPage)->values(),
+            $sortedPayments->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         return view('cashier.report', compact(
             'payments', 'totalAmount', 'totalInsuranceShare', 'totalPatientShare', 'totalCount', 'typeBreakdown',

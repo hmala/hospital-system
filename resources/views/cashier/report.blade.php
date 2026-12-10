@@ -210,7 +210,7 @@
                         <tr>
                             <td>{{ $loop->iteration + ($payments->currentPage() - 1) * $payments->perPage() }}</td>
                             <td>
-                                <a href="{{ route('cashier.receipt', $payment) }}" class="fw-bold text-primary text-decoration-none">
+                                <a href="{{ !empty($payment->is_nicu) ? route('cashier.nicu.receipt', $payment->nicu_payment_id) : route('cashier.receipt', $payment) }}" class="fw-bold text-primary text-decoration-none">
                                     <span class="badge bg-light text-primary border border-primary px-2 py-1">
                                         {{ $payment->receipt_number ?: ('#REC-' . $payment->id) }}
                                     </span>
@@ -247,6 +247,7 @@
                                         'emergency' => ['class' => 'bg-danger bg-opacity-10 text-danger border-danger', 'icon' => 'fas fa-ambulance', 'label' => __('طوارئ')],
                                         'surgery' => ['class' => 'bg-purple bg-opacity-10 text-purple border-purple', 'icon' => 'fas fa-procedures', 'label' => __('عمليات')],
                                         'pharmacy' => ['class' => 'bg-success bg-opacity-10 text-success border-success', 'icon' => 'fas fa-pills', 'label' => __('صيدلية')],
+                                        'incubator' => ['class' => 'bg-info bg-opacity-10 text-info border-info', 'icon' => 'fas fa-baby', 'label' => __('الخدج والحاضنات (NICU)')],
                                         default => ['class' => 'bg-secondary bg-opacity-10 text-secondary border-secondary', 'icon' => 'fas fa-file-invoice', 'label' => $payment->payment_type_name]
                                     };
                                 @endphp
@@ -288,12 +289,21 @@
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm">
-                                    <a href="{{ route('cashier.receipt', $payment) }}" class="btn btn-outline-primary" title="{{ __('عرض الوصل') }}">
-                                        <i class="fas fa-eye"></i>
-                                    </a>
-                                    <a href="{{ route('cashier.receipt.print', $payment) }}" target="_blank" class="btn btn-outline-success" title="{{ __('طباعة الوصل') }}">
-                                        <i class="fas fa-print"></i>
-                                    </a>
+                                    @if(!empty($payment->is_nicu))
+                                        <a href="{{ route('cashier.nicu.receipt', $payment->nicu_payment_id) }}" class="btn btn-outline-primary" title="{{ __('عرض الوصل') }}">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <a href="{{ route('cashier.nicu.receipt.print', $payment->nicu_payment_id) }}" target="_blank" class="btn btn-outline-success" title="{{ __('طباعة الوصل') }}">
+                                            <i class="fas fa-print"></i>
+                                        </a>
+                                    @else
+                                        <a href="{{ route('cashier.receipt', $payment) }}" class="btn btn-outline-primary" title="{{ __('عرض الوصل') }}">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <a href="{{ route('cashier.receipt.print', $payment) }}" target="_blank" class="btn btn-outline-success" title="{{ __('طباعة الوصل') }}">
+                                            <i class="fas fa-print"></i>
+                                        </a>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

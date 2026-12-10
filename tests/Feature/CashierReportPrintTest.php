@@ -104,4 +104,61 @@ class CashierReportPrintTest extends TestCase
         $response->assertSee('60,000'); // 50k + 10k total cash collected
         $response->assertSee('40,000'); // total insurance share
     }
+
+    public function test_cashier_report_includes_nicu_payments_for_incubator_filter_and_print(): void
+    {
+        $patientUser = User::factory()->create(['name' => 'أم طفل اختبار']);
+        $patient = \App\Models\Patient::create(['user_id' => $patientUser->id]);
+
+        $incubator = \App\Models\Incubator::create([
+            'incubator_number' => 'INC-01',
+            'status' => 'occupied',
+            'daily_fee' => 100000,
+            'is_active' => true,
+        ]);
+
+        $reservation = \App\Models\IncubatorReservation::create([
+            'patient_id' => $patient->id,
+            'incubator_id' => $incubator->id,
+            'baby_name' => 'طفل اختبار الخدج',
+            'admission_date' => now()->toDateString(),
+            'admission_time' => '10:00:00',
+            'status' => 'active',
+            'insurance_type' => 'none',
+        ]);
+
+        $nicuPayment = \App\Models\NicuPayment::create([
+            'incubator_reservation_id' => $reservation->id,
+            'patient_id' => $patient->id,
+            'cashier_id' => $this->admin->id,
+            'receipt_number' => 'NICU-REC-901',
+            'payment_type' => \App\Models\NicuPayment::TYPE_DEPOSIT,
+            'amount' => 150000,
+            'payment_method' => 'cash',
+            'financial_status' => 'paid',
+            'notes' => 'سلفة حاضنة اختبار',
+            'paid_at' => now(),
+        ]);
+
+        $htmlResp = $this->actingAs($this->admin)->get(route('cashier.report', [
+            'range' => 'today',
+            'payment_type' => 'incubator',
+        ]));
+
+        $htmlResp->assertOk();
+        $htmlResp->assertSee('NICU-REC-901');
+        $htmlResp->assertSee('150,000');
+        $htmlResp->assertSee(route('cashier.nicu.receipt', $nicuPayment->id), false);
+
+        $printResp = $this->actingAs($this->admin)->get(route('cashier.report', [
+            'range' => 'today',
+            'payment_type' => 'incubator',
+            'print' => '1',
+        ]));
+
+        $printResp->assertOk();
+        $printResp->assertSee('NICU-REC-901');
+        $printResp->assertSee('طفل اختبار الخدج');
+        $printResp->assertSee('150,000');
+    }
 }
