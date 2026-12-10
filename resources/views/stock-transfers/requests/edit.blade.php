@@ -382,9 +382,16 @@
                         return;
                     }
 
+                    const normalizeAr = (str) => String(str || '')
+                        .toLowerCase()
+                        .replace(/[أإآ]/g, 'ا')
+                        .replace(/ى/g, 'ي')
+                        .replace(/ة/g, 'ه');
+                    const tokens = normalizeAr(query).split(/\s+/).filter(Boolean);
                     const results = productsData.filter(p => {
-                        return p.name.toLowerCase().includes(query) || (p.code && p.code.toLowerCase().includes(query));
-                    }).slice(0, 15);
+                        const haystack = normalizeAr(p.name + ' ' + (p.code || ''));
+                        return tokens.every(t => haystack.includes(t));
+                    }).slice(0, 100);
 
                     renderProductDropdown(wrapper, query, results);
                 }
