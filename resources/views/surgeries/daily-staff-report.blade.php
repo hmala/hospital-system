@@ -306,7 +306,10 @@
                     @php
                         $patientName = $surgery->patient?->user?->name ?? __('غير محدد');
                         $opName = $surgery->surgicalOperation?->name ?: ($surgery->surgery_type ?: '—');
-                        $theaterName = $surgery->operationTheater?->name ?: ($surgery->operationTheater?->code ?: '—');
+                        $theaterName = $surgery->operationTheater?->name
+                            ?: ($surgery->operationTheater?->code
+                                ?: ($surgery->location?->name
+                                    ?: ($surgery->operationTheaterStation?->theater_number ? __('صالة') . ' ' . $surgery->operationTheaterStation->theater_number : '—')));
                         $surgeon = $surgery->doctor?->user?->name ?? $surgery->surgeon_name ?? '—';
                         $surgicalAssistant = trim((string) ($surgery->surgical_assistant_name ?? ''));
                         $isExternalAssistant = $surgicalAssistant !== '' && (str_contains($surgicalAssistant, 'خارجي') || str_contains(mb_strtolower($surgicalAssistant), 'external'));

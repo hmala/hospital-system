@@ -418,7 +418,7 @@ class SurgeryController extends Controller
             $reportDate = now()->format('Y-m-d');
         }
 
-        $surgeries = Surgery::with(['patient.user', 'doctor.user', 'anesthesiologist.user', 'anesthesiologist2.user', 'anesthesiaStation', 'operationTheaterStation', 'operationTheater', 'surgicalOperation'])
+        $surgeries = Surgery::with(['patient.user', 'doctor.user', 'anesthesiologist.user', 'anesthesiologist2.user', 'anesthesiaStation', 'operationTheaterStation', 'operationTheater', 'location', 'surgicalOperation'])
             ->whereDate('scheduled_date', $reportDate)
             ->where('status', '!=', 'cancelled')
             ->where(function ($q) {
