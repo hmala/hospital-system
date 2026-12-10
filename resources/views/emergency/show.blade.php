@@ -594,7 +594,7 @@
                                                         $emgIcd10En = ($emgIcd10Record?->description && $emgIcd10Record?->description !== $emgIcd10Ar) ? $emgIcd10Record->description : '';
                                                     @endphp
                                                     <label for="emg_icd10_search" class="form-label fw-bold d-flex align-items-center justify-content-between">
-                                                        <span><i class="fas fa-book-medical text-primary me-1"></i>التشخيص المعتمد (التصنيف الدولي للأمراض ICD-10) <span class="text-danger">*</span></span>
+                                                        <span><i class="fas fa-book-medical text-primary me-1"></i>التشخيص المعتمد (التصنيف الدولي للأمراض ICD-10) <span class="text-muted fw-normal small">(اختياري)</span></span>
                                                         @if($emgIcd10Code)
                                                             <span class="badge bg-success-subtle text-success border border-success-subtle small fw-semibold">
                                                                 <i class="fas fa-check-circle me-1"></i>معتمد
@@ -3630,17 +3630,6 @@ document.addEventListener('DOMContentLoaded', function() {
             form.addEventListener('submit', function(e) {
                 const codeVal = (hiddenInput.value || '').trim();
                 const customVal = customCodeInput ? customCodeInput.value.trim() : '';
-
-                if (!codeVal) {
-                    e.preventDefault();
-                    if (errorBox && errorText) {
-                        errorText.textContent = 'يرجى اختيار التشخيص المعتمد وفق التصنيف الدولي للأمراض (ICD-10).';
-                        errorBox.classList.remove('d-none');
-                    }
-                    input.classList.add('is-invalid');
-                    input.focus();
-                    return;
-                }
 
                 if (codeVal === 'other' && !customVal) {
                     e.preventDefault();

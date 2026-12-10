@@ -792,14 +792,13 @@ class EmergencyController extends Controller
             'notes' => 'nullable|string|max:2000',
             'symptoms' => 'nullable|string|max:2000',
             'diagnosis' => 'nullable|string|max:1000',
-            'icd10_code' => 'required|string|max:50',
+            'icd10_code' => 'nullable|string|max:50',
             'icd10_custom_code' => 'required_if:icd10_code,other|nullable|string|max:50',
             'service_ids' => 'nullable|array',
             'service_ids.*' => 'exists:emergency_services,id',
             'service_quantities' => 'nullable|array',
             'service_quantities.*' => 'nullable|integer|min:1|max:99',
         ], [
-            'icd10_code.required' => 'يرجى اختيار التشخيص المعتمد وفق التصنيف الدولي للأمراض (ICD-10).',
             'icd10_custom_code.required_if' => 'يرجى إدخال رمز التشخيص المخصص عند اختيار (أخرى).',
         ]);
         $vitals = $emergency->vital_signs ?? [];

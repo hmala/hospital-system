@@ -75,13 +75,13 @@ class EmergencyIcd10DiagnosisTest extends TestCase
             'is_active' => true,
         ]);
 
-        // 1. Missing icd10_code is rejected
+        // 1. Missing icd10_code is allowed (optional)
         $this->actingAs($admin)
             ->post(route('emergency.update-medical', $emergency), [
                 'icd10_code' => '',
                 'diagnosis' => 'تحت المراقبة',
             ])
-            ->assertSessionHasErrors('icd10_code');
+            ->assertSessionHasNoErrors();
 
         // 2. 'other' without custom code is rejected
         $this->actingAs($admin)
