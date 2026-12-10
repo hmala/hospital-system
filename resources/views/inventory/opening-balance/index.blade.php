@@ -154,7 +154,9 @@
                             <th>المادة</th>
                             <th>الموقع / المخزن</th>
                             <th class="text-center">الكمية التأسيسية</th>
-                            <th class="text-center">المتبقي بالمخزن</th>
+                            <th class="text-center fw-bold" style="background-color: #d1fae5; color: #065f46; border-inline: 2px solid #10b981;">
+                                <i class="fas fa-warehouse me-1"></i>المتبقي بالمخزن
+                            </th>
                             <th class="text-center">المحول للأقسام</th>
                             <th>سعر التكلفة</th>
                             <th>القيمة التأسيسية</th>
@@ -183,8 +185,8 @@
                             <td class="text-center">
                                 <span class="badge bg-primary fs-6 px-3 py-1 rounded-pill">{{ $batch->initial_qty }}</span>
                             </td>
-                            <td class="text-center">
-                                <span class="badge {{ $batch->current_qty > 0 ? 'bg-success' : 'bg-danger' }} fs-6 px-3 py-1 rounded-pill">
+                            <td class="text-center" style="background-color: {{ $batch->current_qty > 0 ? '#ecfdf5' : '#fef2f2' }}; border-inline: 2px solid {{ $batch->current_qty > 0 ? '#6ee7b7' : '#fca5a5' }};">
+                                <span class="badge {{ $batch->current_qty > 0 ? 'bg-success' : 'bg-danger' }} fs-6 px-3 py-1 rounded-pill shadow-xs">
                                     {{ $batch->current_qty }}
                                 </span>
                             </td>
