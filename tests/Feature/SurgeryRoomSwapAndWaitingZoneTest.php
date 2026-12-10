@@ -562,11 +562,11 @@ class SurgeryRoomSwapAndWaitingZoneTest extends TestCase
         $this->assertTrue($editRooms->contains('id', $vacantRoom->id));
     }
 
-    public function test_cashier_blocks_payment_for_waiting_zone_patient_until_room_assigned()
+    public function test_cashier_allows_payment_for_waiting_zone_patient_and_highlights_in_calendar()
     {
         $waitingPatientUser = User::factory()->create(['name' => 'مريض انتظار كاشير']);
         $waitingPatient = Patient::create(['user_id' => $waitingPatientUser->id]);
-        $room = Room::create([
+        Room::create([
             'hospital_id' => $this->hospital->id,
             'department_id' => $this->department->id,
             'room_number' => '202-WAIT',
@@ -597,27 +597,30 @@ class SurgeryRoomSwapAndWaitingZoneTest extends TestCase
             'expected_stay_days' => 1,
         ]);
 
-        // Index shows waiting badge instead of pay button
+        // Index shows pay button alongside no-room badge
         $indexResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.index'));
         $indexResp->assertOk();
-        $indexResp->assertSee('بانتظار تسكين غرفة');
+        $indexResp->assertSee('قبض وتسديد');
+        $indexResp->assertSee('بلا غرفة');
 
-        // Payment form and process endpoints block waiting zone patient
+        // Payment form opens with unassigned room warning
         $formResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $waitingSurgery));
-        $formResp->assertRedirect(route('cashier.surgeries.index'));
-        $formResp->assertSessionHas('warning');
+        $formResp->assertOk();
+        $formResp->assertSee('لم تُخصص له غرفة بعد');
 
+        // Processing payment succeeds for waiting zone patient
         $payResp = $this->actingAs($this->admin)->post(route('cashier.surgeries.payment.process', $waitingSurgery), [
             'payment_method' => 'cash',
             'amount' => 500000,
             'pay_surgery' => '1',
         ]);
-        $payResp->assertRedirect(route('cashier.surgeries.index'));
-        $payResp->assertSessionHas('warning');
-        $this->assertEquals(0, (float) $waitingSurgery->fresh()->surgery_fee_paid_amount);
+        $payResp->assertRedirect();
+        $this->assertEquals(500000, (float) $waitingSurgery->fresh()->surgery_fee_paid_amount);
 
-        // Once assigned a room, payment form opens normally
-        $waitingSurgery->update(['room_id' => $room->id]);
-        $this->actingAs($this->admin)->get(route('cashier.surgeries.payment.form', $waitingSurgery))->assertOk();
+        // Inquiry calendar highlights paid unassigned patient distinctly
+        $inquiryResp = $this->actingAs($this->admin)->get(route('inquiry.create'));
+        $inquiryResp->assertOk();
+        $inquiryResp->assertSee('مريض انتظار كاشير');
+        $inquiryResp->assertSee('مسدد • لم تُخصص غرفة');
     }
 }

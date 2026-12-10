@@ -906,6 +906,16 @@
                     @endif
 
 
+                    @if(!$isCancelled && is_null($surgery->room_id))
+                        <div class="alert alert-warning border-warning shadow-sm mb-3 d-flex align-items-center gap-2">
+                            <i class="fas fa-bed text-warning-emphasis fs-5"></i>
+                            <div>
+                                <strong>{{ __('تنبيه تسكين:') }}</strong>
+                                {{ __('هذا المريض في قائمة الانتظار ولم تُخصص له غرفة بعد. يمكنك تسديد مستحقات العملية والفحوصات الآن (أجرة الغرفة = 0 د.ع حالياً، وعند تخصيص غرفة لاحقاً سيتم احتسابها تلقائياً).') }}
+                            </div>
+                        </div>
+                    @endif
+
                     @if(!$isCancelled && $surgery->billing_status === 'pending_review')
                         <div class="alert alert-warning border-warning shadow-sm mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
