@@ -89,9 +89,6 @@
                             <h6 class="mb-0 fw-bold text-dark">المواد والمستلزمات في الطلب</h6>
                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" id="itemsCountBadge">{{ count($currentItems) }} مواد</span>
                         </div>
-                        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-bold" id="addItemRow">
-                            <i class="fas fa-plus me-1"></i> + إضافة مادة أخرى
-                        </button>
                     </div>
 
                     <div class="card-body p-0" style="overflow: visible !important;">
@@ -114,18 +111,24 @@
                     </div>
                 </div>
 
-                <!-- Footer Summary & Submit -->
-                <div class="card border-0 bg-light rounded-4 p-3 shadow-none">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div class="text-muted small">
-                            <i class="fas fa-info-circle text-primary me-1"></i>
-                            حفظ التعديلات سيقوم بتحديث الطلبية الحالية مع بقاء حالتها (قيد المراجعة) لاعتمادها من المخزن الرئيسي.
+                <!-- Sticky Tablet-Friendly Footer Summary & Submit -->
+                <div class="card border shadow-lg rounded-4 p-2.5 p-md-3 bg-white transfer-sticky-bar">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold" id="itemsCountBadgeSticky">{{ count($currentItems) }} {{ count($currentItems) === 1 ? 'مادة' : 'مواد' }}</span>
+                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold shadow-xs" id="addItemRow">
+                                <i class="fas fa-plus me-1"></i> إضافة مادة أخرى
+                            </button>
+                            <span class="text-muted small d-none d-lg-inline">
+                                <i class="fas fa-info-circle text-primary me-1"></i>
+                                حفظ التعديلات يحدّث الطلبية مع بقائها قيد المراجعة.
+                            </span>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <a href="{{ route('stock-transfers.requests.show', $stockTransferRequest) }}" class="btn btn-outline-secondary rounded-pill px-4 py-2">
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <a href="{{ route('stock-transfers.requests.show', $stockTransferRequest) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2">
                                 إلغاء التعديل
                             </a>
-                            <button type="submit" class="btn btn-primary rounded-pill px-5 py-2.5 fw-bold shadow-sm">
+                            <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm">
                                 <i class="fas fa-save me-1.5"></i> حفظ تعديلات الطلبية
                             </button>
                         </div>
@@ -244,7 +247,10 @@
 
             function updateItemCounter() {
                 const count = itemsTableBody.querySelectorAll('tr').length;
-                itemsCountBadge.textContent = `${count} ${count === 1 ? 'مادة' : 'مواد'}`;
+                const label = `${count} ${count === 1 ? 'مادة' : 'مواد'}`;
+                itemsCountBadge.textContent = label;
+                const stickyBadge = document.getElementById('itemsCountBadgeSticky');
+                if (stickyBadge) stickyBadge.textContent = label;
                 itemsTableBody.querySelectorAll('tr').forEach((tr, idx) => {
                     const numEl = tr.querySelector('.row-num');
                     if (numEl) numEl.textContent = idx + 1;
