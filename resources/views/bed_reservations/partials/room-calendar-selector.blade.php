@@ -14,14 +14,14 @@
             : false;
         $occ = $isEditMode
             ? (! $isCur && (bool) ($rItem->is_occupied_now ?? false))
-            : (($rItem->status === 'occupied') || ($rItem->surgeries?->isNotEmpty() ?? false) || ($rItem->bedReservations?->isNotEmpty() ?? false));
+            : (($rItem->surgeries?->isNotEmpty() ?? false) || ($rItem->bedReservations?->isNotEmpty() ?? false));
         $maint = ($rItem->status === 'maintenance');
 
         if ($occ || $isCur) {
             $rcOccCount++;
         } elseif ($maint) {
             $rcMaintCount++;
-        } elseif ($rItem->status === 'available') {
+        } elseif ($rItem->is_active) {
             $rcAvailCount++;
         }
     }
@@ -174,10 +174,8 @@
                 $isMaintenance = ($room->status === 'maintenance');
                 $isOccupied = $isEditMode
                     ? (! $isCurrent && (bool) ($room->is_occupied_now ?? false))
-                    : (($room->status === 'occupied') || $activeSurgery || $activeBed);
-                $isAvailable = $isEditMode
-                    ? (! $isOccupied && ! $isMaintenance)
-                    : (! $isOccupied && ! $isMaintenance && ($room->status === 'available'));
+                    : (bool) ($activeSurgery || $activeBed);
+                $isAvailable = ($isCurrent || (! $isOccupied && ! $isMaintenance && $room->is_active));
 
                 $occupantName = $activeSurgery?->patient?->user?->name
                     ?? $activeSurgery?->patient?->name

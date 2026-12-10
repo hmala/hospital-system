@@ -47,6 +47,39 @@ class BedReservationController extends Controller
         return view('bed_reservations.index', compact('reservations'));
     }
 
+    /**
+     * مزامنة حالة إشغال غرف الرقود مع العمليات النشطة وحجوزات الأسرة المستقلة (بنفس آلية RoomCalendarService)
+     */
+    private function syncBedRoomOccupancyStatuses(): void
+    {
+        $occupiedRoomIds = Surgery::whereNotNull('room_id')
+            ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+            ->whereNull('discharged_at')
+            ->whereNull('medical_discharged_at')
+            ->pluck('room_id')
+            ->merge(
+                BedReservation::whereNotNull('room_id')
+                    ->whereNull('surgery_id')
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->pluck('room_id')
+            )
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($occupiedRoomIds->isNotEmpty()) {
+            Room::whereIn('id', $occupiedRoomIds)
+                ->where('status', 'available')
+                ->update(['status' => 'occupied']);
+        }
+
+        // تحرير أي غرفة عالقة على occupied بدون مريض نشط فعلي (مع استثناء الصيانة)
+        Room::where('room_purpose', 'beds')
+            ->where('status', 'occupied')
+            ->when($occupiedRoomIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $occupiedRoomIds))
+            ->update(['status' => 'available']);
+    }
+
     public function create()
     {
         $user = auth()->user();
@@ -73,36 +106,19 @@ class BedReservationController extends Controller
 
         $departments = Department::where('is_active', true)->orderBy('name')->get();
 
-        // مزامنة حالة إشغال الغرف مع العمليات النشطة وحجوزات الأسرة المؤكدة
-        $occupiedRoomIds = Surgery::whereNotNull('room_id')
-            ->whereNull('discharged_at')
-            ->whereNull('medical_discharged_at')
-            ->where('status', '!=', 'cancelled')
-            ->pluck('room_id')
-            ->merge(
-                BedReservation::whereNotNull('room_id')
-                    ->whereIn('status', ['pending', 'confirmed'])
-                    ->pluck('room_id')
-            )
-            ->filter()
-            ->unique();
-
-        if ($occupiedRoomIds->isNotEmpty()) {
-            Room::whereIn('id', $occupiedRoomIds)
-                ->where('status', 'available')
-                ->update(['status' => 'occupied']);
-        }
+        $this->syncBedRoomOccupancyStatuses();
 
         // جلب كافة غرف الإقامة الفندقية والأسرة مع تفاصيل المريض الشاغل للغرفة
         $rooms = Room::with([
             'surgeries' => function ($q) {
-                $q->whereNull('discharged_at')
+                $q->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+                    ->whereNull('discharged_at')
                     ->whereNull('medical_discharged_at')
-                    ->where('status', '!=', 'cancelled')
                     ->with('patient.user');
             },
             'bedReservations' => function ($q) {
                 $q->whereIn('status', ['pending', 'confirmed'])
+                    ->whereNull('surgery_id')
                     ->with('patient.user');
             },
         ])
@@ -171,15 +187,16 @@ class BedReservationController extends Controller
             $room = Room::findOrFail($request->room_id);
 
             $isOccupiedByActiveSurgery = Surgery::where('room_id', $room->id)
+                ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
                 ->whereNull('discharged_at')
                 ->whereNull('medical_discharged_at')
-                ->where('status', '!=', 'cancelled')
                 ->exists();
             $isOccupiedByBedReservation = BedReservation::where('room_id', $room->id)
+                ->whereNull('surgery_id')
                 ->whereIn('status', ['pending', 'confirmed'])
                 ->exists();
 
-            if ($room->status !== 'available' || $isOccupiedByActiveSurgery || $isOccupiedByBedReservation) {
+            if ($room->status === 'maintenance' || $isOccupiedByActiveSurgery || $isOccupiedByBedReservation) {
                 return back()->withInput()->with('error', "عذراً، الغرفة ({$room->room_number}) محجوزة أو مشغولة حالياً. يرجى اختيار غرفة متاحة.");
             }
 
@@ -358,11 +375,13 @@ class BedReservationController extends Controller
 
         $departments = Department::where('is_active', true)->orderBy('name')->get();
 
+        $this->syncBedRoomOccupancyStatuses();
+
         // الغرف المشغولة مع استثناء الغرفة الحالية لنفس الحجز
         $occupiedRoomIds = Surgery::whereNotNull('room_id')
+            ->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
             ->whereNull('discharged_at')
             ->whereNull('medical_discharged_at')
-            ->where('status', '!=', 'cancelled')
             ->when($reservation->room_id, fn ($q) => $q->where('room_id', '!=', $reservation->room_id))
             ->pluck('room_id')
             ->filter()
@@ -370,6 +389,7 @@ class BedReservationController extends Controller
             ->toArray();
 
         $activeReservationsRoomIds = BedReservation::whereNotNull('room_id')
+            ->whereNull('surgery_id')
             ->whereIn('status', ['pending', 'confirmed'])
             ->where('id', '!=', $reservation->id)
             ->pluck('room_id')
@@ -381,13 +401,14 @@ class BedReservationController extends Controller
 
         $rooms = Room::with([
             'surgeries' => function ($q) {
-                $q->whereNull('discharged_at')
+                $q->whereIn('status', ['scheduled', 'waiting', 'in_progress', 'completed'])
+                    ->whereNull('discharged_at')
                     ->whereNull('medical_discharged_at')
-                    ->where('status', '!=', 'cancelled')
                     ->with('patient.user');
             },
             'bedReservations' => function ($q) use ($reservation) {
                 $q->whereIn('status', ['pending', 'confirmed'])
+                    ->whereNull('surgery_id')
                     ->where('id', '!=', $reservation->id)
                     ->with('patient.user');
             },
@@ -398,7 +419,7 @@ class BedReservationController extends Controller
             ->get()
             ->map(function ($room) use ($allOccupiedRoomIds, $reservation) {
                 $isCurrent = ($reservation->room_id && $room->id == $reservation->room_id);
-                $isBusy = in_array($room->id, $allOccupiedRoomIds) || ($room->status === 'occupied' && ! $isCurrent);
+                $isBusy = ! $isCurrent && in_array($room->id, $allOccupiedRoomIds);
                 $room->is_occupied_now = $isBusy;
                 $room->is_current_for_reservation = $isCurrent;
 

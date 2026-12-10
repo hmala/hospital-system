@@ -175,4 +175,47 @@ class SurgeryDischargeClosesBedReservationTest extends TestCase
         $this->assertSame('available', $this->room->fresh()->status);
         $this->assertNull($this->room->fresh()->current_occupant);
     }
+
+    public function test_bed_reservation_create_ignores_cancelled_surgery_linked_reservation_and_stale_occupied_status(): void
+    {
+        $cancelledSurgery = Surgery::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'room_id' => $this->room->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:00:00',
+            'surgery_type' => 'رقود سريري',
+            'status' => 'cancelled',
+            'is_inpatient' => true,
+        ]);
+
+        BedReservation::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'room_id' => $this->room->id,
+            'surgery_id' => $cancelledSurgery->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:00',
+            'expected_stay_days' => 1,
+            'daily_fee' => 100000,
+            'total_fee' => 100000,
+            'status' => 'confirmed',
+        ]);
+
+        $this->room->update(['status' => 'occupied']);
+
+        $resp = $this->actingAs($this->admin)->get(route('bed-reservations.create', [
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+        ]));
+
+        $resp->assertOk();
+        $this->assertSame('available', $this->room->fresh()->status);
+        $this->assertMatchesRegularExpression(
+            '/data-room-id="'.$this->room->id.'"[^>]*data-available="1"/s',
+            $resp->getContent()
+        );
+    }
 }
