@@ -1418,6 +1418,18 @@
                             @if($hasTestsTab)
                                 {{-- Collapsible Container 1: Lab Tests (Surgery Lab Tests Only) --}}
                                 <div class="collapse mt-3" id="collapseLabTestsSection">
+                                    @php
+                                        $allValidLab = $surgery->labTests ?? collect();
+                                        $hasAnyLab = $allValidLab->count() > 0;
+                                        $isAllLabCompleted = $hasAnyLab && ($allValidLab->where('status', 'completed')->count() === $allValidLab->count());
+                                    @endphp
+                                    @if($hasAnyLab)
+                                        <div class="d-flex justify-content-end mb-2">
+                                            <a href="{{ route('staff.surgery-lab-tests.print', $allValidLab->first()) }}" target="_blank" class="btn btn-sm {{ $isAllLabCompleted ? 'btn-outline-danger' : 'btn-outline-secondary' }} rounded-pill px-3 fw-bold shadow-xs" title="{{ __('طباعة تقرير الفحوصات المخبرية') }}">
+                                                <i class="fas fa-print me-1"></i> {{ $isAllLabCompleted ? __('طباعة التقرير النهائي') : __('طباعة تقرير التحاليل') }}
+                                            </a>
+                                        </div>
+                                    @endif
                                     <div class="table-responsive rounded-3 border bg-white" style="border-color:#bfdbfe !important;">
                                         <table class="table table-hover align-middle mb-0" style="font-size:0.875rem;">
                                             <thead style="background:linear-gradient(135deg,#eff6ff,#dbeafe);">

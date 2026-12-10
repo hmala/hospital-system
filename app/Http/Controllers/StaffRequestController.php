@@ -1587,9 +1587,10 @@ class StaffRequestController extends Controller
         $user = Auth::user();
 
         // التحقق من الصلاحية
-        if (! $user->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'lab_staff', 'doctor', 'resident', 'nurse', 'surgery_staff', 'receptionist'])
+        if (! $user->hasAnyRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin', 'lab_staff', 'doctor', 'surgeon', 'resident', 'nurse', 'surgery_staff', 'receptionist'])
             && ! $user->can('view clinical surgery station')
-            && ! $user->can('view surgery stations')) {
+            && ! $user->can('view surgery stations')
+            && ! $user->can('view surgeries')) {
             abort(403, 'غير مصرح لك بطباعة هذا الطلب');
         }
 
