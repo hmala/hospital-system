@@ -87,23 +87,54 @@
         .rc-waiting-col {
             position: relative;
             width: 100%;
-            background: #fef2f2;
-            border: 2px solid #ef4444;
-            border-radius: 10px;
-            padding: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 10px;
             flex-shrink: 0;
+        }
+        @media (min-width: 768px) {
+            .rc-waiting-col {
+                width: 205px;
+            }
+        }
+        .rc-waiting-item {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            padding: 7px 9px;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+        }
+        .rc-waiting-item:hover {
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+            border-color: #cbd5e1;
+        }
+        .rc-waiting-item[data-paid-no-room="1"] {
+            border-right: 3px solid #e11d48;
+        }
+        .rc-waiting-item[data-paid-no-room="0"] {
+            border-right: 3px solid #f59e0b;
+        }
+        .rc-pulse-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #e11d48;
+            display: inline-block;
+            box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55);
+            animation: rcPulseDot 1.8s infinite;
+        }
+        @keyframes rcPulseDot {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55); }
+            70% { box-shadow: 0 0 0 6px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
         }
         .rc-waiting-flash {
             animation: rcPaidFlash 1.2s ease-out;
         }
         @keyframes rcPaidFlash {
-            0% { box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.55); transform: scale(1.03); }
-            100% { box-shadow: none; transform: scale(1); }
-        }
-        @media (min-width: 768px) {
-            .rc-waiting-col {
-                width: 195px;
-            }
+            0% { box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.35); border-color: #e11d48; }
+            100% { box-shadow: none; }
         }
         .rc-waiting-item[draggable="true"] {
             cursor: grab;
@@ -319,52 +350,49 @@
                 $paidWaitingList = $waitingList->filter(fn ($ws) => in_array($ws->payment_status, ['paid', 'partial'], true));
             @endphp
             <div class="rc-waiting-col" id="rcWaitingCol">
-                <svg id="rcPaidArrowsSvg" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible;">
-                    <defs>
-                        <marker id="rcPaidArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#be123c" />
-                        </marker>
-                    </defs>
-                </svg>
-                <div class="d-flex align-items-center justify-content-between gap-1 mb-2 pb-1.5 border-bottom border-warning border-opacity-50">
-                    <strong class="text-danger d-flex align-items-center gap-1" style="font-size: 0.74rem;">
-                        <i class="fas fa-exclamation-triangle text-danger"></i>
-                        <span>{{ __('بلا غرفة') }} ({{ $waitingList->count() }})</span>
+                <div class="d-flex align-items-center justify-content-between gap-1 mb-2 pb-1.5 border-bottom" style="border-color: #e2e8f0 !important;">
+                    <strong class="text-slate-800 d-flex align-items-center gap-1.5" style="font-size: 0.76rem;">
+                        <i class="fas fa-bed text-warning"></i>
+                        <span>{{ __('الانتظار') }}</span>
+                        <span class="badge rounded-pill bg-secondary-subtle text-dark border px-1.5 py-0" style="font-size: 0.64rem;">{{ $waitingList->count() }}</span>
                     </strong>
                     @if(! $stationMode)
-                        <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="badge bg-warning text-dark text-decoration-none rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.64rem;">
+                        <a href="{{ route('inquiry.occupancy', ['tab' => 'waiting_room']) }}" class="badge bg-white text-primary border border-primary-subtle text-decoration-none rounded-pill px-2 py-0.5 fw-semibold" style="font-size: 0.64rem;">
                             {{ __('تخصيص') }}
                         </a>
                     @endif
                 </div>
                 @if($paidWaitingList->isNotEmpty())
-                    <div id="rcPaidNoRoomBanner" class="p-2 mb-2 rounded-3 text-white shadow-sm" style="position: relative; z-index: 7; background: linear-gradient(135deg, #be123c 0%, #9f1239 100%); border: 1.5px solid #fecdd3;">
-                        <div class="d-flex align-items-center justify-content-between gap-1 fw-bold" style="font-size: 0.68rem;">
-                            <span><i class="fas fa-bell me-1"></i>{{ __('مسددون بدون غرفة') }}</span>
-                            <span class="badge bg-white text-danger rounded-pill px-1.5">{{ $paidWaitingList->count() }}</span>
+                    <div id="rcPaidNoRoomBanner" class="p-2 mb-2 rounded-3" style="background: #fff1f2; border: 1px solid #fecdd3;">
+                        <div class="d-flex align-items-center justify-content-between gap-1 fw-bold" style="font-size: 0.67rem; color: #9f1239;">
+                            <span class="d-flex align-items-center gap-1.5">
+                                <span class="rc-pulse-dot"></span>
+                                <span>{{ __('مسددون بانتظار غرفة') }}</span>
+                            </span>
+                            <span class="badge rounded-pill px-1.5 py-0" style="background: #e11d48; color: #fff; font-size: 0.6rem;">{{ $paidWaitingList->count() }}</span>
                         </div>
-                        <div class="d-flex flex-wrap gap-1 mt-1">
+                        <div class="d-flex flex-wrap gap-1 mt-1.5">
                             @foreach($paidWaitingList as $pws)
                                 @php $pwName = $pws->patient?->user?->name ?? __('مريض'); @endphp
                                 <button type="button"
                                         onclick="focusRcPaidPatient({{ $pws->id }})"
-                                        class="btn btn-xs bg-white text-danger fw-bold rounded-pill px-2 py-0 border-0 shadow-xs text-truncate"
-                                        style="font-size: 0.6rem; max-width: 100%;"
+                                        class="btn btn-xs bg-white fw-semibold rounded-pill px-2 py-0 text-truncate"
+                                        style="font-size: 0.6rem; max-width: 100%; color: #be123c; border: 1px solid #fda4af;"
                                         title="{{ __('الانتقال إلى') }} {{ $pwName }}">
-                                    <i class="fas fa-arrow-down me-1"></i>{{ $pwName }}
+                                    {{ $pwName }}
                                 </button>
                             @endforeach
                         </div>
                     </div>
                 @else
-                    <div class="px-2 py-1.5 mb-1.5 rounded-2 text-white fw-bold d-flex align-items-center gap-1.5 shadow-xs" style="background: #dc2626; font-size: 0.66rem;">
-                        <i class="fas fa-exclamation-triangle"></i>
-                        <span>{{ __('تنبيه: لم تُخصص لهم غرفة بعد') }}</span>
+                    <div class="px-2 py-1 mb-2 rounded-2 fw-semibold d-flex align-items-center gap-1.5" style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.65rem;">
+                        <i class="fas fa-info-circle"></i>
+                        <span>{{ __('مرضى لم تُخصص لهم غرفة بعد') }}</span>
                     </div>
                 @endif
-                <div class="mb-1.5">
-                    <div class="input-group input-group-sm bg-white border border-danger border-opacity-50 rounded-pill overflow-hidden">
-                        <span class="input-group-text bg-transparent border-0 text-danger ps-2 pe-1 py-0" style="font-size: 0.68rem;">
+                <div class="mb-2">
+                    <div class="input-group input-group-sm bg-white border rounded-pill overflow-hidden" style="border-color: #e2e8f0 !important;">
+                        <span class="input-group-text bg-transparent border-0 text-muted ps-2 pe-1 py-0" style="font-size: 0.68rem;">
                             <i class="fas fa-search"></i>
                         </span>
                         <input type="text"
@@ -383,8 +411,8 @@
                             $isPaidNoRoom = in_array($ws->payment_status, ['paid', 'partial'], true);
                         @endphp
                         <div id="rcWaitingItem-{{ $ws->id }}"
-                             class="rc-waiting-item d-flex flex-column gap-1 text-dark rounded-2 px-2 py-1.5 fw-bold shadow-sm"
-                             style="position: relative; z-index: 4; font-size: 0.74rem; line-height: 1.25; user-select: none; background: {{ $isPaidNoRoom ? '#ffe4e6' : '#fef3c7' }}; border: 1.5px solid {{ $isPaidNoRoom ? '#e11d48' : '#d97706' }}; border-right: 5px solid {{ $isPaidNoRoom ? '#be123c' : '#b45309' }};"
+                             class="rc-waiting-item d-flex flex-column gap-1 text-dark fw-semibold"
+                             style="font-size: 0.73rem; line-height: 1.25; user-select: none;"
                              data-paid-no-room="{{ $isPaidNoRoom ? '1' : '0' }}"
                              data-search-name="{{ mb_strtolower($wName) }}"
                              @if($canDragAssign)
@@ -397,19 +425,19 @@
                              title="{{ $wName }} — {{ __('لم تُخصص له غرفة بعد') }}{{ $canDragAssign ? ' (اسحب للغرفة الشاغرة)' : '' }}">
                             <div class="d-flex align-items-center gap-1.5">
                                 @if($canDragAssign)
-                                    <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.62rem;"></i>
+                                    <i class="fas fa-grip-vertical text-muted opacity-50 shrink-0" style="font-size: 0.6rem;"></i>
                                 @endif
-                                <i class="fas fa-exclamation-triangle {{ $isPaidNoRoom ? 'text-danger' : 'text-warning-emphasis' }} shrink-0" style="font-size: 0.72rem;"></i>
                                 @if($stationMode)
-                                    <a href="{{ route('clinical-station.show', ['surgery' => $ws->id, 'from' => $stationMode]) }}" class="text-truncate text-dark text-decoration-none flex-grow-1">
+                                    <a href="{{ route('clinical-station.show', ['surgery' => $ws->id, 'from' => $stationMode]) }}" class="text-truncate text-dark text-decoration-none flex-grow-1 fw-bold">
                                         {{ $wName }}
                                     </a>
                                 @else
-                                    <span class="text-truncate">{{ $wName }}</span>
+                                    <span class="text-truncate fw-bold">{{ $wName }}</span>
                                 @endif
                             </div>
                             <div class="d-flex align-items-center justify-content-between gap-1">
-                                <span class="badge rounded-pill px-2 py-0.5 {{ $isPaidNoRoom ? 'bg-danger text-white' : 'bg-warning text-dark border border-warning-subtle' }}" style="font-size: 0.6rem;">
+                                <span class="badge rounded-pill px-2 py-0.5 fw-semibold"
+                                      style="font-size: 0.59rem; {{ $isPaidNoRoom ? 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;' : 'background: #fef3c7; color: #92400e; border: 1px solid #fde68a;' }}">
                                     {{ $isPaidNoRoom ? __('مسدد • لم تُخصص غرفة') : __('لم تُخصص غرفة') }}
                                 </span>
                             </div>
@@ -577,57 +605,10 @@
             if (emptyEl) {
                 emptyEl.style.display = (items.length > 0 && visibleCount === 0) ? 'block' : 'none';
             }
-            if (typeof window.updateRcPaidArrows === 'function') {
-                window.updateRcPaidArrows();
-            }
         };
     }
 
-    if (typeof window.updateRcPaidArrows !== 'function') {
-        window.updateRcPaidArrows = function () {
-            const col = document.getElementById('rcWaitingCol');
-            const banner = document.getElementById('rcPaidNoRoomBanner');
-            const list = document.getElementById('rcWaitingListItems');
-            const svg = document.getElementById('rcPaidArrowsSvg');
-            if (!col || !banner || !list || !svg) {
-                if (svg) svg.querySelectorAll('path.rc-arrow-line').forEach(p => p.remove());
-                return;
-            }
-
-            svg.querySelectorAll('path.rc-arrow-line').forEach(p => p.remove());
-
-            const colRect = col.getBoundingClientRect();
-            const bannerRect = banner.getBoundingClientRect();
-            const listRect = list.getBoundingClientRect();
-            if (!colRect.width || !bannerRect.height) return;
-
-            const sx = (bannerRect.left + bannerRect.width / 2) - colRect.left;
-            const sy = bannerRect.bottom - colRect.top;
-
-            list.querySelectorAll('.rc-waiting-item[data-paid-no-room="1"]').forEach(item => {
-                if (item.classList.contains('d-none')) return;
-                const itemRect = item.getBoundingClientRect();
-                if (itemRect.bottom <= listRect.top + 4 || itemRect.top >= listRect.bottom - 4) return;
-
-                const tx = (itemRect.left - colRect.left) + 2;
-                const ty = (itemRect.top - colRect.top) + (itemRect.height / 2);
-                const c1x = sx - 18;
-                const c1y = sy + Math.max(18, (ty - sy) * 0.35);
-                const c2x = tx - 22;
-                const c2y = ty;
-
-                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                path.setAttribute('class', 'rc-arrow-line');
-                path.setAttribute('d', `M ${sx} ${sy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tx} ${ty}`);
-                path.setAttribute('fill', 'none');
-                path.setAttribute('stroke', '#be123c');
-                path.setAttribute('stroke-width', '1.8');
-                path.setAttribute('stroke-opacity', '0.82');
-                path.setAttribute('marker-end', 'url(#rcPaidArrowHead)');
-                svg.appendChild(path);
-            });
-        };
-
+    if (typeof window.focusRcPaidPatient !== 'function') {
         window.focusRcPaidPatient = function (surgeryId) {
             const el = document.getElementById('rcWaitingItem-' + surgeryId);
             if (!el) return;
@@ -635,22 +616,6 @@
             el.classList.remove('rc-waiting-flash');
             void el.offsetWidth;
             el.classList.add('rc-waiting-flash');
-            setTimeout(window.updateRcPaidArrows, 250);
         };
-
-        const rcBindArrows = () => {
-            window.updateRcPaidArrows();
-            const list = document.getElementById('rcWaitingListItems');
-            if (list && !list.dataset.rcArrowsBound) {
-                list.dataset.rcArrowsBound = '1';
-                list.addEventListener('scroll', window.updateRcPaidArrows, { passive: true });
-            }
-        };
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', rcBindArrows);
-        } else {
-            rcBindArrows();
-        }
-        window.addEventListener('resize', window.updateRcPaidArrows);
     }
 </script>

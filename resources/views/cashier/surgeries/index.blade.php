@@ -913,6 +913,14 @@
 
         {{-- التبويب الرابع: الوصولات الملغاة والمسترجعة --}}
         <div class="tab-pane fade {{ $activeTabKey === 'voided' ? 'show active' : '' }}" id="tab-voided-pane" role="tabpanel">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-bottom bg-light">
+                <span class="small fw-bold text-slate-700">
+                    <i class="fas fa-ban text-danger me-1"></i>{{ __('سجل الوصولات الملغاة والمسترجعة') }} ({{ isset($voidedLogs) ? $voidedLogs->total() : 0 }})
+                </span>
+                <a href="{{ route('cashier.surgeries.voided-report', request()->only(['scope', 'date', 'month', 'year'])) }}" target="_blank" class="apple-pill-btn apple-pill-print">
+                    <i class="fas fa-print" style="font-size: 0.66rem;"></i><span>{{ __('طباعة كشف المسترجعة والملغاة') }}</span>
+                </a>
+            </div>
             @if(isset($voidedLogs) && $voidedLogs->count() > 0)
                 <div class="table-responsive">
                     <table class="table align-middle mb-0 text-right apple-soft-table" style="direction: rtl;">

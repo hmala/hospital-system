@@ -2644,6 +2644,72 @@ class SurgeryCashierController extends Controller
     }
 
     /**
+     * تقرير الطباعة الرسمي للوصولات الملغاة والمسترجعة في كاشير العمليات
+     */
+    public function voidedReceiptsReport(Request $request)
+    {
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin']);
+        if (! $isAdmin && (! $user || ! ($user->can('view cashier surgeries') || $user->can('process surgery payments')))) {
+            abort(403, 'غير مصرح لك بعرض كشف الوصولات الملغاة والمسترجعة');
+        }
+
+        $requestedScope = $request->query('scope');
+        $selectedDate = $request->query('date');
+        $selectedMonth = $request->query('month');
+        $selectedYear = $request->query('year');
+
+        if ($requestedScope === 'all') {
+            $selectionMode = 'all';
+            $selectedDate = null;
+            $selectedMonth = null;
+            $selectedYear = null;
+            $periodLabel = 'كافة الفترات';
+        } elseif ($selectedDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)) {
+            $selectionMode = 'date';
+            $periodLabel = 'تاريخ '.$selectedDate;
+        } elseif ($selectedMonth && preg_match('/^\d{4}-\d{2}$/', $selectedMonth)) {
+            $selectionMode = 'month';
+            $periodLabel = 'شهر '.$selectedMonth;
+        } elseif ($selectedYear && ctype_digit((string) $selectedYear)) {
+            $selectionMode = 'year';
+            $periodLabel = 'سنة '.$selectedYear;
+        } else {
+            $selectionMode = 'date';
+            $selectedDate = now()->toDateString();
+            $periodLabel = 'تاريخ '.$selectedDate;
+        }
+
+        $voidedQuery = \App\Models\PaymentVoidLog::with(['patient.user', 'cashier', 'voidedBy', 'payment.surgery'])
+            ->whereHas('payment', fn ($q) => $q->where('payment_type', 'surgery'))
+            ->orderByDesc('created_at');
+
+        if ($selectionMode === 'date' && $selectedDate) {
+            $voidedQuery->whereDate('created_at', $selectedDate);
+        } elseif ($selectionMode === 'month' && preg_match('/^(\d{4})-(\d{2})$/', (string) $selectedMonth, $m)) {
+            $voidedQuery->whereYear('created_at', (int) $m[1])
+                ->whereMonth('created_at', (int) $m[2]);
+        } elseif ($selectionMode === 'year' && $selectedYear) {
+            $voidedQuery->whereYear('created_at', (int) $selectedYear);
+        }
+
+        $voidedLogs = $voidedQuery->get();
+        $totalAmount = (float) $voidedLogs->sum('amount');
+        $hospital = app(\App\Services\Statistics\StatisticsContextService::class)->getHospitalInfo();
+
+        return view('cashier.surgeries.voided-report', compact(
+            'voidedLogs',
+            'totalAmount',
+            'hospital',
+            'periodLabel',
+            'selectionMode',
+            'selectedDate',
+            'selectedMonth',
+            'selectedYear'
+        ));
+    }
+
+    /**
      * Validate and record a manual price override for a surgery payment item.
      *
      * @return array{amount: float, overridden: bool, reason: string, discount: float}

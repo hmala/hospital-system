@@ -512,4 +512,44 @@ class CashierSurgeryVoidAndReceiptTest extends TestCase
         $this->assertEquals(-1000000, (float) $discountVoucher->amount);
         $this->assertEquals('cash', $discountVoucher->payment_method);
     }
+
+    public function test_voided_receipts_report_renders_official_print_view(): void
+    {
+        $payment = Payment::create([
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'surgery_id' => $this->surgery->id,
+            'receipt_number' => 'REC-VOID-REP-01',
+            'amount' => 75000,
+            'total_amount' => 75000,
+            'patient_share' => 75000,
+            'insurance_share' => 0,
+            'payment_method' => 'cash',
+            'payment_type' => 'surgery',
+            'description' => 'وصل اختبار ملغي',
+            'paid_at' => now(),
+        ]);
+
+        \App\Models\PaymentVoidLog::create([
+            'payment_id' => $payment->id,
+            'patient_id' => $this->patient->id,
+            'cashier_id' => $this->admin->id,
+            'voided_by' => $this->admin->id,
+            'receipt_number' => 'REC-VOID-REP-01',
+            'amount' => 75000,
+            'void_type' => 'refund',
+            'void_reason' => 'إلغاء بطلب المريض',
+        ]);
+
+        $indexResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.index'));
+        $indexResp->assertOk();
+        $indexResp->assertSee(route('cashier.surgeries.voided-report'), false);
+
+        $reportResp = $this->actingAs($this->admin)->get(route('cashier.surgeries.voided-report'));
+        $reportResp->assertOk();
+        $reportResp->assertSee('كشف الوصولات الملغاة والمسترجعة — كاشير العمليات');
+        $reportResp->assertSee('REC-VOID-REP-01');
+        $reportResp->assertSee('إلغاء بطلب المريض');
+        $reportResp->assertSee('75,000');
+    }
 }

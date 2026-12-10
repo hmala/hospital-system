@@ -218,4 +218,45 @@ class SurgeryDischargeClosesBedReservationTest extends TestCase
             $resp->getContent()
         );
     }
+
+    public function test_surgeries_index_excludes_inpatient_and_paid_destroy_cancels_bed_reservation(): void
+    {
+        $inpatientSurgery = Surgery::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'room_id' => $this->room->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '11:00:00',
+            'surgery_type' => 'رقود سريري فقط',
+            'status' => 'waiting',
+            'is_inpatient' => true,
+            'room_fee_paid_amount' => 100000,
+        ]);
+
+        $reservation = BedReservation::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'department_id' => $this->department->id,
+            'room_id' => $this->room->id,
+            'surgery_id' => $inpatientSurgery->id,
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '11:00',
+            'expected_stay_days' => 1,
+            'daily_fee' => 100000,
+            'total_fee' => 100000,
+            'status' => 'confirmed',
+        ]);
+
+        $indexResp = $this->actingAs($this->admin)->get(route('surgeries.index'));
+        $indexResp->assertOk();
+        $this->assertFalse($indexResp->viewData('surgeries')->contains('id', $inpatientSurgery->id));
+
+        $destroyResp = $this->actingAs($this->admin)->delete(route('surgeries.destroy', $inpatientSurgery));
+        $destroyResp->assertRedirect(route('surgeries.index'));
+
+        $this->assertSame('cancelled', $inpatientSurgery->fresh()->status);
+        $this->assertSame('cancelled', $reservation->fresh()->status);
+        $this->assertSame('available', $this->room->fresh()->status);
+    }
 }

@@ -79,8 +79,13 @@ class SurgeryController extends Controller
             }
         }
 
-        // دالة موحدة لتطبيق نطاق الصلاحيات حسب دور المستخدم
+        // دالة موحدة لتطبيق نطاق الصلاحيات حسب دور المستخدم (تستبعد الرقود السريري المستقل من سجل العمليات)
         $applyRoleScope = function ($query) use ($user, $isAdmin) {
+            $query->where(function ($iq) {
+                $iq->where('is_inpatient', false)
+                    ->orWhereNull('is_inpatient');
+            });
+
             if ($user->doctor && ! $isAdmin && ! $user->hasRole(['receptionist', 'surgery_staff'])) {
                 if ($user->doctor->type === 'consultant') {
                     $query->whereRaw('1 = 0');
@@ -3430,10 +3435,13 @@ class SurgeryController extends Controller
                 $surgery->surgery_fee_paid = 'cancelled';
                 $surgery->save();
 
-                // تحرير الغرفة المرتبطة إن وجدت
+                // تحرير الغرفة المرتبطة إن وجدت وإغلاق حجز الرقود المرتبط
                 if ($surgery->room_id) {
                     Room::where('id', $surgery->room_id)->update(['status' => 'available']);
                 }
+                \App\Models\BedReservation::where('surgery_id', $surgery->id)
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->update(['status' => 'cancelled']);
 
                 // إلغاء الفحوصات وإيقافها مع الحفاظ على سجل المدفوع منها
                 $surgery->labTests()->where('payment_status', '!=', 'paid')->update([
