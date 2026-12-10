@@ -1763,7 +1763,7 @@ class AccountantController extends Controller
         );
 
         if ($request->query('print') == '1') {
-            $viewData['hospital'] = \App\Models\Hospital::first();
+            $viewData['hospital'] = app(\App\Services\Statistics\StatisticsContextService::class)->getHospitalInfo();
 
             return view('accountant.emergency.referrals-stats-print', $viewData);
         }
