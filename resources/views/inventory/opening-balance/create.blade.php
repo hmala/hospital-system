@@ -201,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('addRowBtn').addEventListener('click', function () {
         const row = createRow(rowIndex++);
         tableBody.appendChild(row);
+        initProductSelect2(row);
         reindexRows();
     });
 
@@ -208,6 +209,7 @@ document.addEventListener('DOMContentLoaded', function () {
         for (let k = 0; k < 5; k++) {
             const row = createRow(rowIndex++);
             tableBody.appendChild(row);
+            initProductSelect2(row);
         }
         reindexRows();
     });
@@ -224,23 +226,73 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    function syncPerishableState(selectEl) {
+        const selectedOpt = selectEl.options[selectEl.selectedIndex];
+        const isPerishable = selectedOpt && selectedOpt.getAttribute('data-perishable') === '1';
+        const row = selectEl.closest('.item-row');
+        const warning = row.querySelector('.perishable-warning');
+        const expiryInput = row.querySelector('.item-expiry');
+
+        if (isPerishable) {
+            warning.classList.remove('d-none');
+            expiryInput.setAttribute('required', 'required');
+        } else {
+            warning.classList.add('d-none');
+            expiryInput.removeAttribute('required');
+        }
+    }
+
+    function initProductSelect2(rowElement) {
+        if (typeof window.jQuery === 'undefined' || typeof window.jQuery.fn.select2 === 'undefined') {
+            return;
+        }
+        const $select = window.jQuery(rowElement).find('.product-select');
+        if (!$select.length || $select.hasClass('select2-hidden-accessible')) {
+            return;
+        }
+
+        $select.select2({
+            dir: 'rtl',
+            width: '100%',
+            placeholder: 'ابحث باسم المادة أو الكود...',
+            allowClear: true,
+            language: {
+                noResults: function () {
+                    return 'لا توجد مادة مطابقة';
+                }
+            }
+        });
+
+        $select.on('select2:select select2:clear change', function () {
+            syncPerishableState(this);
+        });
+    }
+
+    tableBody.querySelectorAll('.item-row').forEach(initProductSelect2);
+
     tableBody.addEventListener('change', function (e) {
         if (e.target.classList.contains('product-select')) {
-            const selectedOpt = e.target.options[e.target.selectedIndex];
-            const isPerishable = selectedOpt && selectedOpt.getAttribute('data-perishable') === '1';
-            const row = e.target.closest('.item-row');
-            const warning = row.querySelector('.perishable-warning');
-            const expiryInput = row.querySelector('.item-expiry');
-
-            if (isPerishable) {
-                warning.classList.remove('d-none');
-                expiryInput.setAttribute('required', 'required');
-            } else {
-                warning.classList.add('d-none');
-                expiryInput.removeAttribute('required');
-            }
+            syncPerishableState(e.target);
         }
     });
 });
 </script>
+
+<style>
+    .select2-container--default .select2-selection--single {
+        height: 38px;
+        border: 1px solid #dee2e6;
+        border-radius: 0.375rem;
+        display: flex;
+        align-items: center;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 36px;
+        padding-right: 10px;
+        padding-left: 28px;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+    }
+</style>
 @endsection
