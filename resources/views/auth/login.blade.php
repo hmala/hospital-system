@@ -911,18 +911,11 @@
 <body>
 
     @php
-        $loginLogoFile = public_path('images/logo.png');
-        if (!file_exists($loginLogoFile)) {
-            $loginLogoFile = public_path('images/logo.jpeg');
-        }
-        $loginLogoSrc = file_exists($loginLogoFile)
-            ? 'data:image/png;base64,' . base64_encode(file_get_contents($loginLogoFile))
-            : asset('images/logo.png');
+        $loginLogoSrc = file_exists(public_path('images/logo.png'))
+            ? asset('images/logo.png')
+            : (file_exists(public_path('images/logo.jpeg')) ? asset('images/logo.jpeg') : asset('images/1.jpg'));
 
-        $doctorAvatarFile = public_path('images/doctor_avatar.png');
-        $doctorAvatarSrc = file_exists($doctorAvatarFile)
-            ? 'data:image/png;base64,' . base64_encode(file_get_contents($doctorAvatarFile))
-            : asset('images/doctor_avatar.png');
+        $doctorAvatarSrc = asset('images/doctor_avatar.png');
 
         $iqFlagFile = public_path('images/flags/iq.svg');
         if (!file_exists($iqFlagFile)) {

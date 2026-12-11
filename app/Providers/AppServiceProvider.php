@@ -110,56 +110,51 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        // مشاركة البيانات مع جميع الـ views
-        View::composer('*', function ($view) {
-            if (auth()->check()) {
-                $user = auth()->user();
-
-                // إحصائيات المواعيد
-                $confirmedAppointments = Appointment::where('status', 'confirmed')->count();
-
-                // إحصائيات الزيارات
-                $incompleteVisits = Visit::where('status', 'incomplete')->count();
-                $doctorIncompleteVisits = 0;
-                if ($user->hasRole('doctor')) {
-                    $doctorIncompleteVisits = Visit::where('doctor_id', $user->id)
-                        ->where('status', 'incomplete')
-                        ->count();
-                }
-
-                // إحصائيات العمليات
-                $pendingSurgeries = Surgery::where('status', 'pending')->count();
-                $waitingSurgeries = Surgery::where('status', 'waiting')->count();
-
-                // إحصائيات الاستعلامات (جميع الطلبات المعلقة)
-                $pendingRequests = MedicalRequest::where('status', 'pending')->count();
-
-                // إحصائيات المختبر والأشعة (تشمل مصرف الدم كجزء من المختبر)
-                $pendingLab = MedicalRequest::whereIn('type', ['lab', 'blood_bank'])
-                    ->where('status', 'pending')
-                    ->count();
-                $pendingRadiology = MedicalRequest::where('type', 'radiology')
-                    ->where('status', 'pending')
-                    ->count();
-                $pendingSurgerySelection = \App\Models\Surgery::whereIn('status', ['scheduled', 'waiting', 'in_progress'])
-                    ->whereDoesntHave('labTests', fn ($q) => $q->whereNotNull('lab_test_id'))
-                    ->count();
-                $pendingSurgeryLabTests = \App\Models\SurgeryLabTest::where('status', 'pending')->count() + $pendingSurgerySelection;
-                $pendingSurgeryRadiology = SurgeryRadiologyTest::where('status', 'pending')->count();
-
-                $view->with(compact(
-                    'confirmedAppointments',
-                    'incompleteVisits',
-                    'doctorIncompleteVisits',
-                    'pendingSurgeries',
-                    'waitingSurgeries',
-                    'pendingRequests',
-                    'pendingLab',
-                    'pendingRadiology',
-                    'pendingSurgeryLabTests',
-                    'pendingSurgeryRadiology'
-                ));
+        // مشاركة البيانات مع القالب الرئيسي فقط (بدل '*' لتجنب تكرار الاستعلامات على كل جزء فرعي)
+        View::composer('layouts.app', function ($view) {
+            if (! auth()->check()) {
+                return;
             }
+
+            static $cachedViewData = null;
+            if ($cachedViewData !== null) {
+                $view->with($cachedViewData);
+
+                return;
+            }
+
+            $user = auth()->user();
+
+            $confirmedAppointments = Appointment::where('status', 'confirmed')->count();
+            $incompleteVisits = Visit::where('status', 'incomplete')->count();
+            $doctorIncompleteVisits = $user->hasRole('doctor')
+                ? Visit::where('doctor_id', $user->id)->where('status', 'incomplete')->count()
+                : 0;
+            $pendingSurgeries = Surgery::where('status', 'pending')->count();
+            $waitingSurgeries = Surgery::where('status', 'waiting')->count();
+            $pendingRequests = MedicalRequest::where('status', 'pending')->count();
+            $pendingLab = MedicalRequest::whereIn('type', ['lab', 'blood_bank'])->where('status', 'pending')->count();
+            $pendingRadiology = MedicalRequest::where('type', 'radiology')->where('status', 'pending')->count();
+            $pendingSurgerySelection = \App\Models\Surgery::whereIn('status', ['scheduled', 'waiting', 'in_progress'])
+                ->whereDoesntHave('labTests', fn ($q) => $q->whereNotNull('lab_test_id'))
+                ->count();
+            $pendingSurgeryLabTests = \App\Models\SurgeryLabTest::where('status', 'pending')->count() + $pendingSurgerySelection;
+            $pendingSurgeryRadiology = SurgeryRadiologyTest::where('status', 'pending')->count();
+
+            $cachedViewData = compact(
+                'confirmedAppointments',
+                'incompleteVisits',
+                'doctorIncompleteVisits',
+                'pendingSurgeries',
+                'waitingSurgeries',
+                'pendingRequests',
+                'pendingLab',
+                'pendingRadiology',
+                'pendingSurgeryLabTests',
+                'pendingSurgeryRadiology'
+            );
+
+            $view->with($cachedViewData);
         });
     }
 }
