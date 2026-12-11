@@ -35,6 +35,7 @@ class HospitalExtraService extends Model
         'is_active',
         'available_in_surgery',
         'requires_settlement_split',
+        'auto_attach_all',
     ];
 
     protected function casts(): array
@@ -44,7 +45,18 @@ class HospitalExtraService extends Model
             'is_active' => 'boolean',
             'available_in_surgery' => 'boolean',
             'requires_settlement_split' => 'boolean',
+            'auto_attach_all' => 'boolean',
         ];
+    }
+
+    public function autoAttachOperations()
+    {
+        return $this->belongsToMany(
+            SurgicalOperation::class,
+            'hospital_extra_service_surgical_operation',
+            'hospital_extra_service_id',
+            'surgical_operation_id'
+        )->withTimestamps();
     }
 
     public function scopeActive($query)

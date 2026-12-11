@@ -250,6 +250,19 @@
                                 @if($srv->code)
                                     <span class="badge bg-light text-muted border font-monospace" style="font-size: 10px;">{{ $srv->code }}</span>
                                 @endif
+                                @if($srv->auto_attach_all)
+                                    <div class="mt-1">
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle" style="font-size: 10px;">
+                                            <i class="fas fa-magic me-1"></i>{{ __('تلقائي: كل العمليات') }}
+                                        </span>
+                                    </div>
+                                @elseif($srv->autoAttachOperations->isNotEmpty())
+                                    <div class="mt-1">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 10px;" title="{{ $srv->autoAttachOperations->pluck('name')->implode('، ') }}">
+                                            <i class="fas fa-magic me-1"></i>{{ __('تلقائي:') }} {{ $srv->autoAttachOperations->count() }} {{ __('عملية') }}
+                                        </span>
+                                    </div>
+                                @endif
                             </td>
                             <td class="text-center">
                                 <span class="badge {{ $deptBadge }} px-2.5 py-1">
@@ -320,6 +333,8 @@
                                             data-active="{{ $srv->is_active ? '1' : '0' }}"
                                             data-surgery="{{ $srv->available_in_surgery ? '1' : '0' }}"
                                             data-splittable="{{ $srv->requires_settlement_split ? '1' : '0' }}"
+                                            data-auto-all="{{ $srv->auto_attach_all ? '1' : '0' }}"
+                                            data-auto-ops='@json($srv->autoAttachOperations->pluck("id")->values())'
                                             title="{{ __('تعديل كامل') }}">
                                         <i class="fas fa-edit"></i>
                                     </button>
@@ -410,9 +425,40 @@
                         <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="add_available_in_surgery">
                         <label class="form-check-label fw-bold small text-success" for="add_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" name="requires_settlement_split" value="1" id="add_requires_settlement_split">
                         <label class="form-check-label fw-bold small text-info-emphasis" for="add_requires_settlement_split">{{ __('فتح شيت تقسيم مستقل في حسابات العمليات (مثل PCA / إنعاش طفل)') }}</label>
+                    </div>
+                    <div class="border rounded-3 p-3 bg-light mt-2">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input auto-all-toggle" type="checkbox" name="auto_attach_all" value="1" id="add_auto_attach_all" data-target="#add_auto_ops_wrap">
+                            <label class="form-check-label fw-bold small text-dark" for="add_auto_attach_all">{{ __('إضافة تلقائية لجميع العمليات عند الحجز') }}</label>
+                        </div>
+                        <div id="add_auto_ops_wrap">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold mb-0">
+                                    {{ __('أو حدد عمليات معينة تضاف معها تلقائياً:') }}
+                                    <span class="badge bg-primary-subtle text-primary border ms-1 ops-count-badge" data-list="#add_auto_ops_list">0</span>
+                                </label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 select-birth-ops-btn" data-list="#add_auto_ops_list" style="font-size: 11px;">{{ __('عمليات الولادة') }}</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 clear-ops-btn" data-list="#add_auto_ops_list" style="font-size: 11px;">{{ __('مسح') }}</button>
+                                </div>
+                            </div>
+                            <div class="input-group input-group-sm mb-2">
+                                <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                                <input type="search" class="form-control ops-search-input" data-list="#add_auto_ops_list" placeholder="{{ __('ابحث باسم العملية أو القسم...') }}">
+                            </div>
+                            <div id="add_auto_ops_list" class="border rounded bg-white p-2" style="max-height: 190px; overflow-y: auto;">
+                                @foreach($surgicalOperations as $op)
+                                    @php $isBirthOp = ($op->category === 'النسائيه والتوليد' && (str_contains($op->name, 'ولاد') || str_contains($op->name, 'قيصر'))); @endphp
+                                    <label class="form-check d-flex align-items-center gap-2 py-1 px-2 rounded hover-bg-light ops-check-item mb-0" style="cursor: pointer;" data-search="{{ mb_strtolower($op->name . ' ' . $op->category) }}">
+                                        <input class="form-check-input m-0 flex-shrink-0 ops-checkbox" type="checkbox" name="auto_attach_operation_ids[]" value="{{ $op->id }}" data-birth="{{ $isBirthOp ? '1' : '0' }}">
+                                        <span class="small">{{ $op->name }} @if($op->category) <span class="text-muted">({{ $op->category }})</span> @endif</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -485,10 +531,42 @@
                         <input class="form-check-input" type="checkbox" name="available_in_surgery" value="1" id="edit_available_in_surgery">
                         <label class="form-check-label fw-bold small text-success" for="edit_available_in_surgery">{{ __('إظهارها لموظف العمليات لطلبها') }}</label>
                     </div>
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch mb-2">
                         <input type="hidden" name="requires_settlement_split" value="0">
                         <input class="form-check-input" type="checkbox" name="requires_settlement_split" value="1" id="edit_requires_settlement_split">
                         <label class="form-check-label fw-bold small text-info-emphasis" for="edit_requires_settlement_split">{{ __('فتح شيت تقسيم مستقل في حسابات العمليات (مثل PCA / إنعاش طفل)') }}</label>
+                    </div>
+                    <div class="border rounded-3 p-3 bg-light mt-2">
+                        <div class="form-check form-switch mb-2">
+                            <input type="hidden" name="auto_attach_all" value="0">
+                            <input class="form-check-input auto-all-toggle" type="checkbox" name="auto_attach_all" value="1" id="edit_auto_attach_all" data-target="#edit_auto_ops_wrap">
+                            <label class="form-check-label fw-bold small text-dark" for="edit_auto_attach_all">{{ __('إضافة تلقائية لجميع العمليات عند الحجز') }}</label>
+                        </div>
+                        <div id="edit_auto_ops_wrap">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold mb-0">
+                                    {{ __('أو حدد عمليات معينة تضاف معها تلقائياً:') }}
+                                    <span class="badge bg-primary-subtle text-primary border ms-1 ops-count-badge" data-list="#edit_auto_ops_list">0</span>
+                                </label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 select-birth-ops-btn" data-list="#edit_auto_ops_list" style="font-size: 11px;">{{ __('عمليات الولادة') }}</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 clear-ops-btn" data-list="#edit_auto_ops_list" style="font-size: 11px;">{{ __('مسح') }}</button>
+                                </div>
+                            </div>
+                            <div class="input-group input-group-sm mb-2">
+                                <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                                <input type="search" id="edit_ops_search" class="form-control ops-search-input" data-list="#edit_auto_ops_list" placeholder="{{ __('ابحث باسم العملية أو القسم...') }}">
+                            </div>
+                            <div id="edit_auto_ops_list" class="border rounded bg-white p-2" style="max-height: 190px; overflow-y: auto;">
+                                @foreach($surgicalOperations as $op)
+                                    @php $isBirthOp = ($op->category === 'النسائيه والتوليد' && (str_contains($op->name, 'ولاد') || str_contains($op->name, 'قيصر'))); @endphp
+                                    <label class="form-check d-flex align-items-center gap-2 py-1 px-2 rounded hover-bg-light ops-check-item mb-0" style="cursor: pointer;" data-search="{{ mb_strtolower($op->name . ' ' . $op->category) }}">
+                                        <input class="form-check-input m-0 flex-shrink-0 ops-checkbox" type="checkbox" name="auto_attach_operation_ids[]" value="{{ $op->id }}" data-birth="{{ $isBirthOp ? '1' : '0' }}">
+                                        <span class="small">{{ $op->name }} @if($op->category) <span class="text-muted">({{ $op->category }})</span> @endif</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -517,6 +595,82 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_is_active').checked = (this.dataset.active === '1');
             document.getElementById('edit_available_in_surgery').checked = (this.dataset.surgery === '1');
             document.getElementById('edit_requires_settlement_split').checked = (this.dataset.splittable === '1');
+
+            const autoAllEl = document.getElementById('edit_auto_attach_all');
+            const isAutoAll = (this.dataset.autoAll === '1');
+            autoAllEl.checked = isAutoAll;
+            document.getElementById('edit_auto_ops_wrap').style.display = isAutoAll ? 'none' : '';
+
+            let selectedOps = [];
+            try { selectedOps = JSON.parse(this.dataset.autoOps || '[]').map(Number); } catch (e) {}
+            const editList = document.getElementById('edit_auto_ops_list');
+            const editSearch = document.getElementById('edit_ops_search');
+            if (editSearch) editSearch.value = '';
+            if (editList) {
+                editList.querySelectorAll('.ops-check-item').forEach(item => {
+                    item.classList.remove('d-none');
+                });
+                editList.querySelectorAll('.ops-checkbox').forEach(cb => {
+                    cb.checked = selectedOps.includes(Number(cb.value));
+                });
+                updateOpsCount('#edit_auto_ops_list');
+            }
+        });
+    });
+
+    function updateOpsCount(listSelector) {
+        const list = document.querySelector(listSelector);
+        const badge = document.querySelector(`.ops-count-badge[data-list="${listSelector}"]`);
+        if (list && badge) {
+            badge.textContent = list.querySelectorAll('.ops-checkbox:checked').length;
+        }
+    }
+
+    document.querySelectorAll('.ops-checkbox').forEach(function(cb) {
+        cb.addEventListener('change', function() {
+            const list = this.closest('[id]');
+            if (list) updateOpsCount('#' + list.id);
+        });
+    });
+
+    document.querySelectorAll('.ops-search-input').forEach(function(input) {
+        input.addEventListener('input', function() {
+            const term = this.value.trim().toLowerCase();
+            const list = document.querySelector(this.dataset.list);
+            if (!list) return;
+            list.querySelectorAll('.ops-check-item').forEach(item => {
+                const match = !term || (item.dataset.search || '').includes(term);
+                item.classList.toggle('d-none', !match);
+            });
+        });
+    });
+
+    document.querySelectorAll('.auto-all-toggle').forEach(function(cb) {
+        cb.addEventListener('change', function() {
+            const target = document.querySelector(this.dataset.target);
+            if (target) target.style.display = this.checked ? 'none' : '';
+        });
+    });
+
+    document.querySelectorAll('.select-birth-ops-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const list = document.querySelector(this.dataset.list);
+            if (!list) return;
+            list.querySelectorAll('.ops-checkbox[data-birth="1"]').forEach(cb => {
+                cb.checked = true;
+            });
+            updateOpsCount(this.dataset.list);
+        });
+    });
+
+    document.querySelectorAll('.clear-ops-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const list = document.querySelector(this.dataset.list);
+            if (!list) return;
+            list.querySelectorAll('.ops-checkbox').forEach(cb => {
+                cb.checked = false;
+            });
+            updateOpsCount(this.dataset.list);
         });
     });
 

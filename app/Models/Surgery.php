@@ -829,6 +829,45 @@ class Surgery extends Model
      */
     public function attachDefaultExtraServices(): void
     {
+        if (\Illuminate\Support\Facades\Schema::hasColumn('hospital_extra_services', 'auto_attach_all')) {
+            $operationId = $this->surgical_operation_id;
+
+            $configuredServices = HospitalExtraService::where('is_active', true)
+                ->where(function ($q) use ($operationId) {
+                    $q->where('auto_attach_all', true);
+                    if ($operationId) {
+                        $q->orWhereHas('autoAttachOperations', fn ($opQ) => $opQ->where('surgical_operations.id', $operationId));
+                    }
+                })
+                ->get();
+
+            foreach ($configuredServices as $srv) {
+                $serviceName = $srv->id == 5 ? 'خدمات فندقية' : $srv->name;
+                $alreadyExists = $this->extraServices()
+                    ->where(function ($q) use ($srv, $serviceName) {
+                        $q->where('service_id', $srv->id)
+                            ->orWhere('name', 'like', '%'.$serviceName.'%');
+                    })
+                    ->exists();
+
+                if (! $alreadyExists) {
+                    $price = (float) $srv->default_price;
+                    $this->extraServices()->create([
+                        'service_id' => $srv->id,
+                        'name' => $serviceName,
+                        'price' => $price,
+                        'quantity' => 1,
+                        'total_amount' => $price,
+                        'notes' => 'خدمة تلقائية مرافقة لحجز العملية',
+                        'payment_status' => 'pending',
+                        'created_by' => auth()->id() ?? 1,
+                    ]);
+                }
+            }
+
+            return;
+        }
+
         $servicesConfig = [
             [
                 'match' => fn ($q) => $q->where('category', 'medical')->where(fn ($sub) => $sub->where('name', 'like', '%تخطيط%')->orWhere('name', 'like', '%ECG%')),

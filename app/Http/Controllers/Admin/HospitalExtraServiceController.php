@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HospitalExtraService;
+use App\Models\SurgicalOperation;
 use App\Services\UserActivityLogger;
 use Illuminate\Http\Request;
 
@@ -60,10 +61,16 @@ class HospitalExtraServiceController extends Controller
             });
         }
 
-        $services = $query->orderBy('department')
+        $services = $query->with('autoAttachOperations:id,name,category')
+            ->orderBy('department')
             ->orderBy('category')
             ->orderBy('name')
             ->get();
+
+        $surgicalOperations = SurgicalOperation::where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get(['id', 'name', 'category']);
 
         $stats = [
             'total' => HospitalExtraService::count(),
@@ -79,6 +86,7 @@ class HospitalExtraServiceController extends Controller
 
         return view('admin.extra-services.index', compact(
             'services',
+            'surgicalOperations',
             'stats',
             'departments',
             'categories',
@@ -100,18 +108,28 @@ class HospitalExtraServiceController extends Controller
             'is_active' => 'nullable|boolean',
             'available_in_surgery' => 'nullable|boolean',
             'requires_settlement_split' => 'nullable|boolean',
+            'auto_attach_all' => 'nullable|boolean',
+            'auto_attach_operation_ids' => 'nullable|array',
+            'auto_attach_operation_ids.*' => 'integer|exists:surgical_operations,id',
         ]);
+
+        $autoAttachAll = $request->boolean('auto_attach_all', false);
 
         $service = HospitalExtraService::create([
             'name' => trim($validated['name']),
-            'code' => $validated['code'] ? trim($validated['code']) : null,
+            'code' => ! empty($validated['code']) ? trim($validated['code']) : null,
             'department' => $validated['department'],
             'category' => $validated['category'],
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
             'available_in_surgery' => $request->boolean('available_in_surgery', false),
             'requires_settlement_split' => $request->boolean('requires_settlement_split', false),
+            'auto_attach_all' => $autoAttachAll,
         ]);
+
+        $service->autoAttachOperations()->sync(
+            $autoAttachAll ? [] : ($validated['auto_attach_operation_ids'] ?? [])
+        );
 
         UserActivityLogger::log(
             action: 'extra_service_catalog_created',
@@ -136,18 +154,28 @@ class HospitalExtraServiceController extends Controller
             'is_active' => 'nullable|boolean',
             'available_in_surgery' => 'nullable|boolean',
             'requires_settlement_split' => 'nullable|boolean',
+            'auto_attach_all' => 'nullable|boolean',
+            'auto_attach_operation_ids' => 'nullable|array',
+            'auto_attach_operation_ids.*' => 'integer|exists:surgical_operations,id',
         ]);
+
+        $autoAttachAll = $request->boolean('auto_attach_all', false);
 
         $extraService->update([
             'name' => trim($validated['name']),
-            'code' => $validated['code'] ? trim($validated['code']) : null,
+            'code' => ! empty($validated['code']) ? trim($validated['code']) : null,
             'department' => $validated['department'],
             'category' => $validated['category'],
             'default_price' => (float) $validated['default_price'],
             'is_active' => $request->boolean('is_active', true),
             'available_in_surgery' => $request->boolean('available_in_surgery', false),
             'requires_settlement_split' => $request->boolean('requires_settlement_split', false),
+            'auto_attach_all' => $autoAttachAll,
         ]);
+
+        $extraService->autoAttachOperations()->sync(
+            $autoAttachAll ? [] : ($validated['auto_attach_operation_ids'] ?? [])
+        );
 
         UserActivityLogger::log(
             action: 'extra_service_catalog_updated',
