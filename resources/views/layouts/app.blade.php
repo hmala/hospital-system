@@ -2602,65 +2602,10 @@
                         <i class="fas fa-chevron-down toggle-icon"></i>
                     </div>
                     <div class="collapse collapse-section {{ $isInventoryActive ? 'show' : '' }}" id="inventorySection">
-                        @canany(['manage inventory', 'view products'])
+                        @canany(['manage inventory', 'view inventory', 'create purchases', 'view purchases', 'view products', 'view suppliers', 'manage locations', 'view stock transfers', 'view stock transfer requests'])
                         <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">
-                                <i class="fas fa-box"></i><span> {{ __('المواد') }}</span>
-                            </a>
-                        </li>
-                        @endcanany
-                        @canany(['manage inventory', 'view suppliers'])
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}" href="{{ route('suppliers.index') }}">
-                                <i class="fas fa-truck"></i><span> {{ __('الموردون') }}</span>
-                            </a>
-                        </li>
-                        @endcanany
-                        @canany(['manage inventory', 'view inventory', 'create purchases', 'view purchases'])
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('inventory.index') ? 'active' : '' }}" href="{{ route('inventory.index') }}">
-                                <i class="fas fa-warehouse"></i><span> {{ __('المخزون') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('inventory.expiring') ? 'active' : '' }}" href="{{ route('inventory.expiring') }}">
-                                <i class="fas fa-calendar-times text-warning"></i><span> {{ __('تنبيهات الصلاحية') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('inventory.reports.*') ? 'active' : '' }}" href="{{ route('inventory.reports.index') }}">
-                                <i class="fas fa-chart-pie text-info"></i><span> {{ __('تقارير المخزن') }}</span>
-                            </a>
-                        </li>
-                        @endcanany
-                        @canany(['manage inventory', 'manage locations'])
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('locations.*') ? 'active' : '' }}" href="{{ route('locations.index') }}">
-                                <i class="fas fa-map-marker-alt"></i><span> {{ __('الأقسام') }}</span>
-                            </a>
-                        </li>
-                        @endcanany
-                        @canany(['view stock transfers', 'view stock transfer requests'])
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('stock-transfers.create') ? 'active' : '' }}" href="{{ route('stock-transfers.create') }}">
-                                <i class="fas fa-exchange-alt"></i><span> {{ __('نقل المخزون') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('stock-transfers.requests.*') ? 'active' : '' }}" href="{{ route('stock-transfers.requests.index') }}">
-                                <i class="fas fa-clipboard-list"></i><span> {{ __('طلبات النقل') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('stock-transfers.returns.*') ? 'active' : '' }}" href="{{ route('stock-transfers.returns.create') }}">
-                                <i class="fas fa-undo"></i><span> {{ __('إرجاع المخزون') }}</span>
-                            </a>
-                        </li>
-                        @endcanany
-                        @canany(['manage inventory', 'create purchases', 'view purchases'])
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('purchases.index') ? 'active' : '' }}" href="{{ route('purchases.index') }}">
-                                <i class="fas fa-list-alt"></i><span> {{ __('قائمة المشتريات') }}</span>
+                            <a class="nav-link {{ request()->routeIs('inventory.*') || request()->routeIs('products.*') || request()->routeIs('suppliers.*') || request()->routeIs('supplier-returns.*') || request()->routeIs('locations.*') || request()->routeIs('stock-transfers.*') || request()->routeIs('purchases.*') ? 'active' : '' }}" href="{{ route('inventory.reports.index') }}">
+                                <i class="fas fa-warehouse text-info"></i><span> {{ __('المخزن والتقارير') }}</span>
                             </a>
                         </li>
                         @endcanany
