@@ -1,73 +1,107 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-4">
-    <!-- Header Section -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="card border-0 shadow-lg" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 20px;">
-                <div class="card-body p-4 text-white">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h2 class="mb-1 fw-bold">
-                                <i class="fas fa-warehouse me-3"></i>إدارة المخزون
-                            </h2>
-                            <p class="mb-0 opacity-75">مراقبة رصيد المواد والمخازن في النظام</p>
-                        </div>
-                        <div class="text-end">
-                            <div class="badge bg-white text-primary fs-6 px-3 py-2 rounded-pill">
-                                <i class="fas fa-boxes me-1"></i>{{ $totalProductsCount }} مادة
-                            </div>
-                        </div>
+<div class="container-fluid py-3">
+    <!-- Modern Compact Header & Toolbar -->
+    <div class="card border shadow-xs rounded-4 bg-white mb-3">
+        <div class="card-body p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style="width: 46px; height: 46px;">
+                        <i class="fas fa-warehouse fs-5"></i>
                     </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h4 class="mb-0 fw-bold text-dark">إدارة المخزون</h4>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
+                                {{ $totalProductsCount }} مادة
+                            </span>
+                            @if($selectedLocation)
+                                <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
+                                    {{ $selectedLocation->name }}
+                                </span>
+                            @endif
+                        </div>
+                        <small class="text-muted">مراقبة أرصدة المواد والدفعات والتنبيهات في جميع المخازن</small>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="{{ route('inventory.print', ['location_id' => $locationId, 'search' => $search]) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                        <i class="fas fa-print me-1"></i>طباعة تقرير الموجودات
+                    </a>
+                    <a href="{{ route('inventory.opening-balance.index') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
+                        <i class="fas fa-balance-scale me-1"></i>الرصيد الافتتاحي
+                    </a>
+                    <a href="{{ route('inventory.expiring') }}" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                        <i class="fas fa-calendar-times me-1"></i>الصلاحية
+                    </a>
+                    <a href="{{ route('inventory.low_stock') }}" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3 fw-semibold">
+                        <i class="fas fa-chart-line me-1"></i>المنخفض
+                    </a>
+                    @if(!$selectedLocation || $selectedLocation->type !== 'sub')
+                        <a href="{{ route('barcodes.all', ['location_id' => $locationId]) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-barcode me-1"></i>طباعة الباركود
+                        </a>
+                        <a href="{{ route('purchases.create') }}" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs">
+                            <i class="fas fa-plus me-1"></i>توريد جديد
+                        </a>
+                    @endif
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Stats Cards -->
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card border-0 shadow-lg h-100" style="border-radius: 15px;">
-                <div class="card-body p-4 text-center">
-                    <div class="bg-primary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
-                        <i class="fas fa-boxes text-white fs-4"></i>
+    <!-- Compact Stats Strip -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-xs rounded-4 bg-white h-100">
+                <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-semibold d-block">إجمالي المواد</span>
+                        <h4 class="mb-0 fw-bold text-primary">{{ number_format($totalProductsCount) }}</h4>
                     </div>
-                    <h3 class="mt-3 mb-1 fw-bold text-primary">{{ $totalProductsCount }}</h3>
-                    <p class="text-muted mb-0">إجمالي المواد</p>
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="fas fa-boxes"></i>
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-lg h-100" style="border-radius: 15px;">
-                <div class="card-body p-4 text-center">
-                    <div class="bg-success rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
-                        <i class="fas fa-check-circle text-white fs-4"></i>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-xs rounded-4 bg-white h-100">
+                <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-semibold d-block">مواد متوفرة</span>
+                        <h4 class="mb-0 fw-bold text-success">{{ number_format($availableProductsCount) }}</h4>
                     </div>
-                    <h3 class="mt-3 mb-1 fw-bold text-success">{{ $availableProductsCount }}</h3>
-                    <p class="text-muted mb-0">مواد متوفرة</p>
+                    <div class="rounded-3 bg-success bg-opacity-10 text-success d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-lg h-100" style="border-radius: 15px;">
-                <div class="card-body p-4 text-center">
-                    <div class="bg-warning rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
-                        <i class="fas fa-exclamation-triangle text-white fs-4"></i>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-xs rounded-4 bg-white h-100">
+                <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-semibold d-block">تحت التنبيه</span>
+                        <h4 class="mb-0 fw-bold text-warning">{{ number_format($lowStockCount) }}</h4>
                     </div>
-                    <h3 class="mt-3 mb-1 fw-bold text-warning">{{ $lowStockCount }}</h3>
-                    <p class="text-muted mb-0">تحت التنبيه</p>
+                    <div class="rounded-3 bg-warning bg-opacity-10 text-warning d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-lg h-100" style="border-radius: 15px;">
-                <div class="card-body p-4 text-center">
-                    <div class="bg-danger rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
-                        <i class="fas fa-times-circle text-white fs-4"></i>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-xs rounded-4 bg-white h-100">
+                <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-semibold d-block">نقص حاد</span>
+                        <h4 class="mb-0 fw-bold text-danger">{{ number_format($criticalStockCount) }}</h4>
                     </div>
-                    <h3 class="mt-3 mb-1 fw-bold text-danger">{{ $criticalStockCount }}</h3>
-                    <p class="text-muted mb-0">نقص حاد</p>
+                    <div class="rounded-3 bg-danger bg-opacity-10 text-danger d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="fas fa-times-circle"></i>
+                    </div>
                 </div>
             </div>
         </div>
@@ -76,75 +110,34 @@
     <!-- Main Content -->
     <div class="row">
         <div class="col-12">
-            <div class="card border-0 shadow-lg" style="border-radius: 15px;">
-                <div class="card-header bg-light border-0" style="border-radius: 15px 15px 0 0;">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center">
-                            <div class="bg-primary rounded-circle p-2 me-3">
-                                <i class="fas fa-list text-white"></i>
-                            </div>
-                            <div>
-                                <h5 class="mb-0 fw-bold">مخزون المواد</h5>
-                                <small class="text-muted">رصيد المخزون الحالي لكل مادة</small>
-                            </div>
-                        </div>
-                        <div class="d-flex gap-2">
-                            <a href="{{ route('inventory.opening-balance.index') }}" class="btn btn-outline-primary px-4 py-2 rounded-pill fw-bold">
-                                <i class="fas fa-balance-scale me-2"></i>الرصيد الافتتاحي
-                            </a>
-                            <a href="{{ route('inventory.expiring') }}" class="btn btn-outline-danger px-4 py-2 rounded-pill fw-bold">
-                                <i class="fas fa-calendar-times me-2"></i>تنبيهات الصلاحية
-                            </a>
-                            <a href="{{ route('inventory.low_stock') }}" class="btn btn-outline-warning px-4 py-2 rounded-pill">
-                                <i class="fas fa-chart-line me-2"></i>تقرير المنخفض
-                            </a>
-                            @if(!$selectedLocation || $selectedLocation->type !== 'sub')
-                            <a href="{{ route('barcodes.all', ['location_id' => $locationId]) }}" class="btn btn-outline-secondary px-4 py-2 rounded-pill">
-                                <i class="fas fa-print me-2"></i>
-                                @if($selectedLocation)
-                                    طباعة الكل في {{ $selectedLocation->name }}
-                                @else
-                                    طباعة الكل في جميع المخازن
-                                @endif
-                            </a>
-                            <a href="{{ route('purchases.create') }}" class="btn btn-primary px-4 py-2 rounded-pill fw-bold">
-                                <i class="fas fa-plus me-2"></i>توريد جديد
-                            </a>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-                <div class="card-body p-4">
+            <div class="card border shadow-xs rounded-4 bg-white">
+                <div class="card-body p-3">
                     <!-- Search & Filter Form -->
-                    <form method="GET" action="{{ route('inventory.index') }}" class="row g-3 mb-4">
+                    <form method="GET" action="{{ route('inventory.index') }}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">
-                                <i class="fas fa-search me-1 text-primary"></i>البحث الشامل في المواد
-                            </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light border-0">
-                                    <i class="fas fa-search text-muted"></i>
+                            <label class="form-label small fw-semibold text-muted mb-1">البحث في المواد</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light border-end-0 text-muted">
+                                    <i class="fas fa-search"></i>
                                 </span>
-                                <input type="text" name="search" class="form-control border-0 bg-light" placeholder="ابحث باسم المادة، الباركود، رقم الدفعة، التصنيف..." value="{{ request('search') }}" style="border-radius: 0 10px 10px 0;">
+                                <input type="text" name="search" class="form-control bg-light border-start-0" placeholder="ابحث باسم المادة، الباركود، رقم الدفعة، التصنيف..." value="{{ request('search') }}">
                             </div>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">
-                                <i class="fas fa-warehouse me-1 text-primary"></i>المخزن
-                            </label>
-                            <select name="location_id" class="form-select border-0 bg-light" style="border-radius: 10px;" onchange="this.form.submit()">
+                            <label class="form-label small fw-semibold text-muted mb-1">المخزن</label>
+                            <select name="location_id" class="form-select form-select-sm bg-light" onchange="this.form.submit()">
                                 <option value="">جميع المخازن</option>
                                 @foreach($locations as $location)
                                     <option value="{{ $location->id }}" {{ $locationId == $location->id ? 'selected' : '' }}>{{ $location->name }}</option>
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-3 d-flex align-items-end gap-2">
-                            <button type="submit" class="btn btn-primary px-4 py-2 rounded-pill fw-bold flex-grow-1">
+                        <div class="col-md-3 d-flex align-items-center gap-2">
+                            <button type="submit" class="btn btn-sm btn-primary px-4 rounded-pill fw-bold flex-grow-1">
                                 <i class="fas fa-search me-1"></i>بحث
                             </button>
                             @if(request('search') || request('location_id'))
-                                <a href="{{ route('inventory.index', ['location_id' => '']) }}" class="btn btn-outline-secondary px-3 py-2 rounded-pill" title="إلغاء التصفية">
+                                <a href="{{ route('inventory.index', ['location_id' => '']) }}" class="btn btn-sm btn-outline-secondary px-3 rounded-pill" title="إلغاء التصفية">
                                     <i class="fas fa-undo"></i>
                                 </a>
                             @endif

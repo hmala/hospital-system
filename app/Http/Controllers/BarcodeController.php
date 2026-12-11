@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\StockBatch;
 use App\Models\Purchase;
+use App\Models\StockBatch;
 use Illuminate\Http\Request;
 
 class BarcodeController extends Controller
@@ -14,6 +14,7 @@ class BarcodeController extends Controller
     public function index()
     {
         $batches = StockBatch::with(['product', 'location', 'purchaseItem.purchase'])
+            ->whereHas('product')
             ->orderBy('created_at', 'desc')
             ->paginate(50);
 
@@ -46,6 +47,7 @@ class BarcodeController extends Controller
     public function printAll(Request $request)
     {
         $query = StockBatch::with(['product', 'location'])
+            ->whereHas('product')
             ->where('current_qty', '>', 0);
 
         $selectedLocation = null;
@@ -77,6 +79,7 @@ class BarcodeController extends Controller
     {
         $batchIds = $request->input('batch_ids', []);
         $batches = StockBatch::with(['product', 'location'])
+            ->whereHas('product')
             ->whereIn('id', $batchIds)
             ->get();
 

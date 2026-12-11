@@ -77,15 +77,31 @@
                                 <small class="text-muted">جميع الموردين المسجلين في النظام</small>
                             </div>
                         </div>
-                        <a href="{{ route('suppliers.create') }}" class="btn btn-primary px-4 py-2 rounded-pill fw-bold">
-                            <i class="fas fa-plus me-2"></i>إضافة مورد جديد
-                        </a>
+                        <div class="d-flex gap-2">
+                            @if($showTrashed ?? false)
+                                <a href="{{ route('suppliers.index') }}" class="btn btn-outline-primary px-3 py-2 rounded-pill fw-bold">
+                                    <i class="fas fa-users me-1"></i>عرض النشطين ({{ $totalSuppliersCount ?? 0 }})
+                                </a>
+                            @elseif(($trashedSuppliersCount ?? 0) > 0)
+                                <a href="{{ route('suppliers.index', ['trashed' => 1]) }}" class="btn btn-outline-danger px-3 py-2 rounded-pill fw-bold">
+                                    <i class="fas fa-trash-restore me-1"></i>المحذوفون ({{ $trashedSuppliersCount }})
+                                </a>
+                            @endif
+                            <a href="{{ route('suppliers.create') }}" class="btn btn-primary px-4 py-2 rounded-pill fw-bold">
+                                <i class="fas fa-plus me-2"></i>إضافة مورد جديد
+                            </a>
+                        </div>
                     </div>
                 </div>
                 <div class="card-body p-4">
                     @if(session('success'))
                         <div class="alert alert-success border-0 shadow-sm" style="border-radius: 10px;">
                             <i class="fas fa-check-circle me-2"></i>{{ session('success') }}
+                        </div>
+                    @endif
+                    @if(session('error'))
+                        <div class="alert alert-danger border-0 shadow-sm" style="border-radius: 10px;">
+                            <i class="fas fa-exclamation-triangle me-2"></i>{{ session('error') }}
                         </div>
                     @endif
 
@@ -120,6 +136,9 @@
                                     <th class="border-0 fw-bold">
                                         <i class="fas fa-map-marker-alt me-2 text-primary"></i>العنوان
                                     </th>
+                                    <th class="border-0 fw-bold text-center">
+                                        <i class="fas fa-cogs me-2 text-primary"></i>الإجراءات
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -146,6 +165,36 @@
                                             @endif
                                         </td>
                                         <td>{{ $supplier->address ?: '-' }}</td>
+                                        <td class="text-center">
+                                            <div class="d-inline-flex gap-1">
+                                                @if($supplier->trashed())
+                                                    <form method="POST" action="{{ route('suppliers.restore', $supplier->id) }}">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-sm btn-outline-success" title="استعادة">
+                                                            <i class="fas fa-undo me-1"></i>استعادة
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-sm btn-outline-primary" title="تعديل">
+                                                        <i class="fas fa-edit"></i>
+                                                    </a>
+                                                    @php $hasSupplierLinks = $supplier->isProtectedSystemSupplier() || ($supplier->purchases_count ?? 0) > 0 || ($supplier->returns_count ?? 0) > 0; @endphp
+                                                    @if($hasSupplierLinks)
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="مرتبط بفواتير شراء أو إرجاع">
+                                                            <i class="fas fa-lock"></i>
+                                                        </button>
+                                                    @else
+                                                        <form method="POST" action="{{ route('suppliers.destroy', $supplier) }}" onsubmit="return confirm('هل أنت متأكد من حذف هذا المورد؟');">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="حذف">
+                                                                <i class="fas fa-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    @endif
+                                                @endif
+                                            </div>
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>

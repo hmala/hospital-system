@@ -33,7 +33,7 @@
                                 <td>
                                     <input type="checkbox" class="batch-checkbox" value="{{ $batch->id }}">
                                 </td>
-                                <td>{{ $batch->product->name }}</td>
+                                <td>{{ $batch->product?->name ?? 'مادة محذوفة' }}</td>
                                 <td><code>{{ $batch->internal_barcode }}</code></td>
                                 <td>{{ $batch->location->name }}</td>
                                 <td>{{ $batch->current_qty }} {{ $batch->product->unit }}</td>

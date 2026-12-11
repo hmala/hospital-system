@@ -30,7 +30,7 @@
                     @foreach($batches as $batch)
                         <div class="col-12">
                             <div class="barcode-card border p-3 text-center mx-auto">
-                                <div class="product-name mb-2" title="{{ $batch->product->name }}">{{ $batch->product->name }}</div>
+                                <div class="product-name mb-2" title="{{ $batch->product?->name ?? 'مادة محذوفة' }}">{{ $batch->product?->name ?? 'مادة محذوفة' }}</div>
                                 <div class="barcode-wrapper mb-2">
                                     <svg class="product-barcode" data-code="{{ $batch->original_barcode ?? $batch->internal_barcode }}"></svg>
                                 </div>
@@ -55,13 +55,15 @@
                 return;
             }
 
-            JsBarcode(svg, code, {
-                format: 'CODE128',
-                width: 1.1,
-                height: 30,
-                displayValue: false,
-                margin: 2,
-            });
+            try {
+                JsBarcode(svg, code, {
+                    format: 'CODE128',
+                    width: 1.1,
+                    height: 30,
+                    displayValue: false,
+                    margin: 2,
+                });
+            } catch (e) {}
         });
     });
 </script>

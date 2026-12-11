@@ -115,12 +115,15 @@ class StockTransferController extends Controller
             $isLockedToLocation = true;
         }
 
+        $canDirectTransfer = (bool) ($user && ($isAdmin || $user->can('view stock transfers')));
+
         return view('stock-transfers.create', compact(
             'mainLocations',
             'subLocations',
             'products',
             'lockedLocation',
-            'isLockedToLocation'
+            'isLockedToLocation',
+            'canDirectTransfer'
         ));
     }
 
@@ -627,12 +630,20 @@ class StockTransferController extends Controller
 
     public function store(Request $request)
     {
+        $user = Auth::user();
+        if (! ($user && ($user->hasRole(['admin', 'admin-hsop', 'hospital_admin', 'super_admin'])
+            || $user->can('manage inventory')
+            || $user->can('view stock transfers')))) {
+            abort(403, 'غير مصرح لك بتنفيذ التحويل الفوري المباشر.');
+        }
+
         $request->validate([
             'from_location_id' => 'required|exists:locations,id|different:to_location_id',
             'to_location_id' => 'required|exists:locations,id|different:from_location_id',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.qty' => 'required|integer|min:1',
+            'items.*.notes' => 'nullable|string|max:500',
         ]);
 
         $fromLocationId = $request->from_location_id;
@@ -717,9 +728,39 @@ class StockTransferController extends Controller
                 }
             }
 
+            $transferItemsPayload = collect($items)->map(function ($item) {
+                $qty = (int) $item['qty'];
+                $entry = [
+                    'product_id' => (int) $item['product_id'],
+                    'qty' => $qty,
+                    'original_qty' => $qty,
+                    'approved_qty' => $qty,
+                ];
+                if (! empty($item['notes'])) {
+                    $entry['notes'] = trim((string) $item['notes']);
+                }
+
+                return $entry;
+            })->values()->all();
+
+            $now = now();
+            $transferRequest = StockTransferRequest::create([
+                'from_location_id' => $fromLocationId,
+                'to_location_id' => $toLocationId,
+                'requested_by' => Auth::id(),
+                'approved_by' => Auth::id(),
+                'received_by' => Auth::id(),
+                'items' => $transferItemsPayload,
+                'status' => 'received',
+                'approved_at' => $now,
+                'received_at' => $now,
+                'received_notes' => 'تحويل وصرف فوري مباشر من المخزن الرئيسي',
+            ]);
+
             DB::commit();
 
-            return redirect()->route('stock-transfers.create')->with('success', 'تم تحويل المخزون بنجاح.');
+            return redirect()->route('stock-transfers.requests.show', $transferRequest)
+                ->with('success', 'تم الصرف والتحويل الفوري بنجاح وإضافته لرصيد المخزن المستلم (#'.$transferRequest->id.').');
         } catch (\Exception $e) {
             DB::rollBack();
 

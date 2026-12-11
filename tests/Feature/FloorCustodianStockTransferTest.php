@@ -715,4 +715,68 @@ class FloorCustodianStockTransferTest extends TestCase
         $response = $this->actingAs($nurseMaryam)->get(route('stock-transfers.requests.print', $transferRequest));
         $response->assertStatus(403);
     }
+
+    public function test_main_store_manager_can_execute_instant_direct_transfer_and_nurse_cannot(): void
+    {
+        $mainLocation = Location::create(['name' => 'المخزن الرئيسي', 'type' => 'main']);
+        $subFloor = Location::create(['name' => 'مخزن العمليات', 'type' => 'sub']);
+
+        $admin = User::factory()->create(['name' => 'أمين المخزن الرئيسي']);
+        $admin->assignRole('admin');
+
+        $nurse = User::factory()->create([
+            'name' => 'ممرضة القسم',
+            'location_id' => $subFloor->id,
+        ]);
+        $nurse->assignRole('nurse');
+
+        $product = Product::create([
+            'name' => 'سرنج 5 مل',
+            'code' => 'SYR-005',
+            'unit' => 'قطعة',
+        ]);
+
+        $mainBatch = StockBatch::create([
+            'product_id' => $product->id,
+            'location_id' => $mainLocation->id,
+            'internal_barcode' => 'BATCH-INST-001',
+            'cost_price' => 250,
+            'initial_qty' => 40,
+            'current_qty' => 40,
+            'expiry_date' => now()->addYear(),
+            'received_at' => now(),
+        ]);
+
+        // Create view shows instant transfer button to Main Store/Admin, not to floor nurse
+        $adminCreateResp = $this->actingAs($admin)->get(route('stock-transfers.create'));
+        $adminCreateResp->assertOk();
+        $adminCreateResp->assertSee('صرف وتحويل فوري الآن');
+
+        $nurseCreateResp = $this->actingAs($nurse)->get(route('stock-transfers.create'));
+        $nurseCreateResp->assertOk();
+        $nurseCreateResp->assertDontSee('صرف وتحويل فوري الآن');
+
+        // Floor nurse cannot POST directly to stock-transfers.store
+        $this->actingAs($nurse)->post(route('stock-transfers.store'), [
+            'from_location_id' => $mainLocation->id,
+            'to_location_id' => $subFloor->id,
+            'items' => [['product_id' => $product->id, 'qty' => 10]],
+        ])->assertStatus(403);
+
+        // Main Store/Admin executes instant transfer in one step
+        $resp = $this->actingAs($admin)->post(route('stock-transfers.store'), [
+            'from_location_id' => $mainLocation->id,
+            'to_location_id' => $subFloor->id,
+            'items' => [['product_id' => $product->id, 'qty' => 15]],
+        ]);
+
+        $transferRequest = StockTransferRequest::latest('id')->first();
+        $this->assertNotNull($transferRequest);
+        $this->assertSame('received', $transferRequest->status);
+        $resp->assertRedirect(route('stock-transfers.requests.show', $transferRequest));
+
+        $this->assertSame(25, (int) $mainBatch->fresh()->current_qty);
+        $subQty = StockBatch::where('product_id', $product->id)->where('location_id', $subFloor->id)->sum('current_qty');
+        $this->assertSame(15, (int) $subQty);
+    }
 }

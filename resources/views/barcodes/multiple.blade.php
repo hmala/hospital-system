@@ -14,13 +14,13 @@
                 @foreach($batches as $batch)
                 <div class="col-md-6 col-lg-4">
                     <div class="barcode-label border p-3 text-center" style="page-break-inside: avoid;">
-                        <h6 class="mb-2">{{ $batch->product->name }}</h6>
+                        <h6 class="mb-2">{{ $batch->product?->name ?? 'مادة محذوفة' }}</h6>
                         
                         <!-- QR Code -->
                         <div class="mb-2">
                             <canvas class="qrcode" data-batch-id="{{ $batch->id }}" 
                                     data-barcode="{{ $batch->internal_barcode }}"
-                                    data-product="{{ $batch->product->name }}"
+                                    data-product="{{ $batch->product?->name ?? 'مادة محذوفة' }}"
                                     data-location="{{ $batch->location->name }}"
                                     data-expiry="{{ $batch->expiry_date ? $batch->expiry_date->format('Y-m-d') : '' }}"
                                     data-supplier-barcode="{{ $batch->supplier_barcode ?? '' }}"

@@ -407,7 +407,25 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/create', [\App\Http\Controllers\SupplierController::class, 'create'])->name('create');
             Route::post('/', [\App\Http\Controllers\SupplierController::class, 'store'])->name('store');
         });
+        Route::middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|edit suppliers|create suppliers'])->group(function () {
+            Route::get('/{supplier}/edit', [\App\Http\Controllers\SupplierController::class, 'edit'])->name('edit');
+            Route::put('/{supplier}', [\App\Http\Controllers\SupplierController::class, 'update'])->name('update');
+            Route::post('/{id}/restore', [\App\Http\Controllers\SupplierController::class, 'restore'])->name('restore');
+        });
+        Route::delete('/{supplier}', [\App\Http\Controllers\SupplierController::class, 'destroy'])
+            ->middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|delete suppliers|create suppliers'])
+            ->name('destroy');
     });
+
+    Route::prefix('supplier-returns')->name('supplier-returns.')
+        ->middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|view purchases|create purchases|view suppliers'])
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\SupplierReturnController::class, 'index'])->name('index');
+            Route::get('/create', [\App\Http\Controllers\SupplierReturnController::class, 'create'])->name('create');
+            Route::post('/', [\App\Http\Controllers\SupplierReturnController::class, 'store'])->name('store');
+            Route::get('/{supplierReturn}', [\App\Http\Controllers\SupplierReturnController::class, 'show'])->name('show');
+            Route::get('/{supplierReturn}/print', [\App\Http\Controllers\SupplierReturnController::class, 'print'])->name('print');
+        });
 
     Route::prefix('products')->name('products.')->group(function () {
         Route::middleware(['role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|view products'])->group(function () {
@@ -460,6 +478,18 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['auth', 'role_or_permission:admin|admin-hsop|hospital_admin|super_admin|manage inventory|view inventory|view stock_batches|view purchases|create purchases'])->group(function () {
         Route::get('/inventory', [\App\Http\Controllers\InventoryController::class, 'index'])
             ->name('inventory.index');
+        Route::get('/inventory/print', [\App\Http\Controllers\InventoryController::class, 'printReport'])
+            ->name('inventory.print');
+        Route::get('/inventory/reports', [\App\Http\Controllers\InventoryReportsController::class, 'index'])
+            ->name('inventory.reports.index');
+        Route::get('/inventory/reports/issued', [\App\Http\Controllers\InventoryReportsController::class, 'issued'])
+            ->name('inventory.reports.issued');
+        Route::get('/inventory/reports/issued/print', [\App\Http\Controllers\InventoryReportsController::class, 'issuedPrint'])
+            ->name('inventory.reports.issued.print');
+        Route::get('/inventory/reports/received', [\App\Http\Controllers\InventoryReportsController::class, 'received'])
+            ->name('inventory.reports.received');
+        Route::get('/inventory/reports/received/print', [\App\Http\Controllers\InventoryReportsController::class, 'receivedPrint'])
+            ->name('inventory.reports.received.print');
 
         Route::get('/inventory/low-stock', [\App\Http\Controllers\InventoryController::class, 'lowStock'])
             ->name('inventory.low_stock');

@@ -30,31 +30,28 @@ class InventoryController extends Controller
         return [$locations, $locationId, $selectedLocation];
     }
 
-    public function index(Request $request)
+    private function buildInventoryQuery(mixed $locationId, string $search)
     {
-        [$locations, $locationId, $selectedLocation] = $this->resolveLocationFilter($request);
-        $search = trim($request->get('search', ''));
-
         $query = Product::orderBy('name');
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', "%{$search}%")
-                  ->orWhere('category', 'LIKE', "%{$search}%")
-                  ->orWhere('unit', 'LIKE', "%{$search}%")
-                  ->orWhere('code', 'LIKE', "%{$search}%")
-                  ->orWhere('description', 'LIKE', "%{$search}%")
-                  ->orWhereHas('stockBatches', function ($batchQuery) use ($search) {
-                      $batchQuery->where('internal_barcode', 'LIKE', "%{$search}%")
-                                 ->orWhere('original_barcode', 'LIKE', "%{$search}%")
-                                 ->orWhere('supplier_barcode', 'LIKE', "%{$search}%")
-                                 ->orWhere('manufacturer_lot_number', 'LIKE', "%{$search}%");
-                  });
+                    ->orWhere('category', 'LIKE', "%{$search}%")
+                    ->orWhere('unit', 'LIKE', "%{$search}%")
+                    ->orWhere('code', 'LIKE', "%{$search}%")
+                    ->orWhere('description', 'LIKE', "%{$search}%")
+                    ->orWhereHas('stockBatches', function ($batchQuery) use ($search) {
+                        $batchQuery->where('internal_barcode', 'LIKE', "%{$search}%")
+                            ->orWhere('original_barcode', 'LIKE', "%{$search}%")
+                            ->orWhere('supplier_barcode', 'LIKE', "%{$search}%")
+                            ->orWhere('manufacturer_lot_number', 'LIKE', "%{$search}%");
+                    });
             });
         }
 
         if ($locationId) {
-            $query = $query->whereHas('stockBatches', function ($q) use ($locationId) {
+            return $query->whereHas('stockBatches', function ($q) use ($locationId) {
                 $q->where('location_id', $locationId);
             })->with([
                 'stockBatches' => function ($q) use ($locationId) {
@@ -64,9 +61,17 @@ class InventoryController extends Controller
                     $q->where('location_id', $locationId);
                 },
             ]);
-        } else {
-            $query = $query->with(['stockBatches', 'locationThresholds']);
         }
+
+        return $query->with(['stockBatches', 'locationThresholds']);
+    }
+
+    public function index(Request $request)
+    {
+        [$locations, $locationId, $selectedLocation] = $this->resolveLocationFilter($request);
+        $search = trim($request->get('search', ''));
+
+        $query = $this->buildInventoryQuery($locationId, $search);
 
         // حساب الإحصائيات الشاملة لجميع المواد عبر الاستعلام الكامل وليس الصفحة الأولى فقط
         $allProductsForStats = (clone $query)->get();
@@ -80,12 +85,14 @@ class InventoryController extends Controller
         $lowStockCount = $allProductsForStats->filter(function ($product) use ($locationId) {
             $alertQty = $product->getAlertQuantityForLocation($locationId);
             $totalQty = $product->stockBatches->sum('current_qty');
+
             return $alertQty > 0 && $totalQty <= $alertQty;
         })->count();
 
         $criticalStockCount = $allProductsForStats->filter(function ($product) use ($locationId) {
             $reorderQty = $product->getReorderLevelForLocation($locationId);
             $totalQty = $product->stockBatches->sum('current_qty');
+
             return $reorderQty > 0 && $totalQty <= $reorderQty;
         })->count();
 
@@ -101,6 +108,23 @@ class InventoryController extends Controller
             'availableProductsCount',
             'lowStockCount',
             'criticalStockCount'
+        ));
+    }
+
+    public function printReport(Request $request)
+    {
+        [$locations, $locationId, $selectedLocation] = $this->resolveLocationFilter($request);
+        $search = trim((string) $request->get('search', ''));
+
+        $products = $this->buildInventoryQuery($locationId, $search)->get();
+        $hospital = app(\App\Services\Statistics\StatisticsContextService::class)->getHospitalInfo();
+
+        return view('inventory.print', compact(
+            'products',
+            'selectedLocation',
+            'locationId',
+            'search',
+            'hospital'
         ));
     }
 
@@ -167,14 +191,14 @@ class InventoryController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('internal_barcode', 'like', "%{$search}%")
-                  ->orWhere('original_barcode', 'like', "%{$search}%")
-                  ->orWhereHas('product', function ($p) use ($search) {
-                      $p->where('name', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('purchaseItem.purchase', function ($pr) use ($search) {
-                      $pr->where('invoice_number', 'like', "%{$search}%");
-                  });
+                    ->orWhere('original_barcode', 'like', "%{$search}%")
+                    ->orWhereHas('product', function ($p) use ($search) {
+                        $p->where('name', 'like', "%{$search}%")
+                            ->orWhere('code', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('purchaseItem.purchase', function ($pr) use ($search) {
+                        $pr->where('invoice_number', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -188,15 +212,15 @@ class InventoryController extends Controller
 
         $expiredBatches = $allBatches->where('expiry_date', '<=', $today);
         $expiredCount = $expiredBatches->count();
-        $expiredValue = $expiredBatches->sum(fn($b) => $b->current_qty * $b->cost_price);
+        $expiredValue = $expiredBatches->sum(fn ($b) => $b->current_qty * $b->cost_price);
 
-        $criticalBatches = $allBatches->filter(fn($b) => $b->expiry_date > $today && $b->expiry_date <= $in30Days);
+        $criticalBatches = $allBatches->filter(fn ($b) => $b->expiry_date > $today && $b->expiry_date <= $in30Days);
         $criticalCount = $criticalBatches->count();
-        $criticalValue = $criticalBatches->sum(fn($b) => $b->current_qty * $b->cost_price);
+        $criticalValue = $criticalBatches->sum(fn ($b) => $b->current_qty * $b->cost_price);
 
-        $warningBatches = $allBatches->filter(fn($b) => $b->expiry_date > $in30Days && $b->expiry_date <= $in90Days);
+        $warningBatches = $allBatches->filter(fn ($b) => $b->expiry_date > $in30Days && $b->expiry_date <= $in90Days);
         $warningCount = $warningBatches->count();
-        $warningValue = $warningBatches->sum(fn($b) => $b->current_qty * $b->cost_price);
+        $warningValue = $warningBatches->sum(fn ($b) => $b->current_qty * $b->cost_price);
 
         $validBatches = $allBatches->where('expiry_date', '>', $in90Days);
         $validCount = $validBatches->count();

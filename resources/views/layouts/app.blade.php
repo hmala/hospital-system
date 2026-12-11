@@ -2590,6 +2590,7 @@
                     @php
                         $isInventoryActive = request()->routeIs('products.*')
                             || request()->routeIs('suppliers.*')
+                            || request()->routeIs('supplier-returns.*')
                             || request()->routeIs('inventory.*')
                             || request()->routeIs('locations.*')
                             || request()->routeIs('stock-transfers.*')
@@ -2624,6 +2625,11 @@
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('inventory.expiring') ? 'active' : '' }}" href="{{ route('inventory.expiring') }}">
                                 <i class="fas fa-calendar-times text-warning"></i><span> {{ __('تنبيهات الصلاحية') }}</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('inventory.reports.*') ? 'active' : '' }}" href="{{ route('inventory.reports.index') }}">
+                                <i class="fas fa-chart-pie text-info"></i><span> {{ __('تقارير المخزن') }}</span>
                             </a>
                         </li>
                         @endcanany

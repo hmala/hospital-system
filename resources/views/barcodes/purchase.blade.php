@@ -18,13 +18,13 @@
                     @if($item->stockBatch)
                     <div class="col-md-6 col-lg-4">
                         <div class="barcode-label border p-3 text-center" style="page-break-inside: avoid;">
-                            <h6 class="mb-2">{{ $item->product->name }}</h6>
+                            <h6 class="mb-2">{{ $item->product?->name ?? 'مادة محذوفة' }}</h6>
                             
                             <!-- QR Code -->
                             <div class="mb-2">
                                 <canvas class="qrcode" data-batch-id="{{ $item->stockBatch->id }}" 
                                         data-barcode="{{ $item->stockBatch->internal_barcode }}"
-                                        data-product="{{ $item->product->name }}"
+                                        data-product="{{ $item->product?->name ?? 'مادة محذوفة' }}"
                                         data-expiry="{{ $item->stockBatch->expiry_date ? $item->stockBatch->expiry_date->format('Y-m-d') : '' }}"
                                         data-supplier-barcode="{{ $item->stockBatch->supplier_barcode ?? '' }}"
                                         data-lot="{{ $item->stockBatch->manufacturer_lot_number ?? '' }}"></canvas>

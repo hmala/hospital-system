@@ -216,8 +216,7 @@ class ClinicalStationController extends Controller
         $canActuallyEditVitals = (($tabPermissions['vitals'] ?? '') === SurgeryTabPermission::ACCESS_WRITE) && ($canEditVitals ?? true);
         $canEditFluids = ($isAdmin || ($user && $user->hasRole('nurse')))
             && (($tabPermissions['vitals'] ?? '') === SurgeryTabPermission::ACCESS_WRITE);
-        $canEditTests = (($tabPermissions['tests'] ?? '') === SurgeryTabPermission::ACCESS_WRITE)
-            && ($isAdmin || ($user && $user->hasAnyRole(['surgeon', 'resident', 'doctor', 'anesthesia'])));
+        $canEditTests = $isAdmin || (($tabPermissions['tests'] ?? '') === SurgeryTabPermission::ACCESS_WRITE);
 
         $availableLabTests = LabTest::where('is_active', true)->orderBy('name')->get();
         $availableRadiologyTypes = RadiologyType::where('is_active', true)->orderBy('main_category')->orderBy('name')->get();

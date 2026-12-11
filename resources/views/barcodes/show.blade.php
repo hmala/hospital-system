@@ -21,7 +21,7 @@
                     <table class="table table-sm">
                         <tr>
                             <th>المادة:</th>
-                            <td>{{ $batch->product->name }}</td>
+                            <td>{{ $batch->product?->name ?? 'مادة محذوفة' }}</td>
                         </tr>
                         <tr>
                             <th>الكمية الحالية:</th>
@@ -64,7 +64,7 @@
 
             <div class="print-area">
                 <div class="barcode-card border p-3 mb-2 text-center">
-                    <div class="product-name mb-2" title="{{ $batch->product->name }}">{{ $batch->product->name }}</div>
+                    <div class="product-name mb-2" title="{{ $batch->product?->name ?? 'مادة محذوفة' }}">{{ $batch->product?->name ?? 'مادة محذوفة' }}</div>
                     <div class="barcode-wrapper mb-2">
                         <svg class="product-barcode" data-code="{{ $batch->original_barcode ?? $batch->internal_barcode }}"></svg>
                     </div>

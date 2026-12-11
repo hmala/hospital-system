@@ -157,13 +157,22 @@
                                 سيتم تسجيل الطلبية باسمك وفق نظام FEFO.
                             </span>
                         </div>
-                        <div class="d-flex align-items-center gap-2 ms-auto">
+                        <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
                             <a href="{{ $isNursingReturn ? route('nursing-station.index') : ($isSurgeryReturn ? route('surgeries.index', ['tab' => 'or_store']) : route('stock-transfers.requests.index')) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2">
                                 إلغاء
                             </a>
-                            <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm">
-                                <i class="fas fa-paper-plane me-1.5"></i> إرسال الطلبية للمخزن الرئيسي
-                            </button>
+                            @if(!empty($canDirectTransfer))
+                                <button type="submit" formaction="{{ route('stock-transfers.store') }}" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm">
+                                    <i class="fas fa-bolt me-1.5"></i> صرف وتحويل فوري الآن
+                                </button>
+                                <button type="submit" class="btn btn-outline-primary rounded-pill px-3 py-2 fw-semibold">
+                                    <i class="fas fa-paper-plane me-1.5"></i> حفظ كطلب معلق
+                                </button>
+                            @else
+                                <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm">
+                                    <i class="fas fa-paper-plane me-1.5"></i> إرسال الطلبية للمخزن الرئيسي
+                                </button>
+                            @endif
                         </div>
                     </div>
                 </div>
