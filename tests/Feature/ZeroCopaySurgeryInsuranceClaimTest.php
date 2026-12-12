@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Department;
+use App\Models\Doctor;
+use App\Models\Hospital;
+use App\Models\Patient;
+use App\Models\Payment;
+use App\Models\Surgery;
+use App\Models\SurgicalOperation;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class ZeroCopaySurgeryInsuranceClaimTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_zero_copay_insurance_surgery_stays_pending_until_claim_payment_and_repair_command_fixes_legacy(): void
+    {
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $hospital = Hospital::create([
+            'name' => 'مستشفى الكفاءات',
+            'owner_name' => 'الإدارة',
+            'phone' => '07700000000',
+            'address' => 'بغداد',
+            'license_number' => 'HOSP-ZCP-1',
+        ]);
+        $dept = Department::create([
+            'hospital_id' => $hospital->id,
+            'name' => 'العمليات',
+            'type' => 'surgery',
+            'room_number' => 'OR-1',
+            'consultation_fee' => 25000,
+            'working_hours_start' => '08:00:00',
+            'working_hours_end' => '16:00:00',
+            'code' => 'OR-ZCP',
+            'is_active' => true,
+        ]);
+        $docUser = User::factory()->create();
+        $doctor = Doctor::create([
+            'user_id' => $docUser->id,
+            'department_id' => $dept->id,
+            'hospital_id' => $hospital->id,
+            'specialization' => 'جراحة عامة',
+            'qualification' => 'بورد',
+            'license_number' => 'DOC-ZCP-1',
+            'type' => 'surgeon',
+            'is_active' => true,
+        ]);
+        $patientUser = User::factory()->create(['name' => 'مريضة فئة A']);
+        $patient = Patient::create([
+            'user_id' => $patientUser->id,
+            'national_id' => '1122334455',
+            'insurance_type' => 'hi',
+            'copay_percentage' => 0,
+        ]);
+        $op = SurgicalOperation::create([
+            'name' => 'عملية اختبار ضمان',
+            'category' => 'الجراحة العامة',
+            'fee' => 3500000,
+            'is_active' => true,
+        ]);
+
+        $surgery = Surgery::create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'department_id' => $dept->id,
+            'surgical_operation_id' => $op->id,
+            'surgery_type' => $op->name,
+            'surgery_fee' => 3500000,
+            'insurance_type' => 'hi',
+            'copay_percentage' => 0,
+            'surgery_fee_paid' => 'pending',
+            'surgery_fee_paid_amount' => 0,
+            'scheduled_date' => now()->format('Y-m-d'),
+            'scheduled_time' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        // 1. syncPaymentStatus() must NOT auto-mark surgery_fee_paid = 'paid' before claim payment
+        $surgery->syncPaymentStatus();
+        $this->assertEquals('pending', $surgery->fresh()->surgery_fee_paid);
+        $this->assertFalse($surgery->fresh()->getFinancialClearanceSummary()['cleared']);
+
+        // 2. Simulate legacy broken state: paid with only 130,000 insurance_share (missing 3,500,000)
+        $surgery->forceFill(['surgery_fee_paid' => 'paid', 'payment_status' => 'paid'])->save();
+        Payment::create([
+            'surgery_id' => $surgery->id,
+            'patient_id' => $patient->id,
+            'cashier_id' => $admin->id,
+            'payment_type' => 'surgery',
+            'amount' => 100000,
+            'patient_share' => 100000,
+            'insurance_share' => 130000,
+            'total_amount' => 230000,
+            'insurance_type' => 'hi',
+            'copay_percentage' => 0,
+            'payment_method' => 'cash',
+            'paid_at' => now(),
+        ]);
+
+        $this->artisan('surgeries:fix-zero-copay-claims')->assertSuccessful();
+
+        $this->assertEquals('pending', $surgery->fresh()->surgery_fee_paid);
+        $this->assertEquals('partial', $surgery->fresh()->payment_status);
+    }
+}

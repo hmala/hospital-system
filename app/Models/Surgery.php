@@ -1048,8 +1048,15 @@ class Surgery extends Model
             ? collect()
             : $this->extraServices->where('payment_status', '!=', 'paid')->filter($isNotPackageIncluded);
 
+        $hasZeroCopayInsurancePending = ! $isCancelled
+            && $isInsurance
+            && $targetPatientSurgeryFee <= 0
+            && (float) ($this->surgery_fee ?? 0) > 0
+            && $this->surgery_fee_paid !== 'paid';
+
         $hasUnpaidItems = ! $isCancelled && (
             $remainingSurgeryFee > 0
+            || $hasZeroCopayInsurancePending
             || $remainingRoomFee > 0
             || $pendingLabTests->isNotEmpty()
             || $pendingRadiologyTests->isNotEmpty()
@@ -1089,6 +1096,7 @@ class Surgery extends Model
             'pending_extra_services_fee' => (float) $pendingExtraServices->sum('total_amount'),
             'pending_consultations_fee' => (float) $pendingConsultations->sum('fee'),
             'has_unpaid_items' => $hasUnpaidItems,
+            'has_zero_copay_insurance_pending' => $hasZeroCopayInsurancePending,
             'has_refund_due' => $hasRefundDue,
             'has_any_pending_reason' => $hasUnpaidItems || $hasRefundDue || $isPricePendingReview || $isWaitingInpatientRoom,
         ];
@@ -1107,6 +1115,9 @@ class Surgery extends Model
         }
         if ($breakdown['remaining_surgery_fee'] > 0) {
             $reasons[] = 'متبقي رسوم العملية الجراحية: '.number_format($breakdown['remaining_surgery_fee'], 0).' د.ع';
+        }
+        if ($breakdown['has_zero_copay_insurance_pending'] ?? false) {
+            $reasons[] = 'بانتظار تثبيت مطالبة الضمان الصحي لأجور العملية الأساسية في الكاشير';
         }
         if ($breakdown['remaining_room_fee'] > 0) {
             $reasons[] = 'متبقي أجور الغرفة والإقامة الفندقية: '.number_format($breakdown['remaining_room_fee'], 0).' د.ع';
@@ -1142,8 +1153,22 @@ class Surgery extends Model
 
         $breakdown = $this->calculatePendingItemsBreakdown();
 
+        $insuranceType = $this->insurance_type ?: ($this->patient?->insurance_type ?: 'none');
+        $isInsurance = in_array($insuranceType, ['hi', 'moi'], true);
+        $isZeroCopayInsurance = $isInsurance
+            && $breakdown['target_surgery_fee'] <= 0
+            && (float) ($this->surgery_fee ?? 0) > 0;
+
         $surgeryFeePaidStatus = 'pending';
-        if ($breakdown['remaining_surgery_fee'] <= 0 && ($breakdown['total_surgery_fee'] > 0 || $breakdown['surgery_paid_amount'] > 0 || $this->surgery_fee_paid === 'paid')) {
+        if ($isZeroCopayInsurance) {
+            $hasActiveClaim = $this->surgery_fee_paid === 'paid'
+                && $this->payments()
+                    ->whereNull('voided_at')
+                    ->where('payment_type', 'surgery')
+                    ->where('insurance_share', '>', 0)
+                    ->exists();
+            $surgeryFeePaidStatus = $hasActiveClaim ? 'paid' : 'pending';
+        } elseif ($breakdown['remaining_surgery_fee'] <= 0 && ($breakdown['total_surgery_fee'] > 0 || $breakdown['surgery_paid_amount'] > 0 || $this->surgery_fee_paid === 'paid')) {
             $surgeryFeePaidStatus = 'paid';
         } elseif ($breakdown['surgery_paid_amount'] > 0) {
             $surgeryFeePaidStatus = 'partial';
