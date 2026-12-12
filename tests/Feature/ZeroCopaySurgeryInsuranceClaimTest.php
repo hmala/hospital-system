@@ -81,6 +81,7 @@ class ZeroCopaySurgeryInsuranceClaimTest extends TestCase
             'scheduled_date' => now()->format('Y-m-d'),
             'scheduled_time' => '10:00',
             'status' => 'scheduled',
+            'is_inpatient' => false,
         ]);
 
         // 1. syncPaymentStatus() must NOT auto-mark surgery_fee_paid = 'paid' before claim payment
@@ -109,5 +110,27 @@ class ZeroCopaySurgeryInsuranceClaimTest extends TestCase
 
         $this->assertEquals('pending', $surgery->fresh()->surgery_fee_paid);
         $this->assertEquals('partial', $surgery->fresh()->payment_status);
+
+        // 3. Cashier opens payment form -> sees surgery fee ready for insurance claim, and submits it
+        $this->actingAs($admin)
+            ->get(route('cashier.surgeries.payment.form', $surgery))
+            ->assertOk()
+            ->assertSee('pay_surgery');
+
+        $this->actingAs($admin)
+            ->post(route('cashier.surgeries.payment.process', $surgery), [
+                'pay_surgery' => 1,
+                'payment_method' => 'cash',
+                'amount' => 0,
+            ])
+            ->assertRedirect();
+
+        $claimPayment = Payment::where('surgery_id', $surgery->id)
+            ->where('insurance_share', 3500000)
+            ->first();
+        $this->assertNotNull($claimPayment);
+        $this->assertEquals(0.0, (float) $claimPayment->amount);
+        $this->assertEquals('paid', $surgery->fresh()->surgery_fee_paid);
+        $this->assertFalse($surgery->fresh()->calculatePendingItemsBreakdown()['has_zero_copay_insurance_pending']);
     }
 }
